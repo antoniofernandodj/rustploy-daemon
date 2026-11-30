@@ -1493,12 +1493,12 @@ async fn shared_server_databases_tab() {
     );
 }
 
-/// Lado consumidor (plano-banco-compartilhado-nas-duas-pontas): num serviço comum, a aba
-/// Databases aparece porque há um servidor compartilhado, lista o database do projeto dele com
-/// o servidor de origem, manda o `ManagedDatabaseCreate` com o projeto do serviço e o
-/// `ManagedDatabaseUpdate` da edição.
+/// Banco compartilhado pelo lado de quem usa, na tela do PROJETO
+/// (plano-banco-compartilhado-na-tela-do-projeto): a aba lista só os databases do projeto aberto
+/// com o servidor de origem, manda o `ManagedDatabaseCreate` com o projeto aberto e o
+/// `ManagedDatabaseUpdate` da edição. Num serviço comum, a aba Databases não aparece.
 #[tokio::test]
-async fn consumer_side_shared_database() {
+async fn project_side_shared_database() {
     let addr = spawn_static_server().await;
     let (browser, _handler) = launch().await;
     let page = open_page(&browser, addr).await;
@@ -1511,66 +1511,56 @@ async fn consumer_side_shared_database() {
             s.api.rpc = async (c) => {
                 window.__rpc.push(c);
                 if (c === 'ManagedDatabaseListAll') return { ok: true, value: { ManagedDatabases: [
-                    { id: 'mdb_1', server_service_id: 'svc_pg', project_id: 'prj_rdo', name: 'rdo_itemize', env_var: 'URL_BANCO_DADOS', connection_limit: 10, statement_timeout_ms: null, connection_url: 'postgresql://rdo_itemize:pw@rp-shared-x:5432/rdo_itemize' },
-                    { id: 'mdb_2', server_service_id: 'svc_pg', project_id: 'prj_gestao', name: 'gestao', env_var: 'DATABASE_URL', connection_url: 'postgresql://gestao:pw@rp-shared-x:5432/gestao' } ] } };
+                    { id: 'mdb_1', server_service_id: 'svc_pg', project_id: 'prj_1', name: 'rdo_itemize', env_var: 'URL_BANCO_DADOS', connection_limit: 10, statement_timeout_ms: null, connection_url: 'postgresql://rdo_itemize:pw@rp-shared-x:5432/rdo_itemize' },
+                    { id: 'mdb_2', server_service_id: 'svc_pg', project_id: 'prj_outro', name: 'gestao', env_var: 'DATABASE_URL', connection_url: 'postgresql://gestao:pw@rp-shared-x:5432/gestao' } ] } };
                 return { ok: false, error: 'stub' };
             };
             s.api.rpcChecked = async (c) => { window.__rpc.push(c); return { ok: true, value: {} }; };
-            const hc = { kind: 'None', interval_secs: 5, timeout_secs: 3, retries: 10, start_period_secs: 5 };
-            s.snap = { services: [
-                { project_name: 'infra', service: { id: 'svc_pg', spec: { name: 'pg-central', project_id: 'prj_infra', product: 'postgres', shared: {}, links: [] } } },
-                { project_name: 'rdo-itemize', service: { id: 'svc_api', spec: { name: 'rdo-api', project_id: 'prj_rdo', links: [] } } } ] };
-            s.view = 'service';
-            s.selectedServiceId = 'svc_api';
-            s.serviceTab = 'databases';
-            s.serviceLoading = false;
-            s.serviceDeployments = [];
             s.toastOk = () => {};
-            s.serviceDetail = {
-                id: 'svc_api', status: 'Running', live_container_id: null,
-                spec: { name: 'rdo-api', port: 8081, replicas: 1, project_id: 'prj_rdo', env_vars: [], domains: [], links: [],
-                    source: { Image: { image: 'nginx', tag: 'latest' } }, healthcheck: hc },
-            };
+            s.snap.services = (s.snap.services || []).concat([
+                { project_name: 'infra', service: { id: 'svc_pg', spec: { name: 'pg-central', project_id: 'prj_infra', product: 'postgres', shared: {}, links: [] } } } ]);
+            s.view = 'project';
+            s.selectedProjectId = 'prj_1';
         })()"#,
     )
     .await
-    .expect("abre o serviço consumidor");
+    .expect("abre o projeto");
 
-    let d = "Alpine.$data(document.querySelector('[x-data=\"serviceDetail\"]'))";
+    let d = "Alpine.$data(document.querySelector('[x-data=\"projectDetail\"]'))";
     let listed = eval_str(
         &page,
-        &format!("(async () => {{ const d = {d}; await d.loadSharedState(); return JSON.stringify({{ tab: d.showDatabasesTab, n: d.consumerDbs.length, server: d.consumerDbs[0].server, env: d.consumerDbs[0].envVar, servers: d.sharedServers.map(x => x.id) }}); }})()"),
+        &format!("(async () => {{ const d = {d}; await d.openDatabasesTab(); return JSON.stringify({{ n: d.projectDatabases.length, server: d.projectDatabases[0].server, env: d.projectDatabases[0].envVar, limit: d.projectDatabases[0].limit, servers: d.projectSharedServers.map(x => x.id) }}); }})()"),
     )
     .await;
     assert_eq!(
         listed,
-        r#"{"tab":true,"n":1,"server":"pg-central · infra","env":"URL_BANCO_DADOS","servers":["svc_pg"]}"#,
-        "só o database do projeto do serviço, com o servidor de origem"
+        r#"{"n":1,"server":"pg-central · infra","env":"URL_BANCO_DADOS","limit":"10","servers":["svc_pg"]}"#,
+        "só o database do projeto aberto, com o servidor de origem"
     );
     assert!(
         visible(
             &page,
-            "[x-data=\"serviceDetail\"] select[x-model=\"serviceFormUseSharedDatabase.server\"]"
+            "[x-data=\"projectDetail\"] select[x-model=\"projectDatabaseForm.server\"]"
         )
         .await,
-        "o formulário 'usar um banco compartilhado' deveria aparecer"
+        "o formulário 'usar um banco compartilhado' deveria aparecer na aba do projeto"
     );
 
     let sent = eval_str(
         &page,
-        &format!("(async () => {{ const d = {d}; window.__rpc = []; d.serviceFormUseSharedDatabase = {{ server: 'svc_pg', name: ' rdo2 ', env: 'X_URL', limit: '', timeout: '500', overwrite: false, skipEnv: false }}; await d.useSharedDatabase(); return JSON.stringify(window.__rpc.find(c => c.ManagedDatabaseCreate).ManagedDatabaseCreate); }})()"),
+        &format!("(async () => {{ const d = {d}; window.__rpc = []; d.projectDatabaseForm = {{ server: 'svc_pg', name: ' rdo2 ', env: 'X_URL', limit: '', timeout: '500', overwrite: false, skipEnv: false }}; await d.useProjectDatabase(); return JSON.stringify(window.__rpc.find(c => c.ManagedDatabaseCreate).ManagedDatabaseCreate); }})()"),
     )
     .await;
     let v: serde_json::Value = serde_json::from_str(&sent).unwrap();
     assert_eq!(v["server_service_id"], "svc_pg");
-    assert_eq!(v["project_id"], "prj_rdo", "o projeto é o do serviço");
+    assert_eq!(v["project_id"], "prj_1", "o projeto é o aberto");
     assert_eq!(v["name"], "rdo2");
     assert_eq!(v["statement_timeout_ms"], 500);
     assert!(v["connection_limit"].is_null());
 
     let sent = eval_str(
         &page,
-        &format!("(async () => {{ const d = {d}; window.__rpc = []; d.editSharedDatabase(d.consumerDbs[0]); const pre = JSON.stringify(d.sharedDatabaseEdit); d.sharedDatabaseEdit.env = 'DATABASE_URL'; d.sharedDatabaseEdit.limit = ''; await d.saveSharedDatabaseEdit(); return JSON.stringify({{ pre: JSON.parse(pre), sent: window.__rpc.find(c => c.ManagedDatabaseUpdate).ManagedDatabaseUpdate, closed: d.sharedDatabaseEdit.id === '' }}); }})()"),
+        &format!("(async () => {{ const d = {d}; window.__rpc = []; d.editProjectDatabase(d.projectDatabases[0]); const pre = JSON.stringify(d.projectDatabaseEdit); d.projectDatabaseEdit.env = 'DATABASE_URL'; d.projectDatabaseEdit.limit = ''; await d.saveProjectDatabaseEdit(); return JSON.stringify({{ pre: JSON.parse(pre), sent: window.__rpc.find(c => c.ManagedDatabaseUpdate).ManagedDatabaseUpdate, closed: d.projectDatabaseEdit.id === '' }}); }})()"),
     )
     .await;
     let v: serde_json::Value = serde_json::from_str(&sent).unwrap();
@@ -1578,7 +1568,6 @@ async fn consumer_side_shared_database() {
         v["pre"]["limit"], "10",
         "o formulário abre com o valor atual"
     );
-    assert_eq!(v["pre"]["env"], "URL_BANCO_DADOS");
     assert_eq!(v["sent"]["id"], "mdb_1");
     assert_eq!(v["sent"]["env_var"], "DATABASE_URL");
     assert!(
@@ -1586,6 +1575,32 @@ async fn consumer_side_shared_database() {
         "apagar o limite manda null"
     );
     assert_eq!(v["closed"], true);
+
+    // Num serviço comum (não compartilhado), a aba Databases não existe mais.
+    page.evaluate(
+        r#"(() => {
+            const s = Alpine.store('app');
+            s.view = 'service';
+            s.selectedServiceId = 'svc_api';
+            s.serviceTab = 'general';
+            s.serviceLoading = false;
+            s.serviceDeployments = [];
+            s.serviceDetail = {
+                id: 'svc_api', status: 'Running', live_container_id: null,
+                spec: { name: 'rdo-api', port: 8081, replicas: 1, project_id: 'prj_1', env_vars: [], domains: [], links: [],
+                    source: { Image: { image: 'nginx', tag: 'latest' } },
+                    healthcheck: { kind: 'None', interval_secs: 5, timeout_secs: 3, retries: 10, start_period_secs: 5 } },
+            };
+        })()"#,
+    )
+    .await
+    .expect("abre um serviço comum");
+    let tab = eval_str(
+        &page,
+        "(() => { const d = Alpine.$data(document.querySelector('[x-data=\"serviceDetail\"]')); return String(d.showDatabasesTab); })()",
+    )
+    .await;
+    assert_eq!(tab, "false", "serviço comum sem aba Databases");
 
     assert_eq!(
         errors(&page).await,

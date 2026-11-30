@@ -1,6 +1,8 @@
 // locales/en.js — catálogo em inglês, por texto de origem (ver i18n.js).
 // Chave = o texto como está escrito no HTML/JS; `{{n}}` = o n-ésimo `${{}}` de um template. Sem entrada, o texto aparece como foi escrito.
 export default {
+  "Bancos compartilhados (": "Shared databases (",
+  "Não há nenhum servidor de banco compartilhado neste daemon. Marque um banco como compartilhado (aba Geral do serviço de banco) para poder usá-lo aqui.": "There is no shared database server on this daemon. Mark a database as shared (General tab of the database service) to use it here.",
   "Database atualizado": "Database updated",
   "Escolha o servidor e o nome do database": "Pick the server and the database name",
   "BANCOS COMPARTILHADOS DESTE PROJETO": "SHARED DATABASES OF THIS PROJECT",

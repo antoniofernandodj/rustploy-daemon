@@ -425,19 +425,11 @@ document.addEventListener("alpine:init", () => {
     get isShared() {
       return this.canShare && !!this.svc?.spec?.shared;
     },
-    // Lado consumidor (docs/plano-banco-compartilhado-nas-duas-pontas.md): num serviço que NÃO é
-    // servidor, a aba mostra os databases que o projeto dele usa e deixa usar um servidor.
-    consumerDbs: [],
-    serviceFormUseSharedDatabase: { server: "", name: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
+    // O lado de quem usa (os databases do projeto) mora na tela do PROJETO
+    // (project_detail.js): o database gerenciado é do projeto.
     sharedDatabaseEdit: { id: "", label: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
-    // Servidores compartilhados de qualquer projeto (o snapshot já traz o spec de todos).
-    get sharedServers() {
-      return this.allServicesForLinks
-        .filter((pair) => pair.svc.id !== this.svc?.id && pair.svc.spec.shared != null)
-        .map((pair) => ({ id: pair.svc.id, name: `${pair.svc.spec.name} · ${pair.proj}` }));
-    },
     get showDatabasesTab() {
-      return this.isShared || this.sharedServers.length > 0 || this.consumerDbs.length > 0;
+      return this.isShared;
     },
     sharedDatabaseRow(database, project) {
       const server = this.allServicesForLinks.find((pair) => pair.svc.id === database.server_service_id);
@@ -455,15 +447,9 @@ document.addEventListener("alpine:init", () => {
     async loadSharedState() {
       if (!this.isShared) {
         this.mdbs = [];
-        const allResponse = await this.store.api.rpc("ManagedDatabaseListAll");
-        const projectId = this.svc?.spec?.project_id;
-        this.consumerDbs = (allResponse.ok ? allResponse.value?.ManagedDatabases || [] : [])
-          .filter((database) => database.project_id === projectId)
-          .map((database) => this.sharedDatabaseRow(database, ""));
-        if (this.store.serviceTab === "databases" && !this.showDatabasesTab) this.store.setServiceTab("general");
+        if (this.store.serviceTab === "databases") this.store.setServiceTab("general");
         return;
       }
-      this.consumerDbs = [];
       const serviceId = this.svc.id;
       const [projectsResponse, databasesResponse] = await Promise.all([
         this.store.api.rpc("ProjectList"),
@@ -512,44 +498,6 @@ document.addEventListener("alpine:init", () => {
       this.store.toastOk(t("Database atualizado"));
       this.cancelSharedDatabaseEdit();
       await this.loadSharedState();
-    },
-    // Lado consumidor: o projeto é o deste serviço; o servidor vem do <select>.
-    async useSharedDatabase() {
-      const form = this.serviceFormUseSharedDatabase;
-      if (!form.server || !form.name.trim()) {
-        this.store.toastError(t("Escolha o servidor e o nome do database"));
-        return;
-      }
-      const toNumberOrNull = (value) => (String(value).trim() === "" ? null : Number(value));
-      const managedDatabaseCreateResponse = await this.store.api.rpcChecked({
-        ManagedDatabaseCreate: {
-          server_service_id: form.server,
-          project_id: this.svc.spec.project_id,
-          name: form.name.trim(),
-          env_var: form.env.trim(),
-          overwrite_env: !!form.overwrite,
-          skip_env: !!form.skipEnv,
-          connection_limit: toNumberOrNull(form.limit),
-          statement_timeout_ms: toNumberOrNull(form.timeout),
-        },
-      });
-      if (!managedDatabaseCreateResponse.ok) {
-        this.store.toastError(managedDatabaseCreateResponse.error);
-        return;
-      }
-      this.store.toastOk(t("Database criado"));
-      this.serviceFormUseSharedDatabase.name = "";
-      await this.loadSharedState();
-    },
-    async setShared(on) {
-      if (!on && this.mdbs.length > 0) {
-        this.store.toastError(t("Remova os databases deste servidor antes de deixar de compartilhar"));
-        return;
-      }
-      const spec = JSON.parse(JSON.stringify(this.svc.spec));
-      if (on) spec.shared = {};
-      else delete spec.shared;
-      await this.store.saveServiceSpec(spec, on ? t("servidor compartilhado") : t("compartilhamento desligado"));
     },
     showSharedDatabase(database) {
       this.sharedDatabaseUrl = database.url;

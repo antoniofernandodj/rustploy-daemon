@@ -78,7 +78,7 @@ document.addEventListener("alpine:init", () => {
     editing: false,
     editName: "",
     editDescription: "",
-    projectTab: "services", // "services" | "env" | "secrets" | "jobs" | "environments"
+    projectTab: "services", // "services" | "env" | "secrets" | "jobs" | "environments" | "databases"
     descriptionOpenId: null, // card de serviço com o popover da descrição aberto
     environments: [], // EnvironmentList de um projeto de origem
     environmentComparison: null, // EnvironmentCompare de um ambiente
@@ -107,8 +107,12 @@ document.addEventListener("alpine:init", () => {
           this.environments = [];
           this.environmentComparison = null;
           if (this.projectTab === "environments") this.loadEnvironments();
+          this.projectDatabaseUrl = "";
+          this.cancelProjectDatabaseEdit();
+          this.loadProjectDatabases();
         }
       );
+      this.loadProjectDatabases();
       // Nome/descrição do cabeçalho seguem o snapshot (exceto durante a edição).
       this.$watch(
         () => {
@@ -118,6 +122,135 @@ document.addEventListener("alpine:init", () => {
         () => this.syncTitleFields()
       );
       this.syncTitleFields();
+    },
+
+    // ── Aba "Bancos compartilhados" (docs/plano-banco-compartilhado-na-tela-do-projeto.md) ──
+    // O database gerenciado é do PROJETO (a env var é do projeto), por isso o lado de quem usa
+    // mora aqui e não no serviço. Mesmos comandos da aba Databases do servidor.
+    projectDatabases: [],
+    projectDatabaseUrl: "",
+    projectDatabaseLabel: "",
+    projectDatabaseForm: { server: "", name: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
+    projectDatabaseEdit: { id: "", label: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
+    projectDatabaseServerLabel(serverId) {
+      const entry = ((this.store.snap && this.store.snap.services) || []).find((item) => item.service.id === serverId);
+      return entry ? `${entry.service.spec.name} · ${entry.project_name || ""}` : serverId;
+    },
+    // Servidores compartilhados de qualquer projeto (o snapshot traz o spec de todos).
+    get projectSharedServers() {
+      return ((this.store.snap && this.store.snap.services) || [])
+        .filter((entry) => entry.service.spec.shared != null)
+        .map((entry) => ({ id: entry.service.id, name: this.projectDatabaseServerLabel(entry.service.id) }));
+    },
+    async openDatabasesTab() {
+      this.projectTab = "databases";
+      await this.loadProjectDatabases();
+    },
+    async loadProjectDatabases() {
+      const projectId = this.store.selectedProjectId;
+      if (!projectId || !this.store.api) {
+        this.projectDatabases = [];
+        return;
+      }
+      const response = await this.store.api.rpc("ManagedDatabaseListAll");
+      const blank = (value) => (value === null || value === undefined ? "" : String(value));
+      this.projectDatabases = (response.ok ? response.value?.ManagedDatabases || [] : [])
+        .filter((database) => database.project_id === projectId)
+        .map((database) => ({
+          id: database.id,
+          name: database.name,
+          server: this.projectDatabaseServerLabel(database.server_service_id),
+          envVar: database.env_var,
+          url: database.connection_url,
+          limit: blank(database.connection_limit),
+          timeout: blank(database.statement_timeout_ms),
+        }));
+    },
+    showProjectDatabase(database) {
+      this.projectDatabaseUrl = database.url;
+      this.projectDatabaseLabel = `${database.name} → ${database.envVar}`;
+    },
+    async copyProjectDatabaseUrl() {
+      try {
+        await navigator.clipboard.writeText(this.projectDatabaseUrl || "");
+        this.store.toastOk(t("Copiado"));
+      } catch {
+        this.store.toastError(t("não foi possível copiar"));
+      }
+    },
+    editProjectDatabase(database) {
+      this.projectDatabaseEdit = {
+        id: database.id,
+        label: database.name,
+        env: database.envVar,
+        limit: database.limit,
+        timeout: database.timeout,
+        overwrite: false,
+        skipEnv: false,
+      };
+    },
+    cancelProjectDatabaseEdit() {
+      this.projectDatabaseEdit = { id: "", label: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false };
+    },
+    async saveProjectDatabaseEdit() {
+      const form = this.projectDatabaseEdit;
+      if (!form.id) return;
+      const toNumberOrNull = (value) => (String(value).trim() === "" ? null : Number(value));
+      const response = await this.store.api.rpcChecked({
+        ManagedDatabaseUpdate: {
+          id: form.id,
+          env_var: form.env.trim(),
+          overwrite_env: !!form.overwrite,
+          skip_env: !!form.skipEnv,
+          connection_limit: toNumberOrNull(form.limit),
+          statement_timeout_ms: toNumberOrNull(form.timeout),
+        },
+      });
+      if (!response.ok) {
+        this.store.toastError(response.error);
+        return;
+      }
+      this.store.toastOk(t("Database atualizado"));
+      this.cancelProjectDatabaseEdit();
+      await this.loadProjectDatabases();
+    },
+    async useProjectDatabase() {
+      const form = this.projectDatabaseForm;
+      if (!form.server || !form.name.trim()) {
+        this.store.toastError(t("Escolha o servidor e o nome do database"));
+        return;
+      }
+      const toNumberOrNull = (value) => (String(value).trim() === "" ? null : Number(value));
+      const response = await this.store.api.rpcChecked({
+        ManagedDatabaseCreate: {
+          server_service_id: form.server,
+          project_id: this.store.selectedProjectId,
+          name: form.name.trim(),
+          env_var: form.env.trim(),
+          overwrite_env: !!form.overwrite,
+          skip_env: !!form.skipEnv,
+          connection_limit: toNumberOrNull(form.limit),
+          statement_timeout_ms: toNumberOrNull(form.timeout),
+        },
+      });
+      if (!response.ok) {
+        this.store.toastError(response.error);
+        return;
+      }
+      this.store.toastOk(t("Database criado"));
+      this.projectDatabaseForm = { server: "", name: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false };
+      await this.loadProjectDatabases();
+    },
+    async deleteProjectDatabase(database) {
+      if (!confirm(t("Remover o database e o usuário do servidor, com todos os dados? Irreversível."))) return;
+      const response = await this.store.api.rpcChecked({ ManagedDatabaseDelete: { id: database.id } });
+      if (!response.ok) {
+        this.store.toastError(response.error);
+        return;
+      }
+      this.projectDatabaseUrl = "";
+      this.cancelProjectDatabaseEdit();
+      await this.loadProjectDatabases();
     },
 
     async openEnvironmentsTab() {
