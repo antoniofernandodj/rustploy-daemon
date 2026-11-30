@@ -45,6 +45,28 @@ pub struct ManagedDatabaseCreateReq {
     pub statement_timeout_ms: Option<u32>,
 }
 
+/// Edição de um database gerenciado (`Command::ManagedDatabaseUpdate`): env var e limites.
+/// O nome do database e o projeto consumidor não mudam (seria outro database).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ManagedDatabaseUpdateReq {
+    pub id: String,
+    /// Nome novo da env var. Vazio = mantém o atual.
+    #[serde(default)]
+    pub env_var: String,
+    /// Sobrescreve a env var nova se o projeto já a tiver com outro valor.
+    #[serde(default)]
+    pub overwrite_env: bool,
+    /// Muda só o registro, sem tocar nas env vars do projeto e dos serviços.
+    #[serde(default)]
+    pub skip_env: bool,
+    /// O valor final (não é "manter"): `None` tira o limite.
+    #[serde(default)]
+    pub connection_limit: Option<u32>,
+    /// O valor final (só Postgres): `None` tira o timeout.
+    #[serde(default)]
+    pub statement_timeout_ms: Option<u32>,
+}
+
 /// Um passo do assistente de migração.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MigrationStep {

@@ -154,6 +154,34 @@ pub fn create_script(
     }
 }
 
+/// Script de edição dos limites de um database que já existe (não toca nos dados). `None` tira
+/// o limite. Devolve `None` quando o motor não tem nada a aplicar (Mongo).
+pub fn alter_script(
+    e: Engine,
+    name: &str,
+    conn_limit: Option<u32>,
+    stmt_timeout_ms: Option<u32>,
+) -> Option<String> {
+    match e {
+        Engine::Postgres => {
+            let limit = conn_limit.map(i64::from).unwrap_or(-1);
+            let mut s = format!("ALTER ROLE \"{name}\" CONNECTION LIMIT {limit};\n");
+            match stmt_timeout_ms {
+                Some(ms) => {
+                    s += &format!("ALTER ROLE \"{name}\" SET statement_timeout = '{ms}ms';\n")
+                }
+                None => s += &format!("ALTER ROLE \"{name}\" RESET statement_timeout;\n"),
+            }
+            Some(s)
+        }
+        Engine::MySql | Engine::MariaDb => Some(format!(
+            "ALTER USER '{name}'@'%' WITH MAX_USER_CONNECTIONS {};\n",
+            conn_limit.unwrap_or(0)
+        )),
+        Engine::Mongo => None,
+    }
+}
+
 /// Script de remoção (**apaga os dados**).
 pub fn drop_script(e: Engine, name: &str) -> String {
     match e {
@@ -256,6 +284,19 @@ mod tests {
         let mo = create_script(Engine::Mongo, "app", "pw", Some(5), None);
         assert!(mo.contains("readWrite") && !mo.contains("LIMIT"));
         assert!(drop_script(Engine::Postgres, "app").contains("WITH (FORCE)"));
+    }
+
+    #[test]
+    fn alter_tira_e_poe_limites() {
+        let pg = alter_script(Engine::Postgres, "loja", Some(20), Some(30000)).unwrap();
+        assert!(
+            pg.contains("CONNECTION LIMIT 20;") && pg.contains("statement_timeout = '30000ms'")
+        );
+        let pg = alter_script(Engine::Postgres, "loja", None, None).unwrap();
+        assert!(pg.contains("CONNECTION LIMIT -1;") && pg.contains("RESET statement_timeout"));
+        let my = alter_script(Engine::MySql, "loja", None, Some(5)).unwrap();
+        assert!(my.contains("MAX_USER_CONNECTIONS 0;") && !my.contains("timeout"));
+        assert!(alter_script(Engine::Mongo, "loja", Some(3), None).is_none());
     }
 
     #[test]

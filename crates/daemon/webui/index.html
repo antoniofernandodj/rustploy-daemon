@@ -3636,7 +3636,7 @@
               <button type="button" :class="store.serviceTab === 'deployments' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('deployments')">Deployments</button>
               <!-- Ordem da GUI (service.component.gv): Databases, Migrar, Dados. -->
-              <button type="button" x-show="isShared" :class="store.serviceTab === 'databases' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+              <button type="button" x-show="showDatabasesTab" :class="store.serviceTab === 'databases' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('databases')">Databases</button>
               <button type="button" x-show="canMigrate" :class="store.serviceTab === 'migrar' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('migrar')" x-t>Migrar</button>
@@ -4358,37 +4358,101 @@
             </column>
 
             <column class="form-panel" x-show="store.serviceTab === 'databases'">
-              <text class="u-label-cap" x-text="'DATABASES (' + mdbs.length + ')'"></text>
-              <text class="u-muted" x-t>Cada database tem usuário próprio, sem acesso aos demais. O projeto consumidor recebe a connection string numa env var.</text>
-              <column class="kv-list">
-                <template x-for="sharedDatabase in mdbs" :key="sharedDatabase.id">
-                  <row class="kv-list__row">
-                    <button class="env__del" type="button" @click="deleteSharedDatabase(sharedDatabase)">✕</button>
-                    <button class="tabs__tab" type="button" @click="showSharedDatabase(sharedDatabase)" x-text="sharedDatabase.name"></button>
-                    <text class="kv-list__val kv-list__val--compact" x-text="'→ ' + sharedDatabase.project"></text>
-                    <text class="u-muted" x-text="sharedDatabase.envVar"></text>
-                  </row>
-                </template>
-              </column>
+              <!-- Lado do servidor: os databases dele, para quais projetos. -->
+              <template x-if="isShared">
+                <column class="shared-db__group">
+                  <text class="u-label-cap" x-text="'DATABASES (' + mdbs.length + ')'"></text>
+                  <text class="u-muted" x-t>Cada database tem usuário próprio, sem acesso aos demais. O projeto consumidor recebe a connection string numa env var.</text>
+                  <column class="kv-list">
+                    <template x-for="sharedDatabase in mdbs" :key="sharedDatabase.id">
+                      <row class="kv-list__row">
+                        <button class="env__del" type="button" @click="deleteSharedDatabase(sharedDatabase)">✕</button>
+                        <button class="tabs__tab" type="button" @click="showSharedDatabase(sharedDatabase)" x-text="sharedDatabase.name"></button>
+                        <text class="kv-list__val kv-list__val--compact" x-text="'→ ' + sharedDatabase.project"></text>
+                        <text class="u-muted" x-text="sharedDatabase.envVar"></text>
+                        <button class="btn btn--ghost btn--xs" type="button" @click="editSharedDatabase(sharedDatabase)" x-t>Editar</button>
+                      </row>
+                    </template>
+                  </column>
+                </column>
+              </template>
+              <!-- Lado de quem usa: os databases do projeto deste serviço. -->
+              <template x-if="!isShared">
+                <column class="shared-db__group">
+                  <text class="u-label-cap" x-text="$t('BANCOS COMPARTILHADOS DESTE PROJETO') + ' (' + consumerDbs.length + ')'"></text>
+                  <text class="u-muted" x-t>A connection string fica numa env var do projeto: vale para todos os serviços dele.</text>
+                  <text class="u-muted" x-show="consumerDbs.length === 0" x-t>Este projeto ainda não usa nenhum banco compartilhado.</text>
+                  <column class="kv-list">
+                    <template x-for="sharedDatabase in consumerDbs" :key="sharedDatabase.id">
+                      <row class="kv-list__row">
+                        <button class="env__del" type="button" @click="deleteSharedDatabase(sharedDatabase)">✕</button>
+                        <button class="tabs__tab" type="button" @click="showSharedDatabase(sharedDatabase)" x-text="sharedDatabase.name"></button>
+                        <text class="kv-list__val kv-list__val--compact" x-text="'← ' + sharedDatabase.server"></text>
+                        <text class="u-muted" x-text="sharedDatabase.envVar"></text>
+                        <button class="btn btn--ghost btn--xs" type="button" @click="editSharedDatabase(sharedDatabase)" x-t>Editar</button>
+                      </row>
+                    </template>
+                  </column>
+                </column>
+              </template>
               <row class="kv-list__row" x-show="sharedDatabaseUrl">
                 <text class="kv-list__key">URL</text>
                 <text class="kv-list__val kv-list__val--compact" x-text="sharedDatabaseLabel"></text>
                 <button class="btn btn--copy" type="button" @click="copyToClipboard(sharedDatabaseUrl)" x-t>Copiar</button>
               </row>
-              <text class="u-label-cap" x-t>NOVO DATABASE</text>
-              <input class="field__input" x-model="serviceFormSharedDatabase.name" placeholder="nome (a-z, 0-9, _)" x-t:placeholder />
-              <select class="form-select" x-model="serviceFormSharedDatabase.project">
-                <option value="" x-t>projeto consumidor...</option>
-                <template x-for="sharedDatabaseProject in sharedDatabaseProjects" :key="sharedDatabaseProject.id"><option :value="sharedDatabaseProject.id" x-text="sharedDatabaseProject.name"></option></template>
-              </select>
-              <input class="field__input" x-model="serviceFormSharedDatabase.env" placeholder="env var (padrão DATABASE_URL / MONGODB_URI)" x-t:placeholder />
-              <input class="field__input" x-model="serviceFormSharedDatabase.limit" placeholder="limite de conexões (opcional; não vale no Mongo)" x-t:placeholder />
-              <input class="field__input" x-model="serviceFormSharedDatabase.timeout" placeholder="timeout de query em ms (opcional; só Postgres)" x-t:placeholder />
-              <label class="check-row"><input type="checkbox" x-model="serviceFormSharedDatabase.overwrite" /> <span x-t>Sobrescrever a env var se o projeto já a tiver</span></label>
-              <label class="check-row"><input type="checkbox" x-model="serviceFormSharedDatabase.skipEnv" /> <span x-t>Não mexer em env var (vou migrar os dados antes)</span></label>
-              <row class="env__add">
-                <button class="btn btn--primary" type="button" @click="createSharedDatabase()" x-t>Criar database</button>
-              </row>
+              <!-- Edição (as duas pontas): env var e limites; o nome e o projeto não mudam. -->
+              <template x-if="sharedDatabaseEdit.id">
+                <column class="shared-db__group">
+                  <text class="u-label-cap" x-text="$t('EDITAR DATABASE') + ' ' + sharedDatabaseEdit.label"></text>
+                  <text class="u-muted" x-t>Renomear a env var grava a nova e tira a antiga só onde ela ainda tem a connection string deste database. Os dados não são tocados.</text>
+                  <input class="field__input" x-model="sharedDatabaseEdit.env" placeholder="env var" x-t:placeholder />
+                  <input class="field__input" x-model="sharedDatabaseEdit.limit" placeholder="limite de conexões (opcional; não vale no Mongo)" x-t:placeholder />
+                  <input class="field__input" x-model="sharedDatabaseEdit.timeout" placeholder="timeout de query em ms (opcional; só Postgres)" x-t:placeholder />
+                  <label class="check-row"><input type="checkbox" x-model="sharedDatabaseEdit.overwrite" /> <span x-t>Sobrescrever a env var se o projeto já a tiver</span></label>
+                  <label class="check-row"><input type="checkbox" x-model="sharedDatabaseEdit.skipEnv" /> <span x-t>Não mexer em env var (só o registro)</span></label>
+                  <row class="env__add">
+                    <button class="btn btn--primary" type="button" @click="saveSharedDatabaseEdit()" x-t>Salvar</button>
+                    <button class="btn btn--ghost" type="button" @click="cancelSharedDatabaseEdit()" x-t>Cancelar</button>
+                  </row>
+                </column>
+              </template>
+              <template x-if="isShared">
+                <column class="shared-db__group">
+                  <text class="u-label-cap" x-t>NOVO DATABASE</text>
+                  <input class="field__input" x-model="serviceFormSharedDatabase.name" placeholder="nome (a-z, 0-9, _)" x-t:placeholder />
+                  <select class="form-select" x-model="serviceFormSharedDatabase.project">
+                    <option value="" x-t>projeto consumidor...</option>
+                    <template x-for="sharedDatabaseProject in sharedDatabaseProjects" :key="sharedDatabaseProject.id"><option :value="sharedDatabaseProject.id" x-text="sharedDatabaseProject.name"></option></template>
+                  </select>
+                  <input class="field__input" x-model="serviceFormSharedDatabase.env" placeholder="env var (padrão DATABASE_URL / MONGODB_URI)" x-t:placeholder />
+                  <input class="field__input" x-model="serviceFormSharedDatabase.limit" placeholder="limite de conexões (opcional; não vale no Mongo)" x-t:placeholder />
+                  <input class="field__input" x-model="serviceFormSharedDatabase.timeout" placeholder="timeout de query em ms (opcional; só Postgres)" x-t:placeholder />
+                  <label class="check-row"><input type="checkbox" x-model="serviceFormSharedDatabase.overwrite" /> <span x-t>Sobrescrever a env var se o projeto já a tiver</span></label>
+                  <label class="check-row"><input type="checkbox" x-model="serviceFormSharedDatabase.skipEnv" /> <span x-t>Não mexer em env var (vou migrar os dados antes)</span></label>
+                  <row class="env__add">
+                    <button class="btn btn--primary" type="button" @click="createSharedDatabase()" x-t>Criar database</button>
+                  </row>
+                </column>
+              </template>
+              <template x-if="!isShared && sharedServers.length > 0">
+                <column class="shared-db__group">
+                  <text class="u-label-cap" x-t>USAR UM BANCO COMPARTILHADO</text>
+                  <text class="u-muted" x-t>Cria um database com usuário próprio no servidor escolhido e entrega a connection string numa env var deste projeto.</text>
+                  <select class="form-select" x-model="serviceFormUseSharedDatabase.server">
+                    <option value="" x-t>servidor compartilhado...</option>
+                    <template x-for="sharedServer in sharedServers" :key="sharedServer.id"><option :value="sharedServer.id" x-text="sharedServer.name"></option></template>
+                  </select>
+                  <input class="field__input" x-model="serviceFormUseSharedDatabase.name" placeholder="nome (a-z, 0-9, _)" x-t:placeholder />
+                  <input class="field__input" x-model="serviceFormUseSharedDatabase.env" placeholder="env var (padrão DATABASE_URL / MONGODB_URI)" x-t:placeholder />
+                  <input class="field__input" x-model="serviceFormUseSharedDatabase.limit" placeholder="limite de conexões (opcional; não vale no Mongo)" x-t:placeholder />
+                  <input class="field__input" x-model="serviceFormUseSharedDatabase.timeout" placeholder="timeout de query em ms (opcional; só Postgres)" x-t:placeholder />
+                  <label class="check-row"><input type="checkbox" x-model="serviceFormUseSharedDatabase.overwrite" /> <span x-t>Sobrescrever a env var se o projeto já a tiver</span></label>
+                  <label class="check-row"><input type="checkbox" x-model="serviceFormUseSharedDatabase.skipEnv" /> <span x-t>Não mexer em env var (vou migrar os dados antes)</span></label>
+                  <row class="env__add">
+                    <button class="btn btn--primary" type="button" @click="useSharedDatabase()" x-t>Usar banco compartilhado</button>
+                  </row>
+                </column>
+              </template>
             </column>
 
             <column class="env" x-show="store.serviceTab === 'deployments'">

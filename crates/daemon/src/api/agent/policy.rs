@@ -192,6 +192,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::SharedAccessRevoke { .. }
         | Command::ManagedDatabaseCreate(_)
         | Command::ManagedDatabaseDelete { .. }
+        | Command::ManagedDatabaseUpdate(_)
         | Command::MigrationStart(_)
         | Command::MigrationRollback { .. }
         | Command::MigrationDiscard { .. }

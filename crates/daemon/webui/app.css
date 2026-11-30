@@ -1050,3 +1050,6 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
     padding: 12px 14px; box-shadow: var(--shadow-md); max-height: 320px; overflow-y: auto;
 }
 .description-popover__text { font-size: 13px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Aba Databases: blocos do servidor, de quem usa e da edição (plano-banco-compartilhado-nas-duas-pontas). */
+.shared-db__group { width: 100%; gap: 10px; flex-shrink: 0; }

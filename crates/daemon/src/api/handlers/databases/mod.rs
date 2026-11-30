@@ -25,6 +25,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         }
         Command::ManagedDatabaseCreate(req) => managed_database::create(state, req).await,
         Command::ManagedDatabaseDelete { id } => managed_database::delete(state, id).await,
+        Command::ManagedDatabaseUpdate(req) => managed_database::update(state, req).await,
         Command::ManagedDatabaseListAll => managed_database::list_all(state).await,
         Command::MigrationStart(req) => migration::start(state, req).await,
         Command::MigrationGet { id } => migration::get(state, id).await,

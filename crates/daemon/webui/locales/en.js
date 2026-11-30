@@ -1,6 +1,18 @@
 // locales/en.js — catálogo em inglês, por texto de origem (ver i18n.js).
 // Chave = o texto como está escrito no HTML/JS; `{{n}}` = o n-ésimo `${{}}` de um template. Sem entrada, o texto aparece como foi escrito.
 export default {
+  "Database atualizado": "Database updated",
+  "Escolha o servidor e o nome do database": "Pick the server and the database name",
+  "BANCOS COMPARTILHADOS DESTE PROJETO": "SHARED DATABASES OF THIS PROJECT",
+  "A connection string fica numa env var do projeto: vale para todos os serviços dele.": "The connection string lives in a project env var: it applies to all of its services.",
+  "Este projeto ainda não usa nenhum banco compartilhado.": "This project does not use any shared database yet.",
+  "EDITAR DATABASE": "EDIT DATABASE",
+  "Renomear a env var grava a nova e tira a antiga só onde ela ainda tem a connection string deste database. Os dados não são tocados.": "Renaming the env var writes the new one and removes the old one only where it still holds this database's connection string. The data is not touched.",
+  "Não mexer em env var (só o registro)": "Do not touch env vars (record only)",
+  "USAR UM BANCO COMPARTILHADO": "USE A SHARED DATABASE",
+  "Cria um database com usuário próprio no servidor escolhido e entrega a connection string numa env var deste projeto.": "Creates a database with its own user on the chosen server and delivers the connection string in an env var of this project.",
+  "servidor compartilhado...": "shared server...",
+  "Usar banco compartilhado": "Use shared database",
   "retenção salva": "retention saved",
   "informe quantas tags manter (mínimo 1)": "enter how many tags to keep (minimum 1)",
   "Roda antes de cada GC (o diário ou o botão). Nunca apaga a tag que um serviço usa. As imagens que ficarem sem tag saem do disco no GC.": "Runs before every GC (the daily one or the button). Never deletes a tag that a service uses. Images left without a tag are freed from disk by the GC.",

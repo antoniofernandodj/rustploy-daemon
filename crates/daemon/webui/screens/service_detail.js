@@ -425,12 +425,45 @@ document.addEventListener("alpine:init", () => {
     get isShared() {
       return this.canShare && !!this.svc?.spec?.shared;
     },
+    // Lado consumidor (docs/plano-banco-compartilhado-nas-duas-pontas.md): num serviço que NÃO é
+    // servidor, a aba mostra os databases que o projeto dele usa e deixa usar um servidor.
+    consumerDbs: [],
+    serviceFormUseSharedDatabase: { server: "", name: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
+    sharedDatabaseEdit: { id: "", label: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false },
+    // Servidores compartilhados de qualquer projeto (o snapshot já traz o spec de todos).
+    get sharedServers() {
+      return this.allServicesForLinks
+        .filter((pair) => pair.svc.id !== this.svc?.id && pair.svc.spec.shared != null)
+        .map((pair) => ({ id: pair.svc.id, name: `${pair.svc.spec.name} · ${pair.proj}` }));
+    },
+    get showDatabasesTab() {
+      return this.isShared || this.sharedServers.length > 0 || this.consumerDbs.length > 0;
+    },
+    sharedDatabaseRow(database, project) {
+      const server = this.allServicesForLinks.find((pair) => pair.svc.id === database.server_service_id);
+      return {
+        id: database.id,
+        name: database.name,
+        project,
+        server: server ? `${server.svc.spec.name} · ${server.proj}` : database.server_service_id,
+        envVar: database.env_var,
+        url: database.connection_url,
+        limit: database.connection_limit,
+        timeout: database.statement_timeout_ms,
+      };
+    },
     async loadSharedState() {
       if (!this.isShared) {
         this.mdbs = [];
-        if (this.store.serviceTab === "databases") this.store.setServiceTab("general");
+        const allResponse = await this.store.api.rpc("ManagedDatabaseListAll");
+        const projectId = this.svc?.spec?.project_id;
+        this.consumerDbs = (allResponse.ok ? allResponse.value?.ManagedDatabases || [] : [])
+          .filter((database) => database.project_id === projectId)
+          .map((database) => this.sharedDatabaseRow(database, ""));
+        if (this.store.serviceTab === "databases" && !this.showDatabasesTab) this.store.setServiceTab("general");
         return;
       }
+      this.consumerDbs = [];
       const serviceId = this.svc.id;
       const [projectsResponse, databasesResponse] = await Promise.all([
         this.store.api.rpc("ProjectList"),
@@ -439,13 +472,74 @@ document.addEventListener("alpine:init", () => {
       const projects = projectsResponse.ok ? projectsResponse.value?.Projects || [] : [];
       this.sharedDatabaseProjects = projects.map((project) => ({ id: project.id, name: project.name }));
       const names = Object.fromEntries(projects.map((project) => [project.id, project.name]));
-      this.mdbs = (databasesResponse.ok ? databasesResponse.value?.ManagedDatabases || [] : []).map((database) => ({
+      this.mdbs = (databasesResponse.ok ? databasesResponse.value?.ManagedDatabases || [] : []).map((database) =>
+        this.sharedDatabaseRow(database, names[database.project_id] || database.project_id)
+      );
+    },
+    editSharedDatabase(database) {
+      const blank = (value) => (value === null || value === undefined ? "" : String(value));
+      this.sharedDatabaseEdit = {
         id: database.id,
-        name: database.name,
-        project: names[database.project_id] || database.project_id,
-        envVar: database.env_var,
-        url: database.connection_url,
-      }));
+        label: database.name,
+        env: database.envVar,
+        limit: blank(database.limit),
+        timeout: blank(database.timeout),
+        overwrite: false,
+        skipEnv: false,
+      };
+    },
+    cancelSharedDatabaseEdit() {
+      this.sharedDatabaseEdit = { id: "", label: "", env: "", limit: "", timeout: "", overwrite: false, skipEnv: false };
+    },
+    async saveSharedDatabaseEdit() {
+      const form = this.sharedDatabaseEdit;
+      if (!form.id) return;
+      const toNumberOrNull = (value) => (String(value).trim() === "" ? null : Number(value));
+      const managedDatabaseUpdateResponse = await this.store.api.rpcChecked({
+        ManagedDatabaseUpdate: {
+          id: form.id,
+          env_var: form.env.trim(),
+          overwrite_env: !!form.overwrite,
+          skip_env: !!form.skipEnv,
+          connection_limit: toNumberOrNull(form.limit),
+          statement_timeout_ms: toNumberOrNull(form.timeout),
+        },
+      });
+      if (!managedDatabaseUpdateResponse.ok) {
+        this.store.toastError(managedDatabaseUpdateResponse.error);
+        return;
+      }
+      this.store.toastOk(t("Database atualizado"));
+      this.cancelSharedDatabaseEdit();
+      await this.loadSharedState();
+    },
+    // Lado consumidor: o projeto é o deste serviço; o servidor vem do <select>.
+    async useSharedDatabase() {
+      const form = this.serviceFormUseSharedDatabase;
+      if (!form.server || !form.name.trim()) {
+        this.store.toastError(t("Escolha o servidor e o nome do database"));
+        return;
+      }
+      const toNumberOrNull = (value) => (String(value).trim() === "" ? null : Number(value));
+      const managedDatabaseCreateResponse = await this.store.api.rpcChecked({
+        ManagedDatabaseCreate: {
+          server_service_id: form.server,
+          project_id: this.svc.spec.project_id,
+          name: form.name.trim(),
+          env_var: form.env.trim(),
+          overwrite_env: !!form.overwrite,
+          skip_env: !!form.skipEnv,
+          connection_limit: toNumberOrNull(form.limit),
+          statement_timeout_ms: toNumberOrNull(form.timeout),
+        },
+      });
+      if (!managedDatabaseCreateResponse.ok) {
+        this.store.toastError(managedDatabaseCreateResponse.error);
+        return;
+      }
+      this.store.toastOk(t("Database criado"));
+      this.serviceFormUseSharedDatabase.name = "";
+      await this.loadSharedState();
     },
     async setShared(on) {
       if (!on && this.mdbs.length > 0) {

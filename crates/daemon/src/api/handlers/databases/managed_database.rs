@@ -1,7 +1,7 @@
-//! `Command::ManagedDatabase{List,Create,Delete}`: databases (com usuário
+//! `Command::ManagedDatabase{List,Create,Update,Delete}`: databases (com usuário
 //! próprio) dentro de um servidor de banco compartilhado.
 
-use crate::domain::{ManagedDatabaseCreateReq, Service};
+use crate::domain::{ManagedDatabaseCreateReq, ManagedDatabaseUpdateReq, Service};
 use crate::protocol::Response as RpResponse;
 use crate::{
     bootstrap::state::AppState,
@@ -185,6 +185,96 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
     .connection_url;
     if !req.skip_env
         && let Err(e) = env_switch::switch(&state.db, &req.project_id, &env_var, &url).await
+    {
+        return RpResponse::err("DatabaseError", e.to_string());
+    }
+    views(&state, &svc, engine).await
+}
+
+fn valid_env_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Edita sem apagar dados: limites no servidor (só se mudaram), depois a env var (a nova recebe a
+/// URL; a antiga sai só onde ainda tem esta URL), depois o registro.
+pub async fn update(state: AppState, req: ManagedDatabaseUpdateReq) -> RpResponse {
+    let row = match store::managed_database::get(&state.db, &req.id).await {
+        Ok(Some(r)) => r,
+        Ok(None) => return RpResponse::err("NotFound", "database not found"),
+        Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
+    };
+    let (svc, engine) = match server(&state, &row.server_service_id).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let env_var = match req.env_var.trim() {
+        "" => row.env_var.clone(),
+        v => v.to_string(),
+    };
+    if !valid_env_name(&env_var) {
+        return RpResponse::err("InvalidName", "nome de env var inválido");
+    }
+    let rename = !req.skip_env && env_var != row.env_var;
+    if rename {
+        match env_switch::is_defined(&state.db, &row.project_id, &env_var).await {
+            Ok(true) if !req.overwrite_env => {
+                return RpResponse::err(
+                    "EnvVarExists",
+                    format!(
+                        "o projeto já tem a env var {env_var}; escolha outro nome ou confirme a sobrescrita"
+                    ),
+                );
+            }
+            Ok(_) => {}
+            Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
+        }
+    }
+
+    // 1. Limites no servidor, só se mudaram (editar só a env var não exige o servidor no ar).
+    let limits_changed = req.connection_limit != row.connection_limit
+        || req.statement_timeout_ms != row.statement_timeout_ms;
+    if limits_changed
+        && let Some(script) = shared_db::alter_script(
+            engine,
+            &row.name,
+            req.connection_limit,
+            req.statement_timeout_ms,
+        )
+    {
+        let Some(cid) = shared_net::server_container(&state.docker.inner, &svc).await else {
+            return RpResponse::err("NotRunning", "o servidor compartilhado não está no ar");
+        };
+        if let Err(e) = shared_db::exec(engine, &cid, &script).await {
+            return RpResponse::err("ProvisionError", e.to_string());
+        }
+    }
+
+    // 2. Env var: a nova recebe a URL; a antiga sai só onde ainda é esta URL.
+    if rename {
+        let opened = match store::managed_database::open(&state.secrets, row.clone()) {
+            Ok(r) => r,
+            Err(e) => return RpResponse::err("Internal", e.to_string()),
+        };
+        let url = to_view(&svc, engine, &opened).connection_url;
+        if let Err(e) = env_switch::switch(&state.db, &row.project_id, &env_var, &url).await {
+            return RpResponse::err("DatabaseError", e.to_string());
+        }
+        if let Err(e) =
+            env_switch::remove_if_value(&state.db, &row.project_id, &row.env_var, &url).await
+        {
+            return RpResponse::err("DatabaseError", e.to_string());
+        }
+    }
+
+    // 3. Registro.
+    if let Err(e) = store::managed_database::update(
+        &state.db,
+        &row.id,
+        &env_var,
+        req.connection_limit,
+        req.statement_timeout_ms,
+    )
+    .await
     {
         return RpResponse::err("DatabaseError", e.to_string());
     }

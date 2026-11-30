@@ -98,6 +98,30 @@ pub async fn get(db: &Db, id: &str) -> Result<Option<Row>> {
     Ok(all_rows(db).into_iter().find(|r| r.id == id))
 }
 
+/// Grava a env var e os limites de um database (a senha, o nome e o projeto não mudam).
+pub async fn update(
+    db: &Db,
+    id: &str,
+    env_var: &str,
+    connection_limit: Option<u32>,
+    statement_timeout_ms: Option<u32>,
+) -> Result<()> {
+    db.infra().update(|st| {
+        let Some(m) = st
+            .projects
+            .iter_mut()
+            .flat_map(|p| p.managed_databases.iter_mut())
+            .find(|m| m.id == id)
+        else {
+            anyhow::bail!("database {id} não encontrado");
+        };
+        m.env_var = env_var.to_string();
+        m.connection_limit = connection_limit;
+        m.statement_timeout_ms = statement_timeout_ms;
+        Ok(())
+    })
+}
+
 pub async fn delete(db: &Db, id: &str) -> Result<()> {
     db.infra().update(|st| {
         for p in &mut st.projects {
@@ -163,5 +187,32 @@ mod tests {
         assert!(get(&db, &a.id).await.unwrap().is_none());
         delete_for_server(&db, "svc_pg").await.unwrap();
         assert!(list(&db, "svc_pg").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_grava_env_e_limites_sem_mexer_no_resto() {
+        let db = Db::memory_for_test().await;
+        db.seed_project_for_test("srv");
+        db.seed_project_for_test("cli");
+        db.seed_service_for_test("srv", "svc_pg");
+        let a = insert(&db, &row("svc_pg", "cli", "loja")).await.unwrap();
+        update(&db, &a.id, "URL_BANCO", None, Some(3000))
+            .await
+            .unwrap();
+        let got = get(&db, &a.id).await.unwrap().unwrap();
+        assert_eq!(got.env_var, "URL_BANCO");
+        assert_eq!(
+            (got.connection_limit, got.statement_timeout_ms),
+            (None, Some(3000))
+        );
+        assert_eq!(
+            (
+                got.name.as_str(),
+                got.password.as_str(),
+                got.project_id.as_str()
+            ),
+            ("loja", "pw", "cli")
+        );
+        assert!(update(&db, "mdb_fantasma", "X", None, None).await.is_err());
     }
 }

@@ -345,6 +345,9 @@ pub enum Command {
     ManagedDatabaseDelete {
         id: String,
     },
+    /// Edita um database gerenciado sem apagar dados: renomeia a env var (tira a antiga só onde
+    /// ela ainda tem esta connection string) e aplica limite de conexões / timeout no servidor.
+    ManagedDatabaseUpdate(crate::domain::ManagedDatabaseUpdateReq),
 
     /// Todos os databases gerenciados (de todos os servidores).
     ManagedDatabaseListAll,

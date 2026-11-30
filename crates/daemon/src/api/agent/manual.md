@@ -294,7 +294,8 @@ Comandos, por área (campos entre chaves):
 - **Bancos compartilhados**: `SharedAccessList{server_service_id}` ·
   `SharedAccessGrant{server_service_id, project_id}` ·
   `SharedAccessRevoke{…}` · `ManagedDatabaseList{server_service_id}` ·
-  `ManagedDatabaseListAll` · `ManagedDatabaseCreate(…)` · `ManagedDatabaseDelete{id}`
+  `ManagedDatabaseListAll` · `ManagedDatabaseCreate(…)` · `ManagedDatabaseDelete{id}` ·
+  `ManagedDatabaseUpdate{id, env_var, connection_limit, statement_timeout_ms, overwrite_env, skip_env}`
 - **Migrações**: `MigrationStart(…)` · `MigrationGet{id}` · `MigrationList{project_id}` ·
   `MigrationRollback{id}` · `MigrationDiscard{id}`
 - **Templates e wizard**: `WizardCatalog{search}` · `WizardCreate(…)`. O `WizardCreate` com

@@ -83,6 +83,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::ManagedDatabaseList { .. } => "ManagedDatabaseList",
         Command::ManagedDatabaseCreate(_) => "ManagedDatabaseCreate",
         Command::ManagedDatabaseDelete { .. } => "ManagedDatabaseDelete",
+        Command::ManagedDatabaseUpdate(_) => "ManagedDatabaseUpdate",
         Command::ManagedDatabaseListAll => "ManagedDatabaseListAll",
         Command::MigrationStart(_) => "MigrationStart",
         Command::MigrationGet { .. } => "MigrationGet",
@@ -189,6 +190,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::ManagedDatabaseList { .. }
         | Command::ManagedDatabaseCreate(_)
         | Command::ManagedDatabaseDelete { .. }
+        | Command::ManagedDatabaseUpdate(_)
         | Command::ManagedDatabaseListAll
         | Command::MigrationStart(_)
         | Command::MigrationGet { .. }
