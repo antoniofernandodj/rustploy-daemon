@@ -235,11 +235,13 @@ mod tests {
                     host_port: 30123,
                     container_port: None,
                     label: None,
+                    tls: None,
                 },
                 TcpPortRoute {
                     host_port: 30124,
                     container_port: Some(9001),
                     label: Some("console".into()),
+                    tls: None,
                 },
             ],
             domain: Some("api.a.tech".into()),

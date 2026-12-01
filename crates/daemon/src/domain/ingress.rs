@@ -24,6 +24,9 @@ pub struct IngressPortRoute {
     pub host_port: u16,
     /// Vazio = listener no ar, porém sem destino (conexão recusada).
     pub backends: Vec<String>,
+    /// A porta termina TLS (HTTPS) antes de repassar. Ver `TcpPortRoute.tls`.
+    #[serde(default)]
+    pub tls: bool,
 }
 
 /// Foto da tabela de rotas do ingress (resposta de `Command::IngressRoutes`).
@@ -127,11 +130,13 @@ mod ingress_tests {
                 host_port: 20002,
                 container_port: None,
                 label: None,
+                tls: None,
             },
             TcpPortRoute {
                 host_port: 20003,
                 container_port: Some(9001),
                 label: Some("console".into()),
+                tls: None,
             },
         ];
         assert_eq!(spec.ingress_container_ports(), vec![9000, 9001]);

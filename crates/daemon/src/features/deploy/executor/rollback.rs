@@ -94,7 +94,7 @@ impl DeployExecutor {
                 );
                 self.ingress.register_domains(&svc.spec, &live_ips, &svc.id);
             }
-            for (host_port, backends) in
+            for (host_port, backends, tls_enabled) in
                 crate::features::ingress::external_ports::tcp_targets(&svc.spec, &live_ips)
             {
                 info!(
@@ -102,7 +102,8 @@ impl DeployExecutor {
                     host_port,
                     "step[RollingBack]: restaurando rota de porta para lives anteriores"
                 );
-                self.ingress.upsert_port_route(host_port, backends);
+                self.ingress
+                    .upsert_port_route(host_port, backends, tls_enabled);
             }
         } else {
             info!(deployment_id = %dep.id, "step[RollingBack]: nenhum live anterior para restaurar");

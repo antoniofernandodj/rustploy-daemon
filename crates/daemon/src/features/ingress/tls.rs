@@ -43,6 +43,32 @@ impl ResolvesServerCert for SniResolver {
     }
 }
 
+/// Resolvedor das **portas TCP com TLS** (`TcpPortRoute.tls`): o mesmo do proxy HTTPS (certificado pelo
+/// nome pedido), mas, quando o cliente não manda nome (acesso pelo IP) ou pede um nome sem certificado,
+/// cai no certificado do domínio da API. O navegador ainda avisa que o nome não bate, mas a conexão sai
+/// cifrada em vez de falhar no aperto de mão. O proxy HTTPS (443) não usa isto e continua como sempre.
+struct PortResolver {
+    inner: Arc<SniResolver>,
+    fallback_domain: RwLock<Option<String>>,
+}
+
+impl std::fmt::Debug for PortResolver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PortResolver({:?})", self.inner)
+    }
+}
+
+impl ResolvesServerCert for PortResolver {
+    fn resolve(&self, client_hello: ClientHello) -> Option<Arc<CertifiedKey>> {
+        let certs = self.inner.certs.read().ok()?;
+        if let Some(cert) = client_hello.server_name().and_then(|name| certs.get(name)) {
+            return Some(cert.clone());
+        }
+        let fallback = self.fallback_domain.read().ok()?;
+        certs.get(fallback.as_deref()?).cloned()
+    }
+}
+
 pub struct TlsManager {
     cert_dir: PathBuf,
     /// Tokens ACME pendentes: token → key_authorization
@@ -50,6 +76,10 @@ pub struct TlsManager {
     resolver: Arc<SniResolver>,
     /// Arc estável — SniResolver é atualizado internamente sem trocar o ServerConfig.
     server_config: Arc<ServerConfig>,
+    /// Config das portas TCP com TLS: sem ALPN (o que passa por dentro não é necessariamente HTTP) e
+    /// com o certificado da API como reserva. Ver `PortResolver`.
+    port_resolver: Arc<PortResolver>,
+    port_server_config: Arc<ServerConfig>,
     acme_config: Mutex<AcmeConfig>,
 }
 
@@ -74,11 +104,25 @@ impl TlsManager {
         // 3. Envolve no Arc::new para guardar na struct
         let server_config = Arc::new(server_config);
 
+        let port_resolver = Arc::new(PortResolver {
+            inner: resolver.clone(),
+            fallback_domain: RwLock::new(None),
+        });
+        let port_server_config = Arc::new(
+            ServerConfig::builder_with_provider(Arc::new(default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(|e| anyhow!("TLS protocol config: {e}"))?
+                .with_no_client_auth()
+                .with_cert_resolver(port_resolver.clone()),
+        );
+
         let mgr = Self {
             cert_dir,
             challenges: Arc::new(Mutex::new(HashMap::new())),
             resolver,
             server_config,
+            port_resolver,
+            port_server_config,
             acme_config: Mutex::new(acme_config),
         };
 
@@ -90,6 +134,19 @@ impl TlsManager {
     /// Novos certificados são injetados no SniResolver sem recriar o acceptor.
     pub fn tls_acceptor(&self) -> tokio_rustls::TlsAcceptor {
         tokio_rustls::TlsAcceptor::from(self.server_config.clone())
+    }
+
+    /// Acceptor das portas TCP com TLS (`TcpPortRoute.tls`). Ver `PortResolver`.
+    pub fn port_tls_acceptor(&self) -> tokio_rustls::TlsAcceptor {
+        tokio_rustls::TlsAcceptor::from(self.port_server_config.clone())
+    }
+
+    /// O certificado que as portas TCP com TLS usam quando o cliente não pede um nome conhecido: o do
+    /// domínio da API (`[api] domain`). `None` = sem reserva (só quem pede um nome com certificado entra).
+    pub fn set_port_fallback_domain(&self, domain: Option<String>) {
+        if let Ok(mut fallback) = self.port_resolver.fallback_domain.write() {
+            *fallback = domain.filter(|d| !d.is_empty());
+        }
     }
 
     /// Ativa ACME dinamicamente — sem precisar reiniciar o daemon.

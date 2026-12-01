@@ -72,6 +72,7 @@ document.addEventListener("alpine:init", () => {
     newTcpHost: "",
     newTcpContainer: "",
     newTcpLabel: "",
+    newTcpTls: false,
     portSuggestions: null,
     buildLogText: "",
     buildLogFor: null,
@@ -1459,6 +1460,10 @@ document.addEventListener("alpine:init", () => {
         hostPort: route.host_port,
         containerPort: route.container_port ?? service.spec.port,
         label: route.label || "",
+        tls: route.tls === true,
+        // HTTPS sem domínio próprio: o certificado é o do nome do servidor (a webui é servida pelo
+        // próprio daemon, então o nome na barra do navegador é o domínio da API).
+        url: route.tls === true && route.host_port ? `https://${location.hostname}:${route.host_port}` : "",
       }));
     },
 
@@ -1492,6 +1497,7 @@ document.addEventListener("alpine:init", () => {
       const route = { host_port: hostPort };
       if (containerPort !== null) route.container_port = containerPort;
       if (this.newTcpLabel.trim()) route.label = this.newTcpLabel.trim();
+      route.tls = !!this.newTcpTls;
       const spec = this.tcpSpec();
       // mesma porta do host (manual) = editar a que existe
       const existing = hostPort === 0 ? -1 : spec.tcp_ports.findIndex((r) => r.host_port === hostPort);
@@ -1502,7 +1508,23 @@ document.addEventListener("alpine:init", () => {
         this.newTcpHost = "";
         this.newTcpContainer = "";
         this.newTcpLabel = "";
+        this.newTcpTls = false;
       }
+    },
+
+    // Liga/desliga o HTTPS de uma porta (docs/plano-porta-tcp-com-https.md). Pede confirmação: quem já
+    // usa a porta no outro modo para de conseguir conectar.
+    async toggleTcpTls(hostPort) {
+      const spec = this.tcpSpec();
+      const route = spec.tcp_ports.find((r) => r.host_port === hostPort);
+      if (!route) return;
+      const enabling = route.tls !== true;
+      const message = enabling
+        ? t`Ligar HTTPS na porta ${hostPort}?` + "\n\n" + t("O daemon passa a fazer o TLS na entrada com o certificado do servidor. Quem conecta em texto puro (HTTP, ou um banco/fila) deixa de conseguir.")
+        : t`Desligar HTTPS na porta ${hostPort}?` + "\n\n" + t("A porta volta a repassar os bytes como chegam. Quem conecta por https:// deixa de conseguir.");
+      if (!confirm(message)) return;
+      route.tls = enabling;
+      await this.store.saveServiceSpec(spec, enabling ? t("HTTPS ligado") : t("HTTPS desligado"));
     },
 
     async deleteTcpPort(hostPort) {

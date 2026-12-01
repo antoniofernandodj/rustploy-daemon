@@ -156,13 +156,17 @@ pub type RouteHandle = Arc<ArcSwap<RouteTable>>;
 pub struct PortBackends {
     pub addrs: Vec<String>,
     pub cursor: Arc<AtomicUsize>,
+    /// A porta termina TLS antes de repassar (`TcpPortRoute.tls`). Lido a cada conexão nova: ligar ou
+    /// desligar não reabre o listener.
+    pub tls: bool,
 }
 
 impl PortBackends {
-    pub fn new(addrs: Vec<String>) -> Self {
+    pub fn new(addrs: Vec<String>, tls: bool) -> Self {
         Self {
             addrs,
             cursor: Arc::new(AtomicUsize::new(0)),
+            tls,
         }
     }
 
@@ -183,6 +187,9 @@ pub struct IngressController {
     table: RouteHandle,
     /// port → backend atual. Um listener tokio por porta já iniciada.
     port_backends: Arc<Mutex<HashMap<u16, PortBackend>>>,
+    /// Certificados para as portas TCP com TLS. Entra depois de criado (`set_tls`): o controller nasce
+    /// antes do `TlsManager` no boot. Sem ele, uma porta com TLS recusa a conexão (e diz no log).
+    tls: Arc<std::sync::OnceLock<Arc<crate::features::ingress::TlsManager>>>,
 }
 
 impl IngressController {
@@ -190,7 +197,13 @@ impl IngressController {
         Self {
             table: Arc::new(ArcSwap::from_pointee(RouteTable::default())),
             port_backends: Arc::new(Mutex::new(HashMap::new())),
+            tls: Arc::new(std::sync::OnceLock::new()),
         }
+    }
+
+    /// Liga os certificados às portas TCP com TLS. Chamado uma vez no boot.
+    pub fn set_tls(&self, tls: Arc<crate::features::ingress::TlsManager>) {
+        let _ = self.tls.set(tls);
     }
 
     pub fn upsert_route(&self, domain: &str, backends: Vec<String>, service_id: &str) {
@@ -353,13 +366,17 @@ impl IngressController {
             .lock()
             .unwrap()
             .iter()
-            .map(|(port, backend)| crate::domain::IngressPortRoute {
-                host_port: *port,
-                // `None` = listener no ar sem destino; vira lista vazia.
-                backends: (**backend.load())
-                    .as_ref()
-                    .map(|b| b.addrs.clone())
-                    .unwrap_or_default(),
+            .map(|(port, backend)| {
+                let current = backend.load();
+                crate::domain::IngressPortRoute {
+                    host_port: *port,
+                    // `None` = listener no ar sem destino; vira lista vazia.
+                    backends: (**current)
+                        .as_ref()
+                        .map(|b| b.addrs.clone())
+                        .unwrap_or_default(),
+                    tls: (**current).as_ref().is_some_and(|b| b.tls),
+                }
             })
             .collect();
         ports.sort_by_key(|p| p.host_port);
@@ -371,9 +388,9 @@ impl IngressController {
         self.table.clone()
     }
 
-    /// Aponta `host_port` para os `backends` fornecidos.
+    /// Aponta `host_port` para os `backends` fornecidos; `tls` = terminar TLS na entrada.
     /// Na primeira chamada para essa porta, sobe um listener TCP dedicado.
-    pub fn upsert_port_route(&self, host_port: u16, backends: Vec<String>) {
+    pub fn upsert_port_route(&self, host_port: u16, backends: Vec<String>, tls: bool) {
         let mut ports = self.port_backends.lock().unwrap();
         if let Some(existing) = ports.get(&host_port) {
             // Reuse cursor to maintain round-robin continuity across redeploys
@@ -384,14 +401,17 @@ impl IngressController {
             existing.store(Arc::new(Some(PortBackends {
                 addrs: backends,
                 cursor,
+                tls,
             })));
         } else {
-            let port_backend: PortBackend =
-                Arc::new(ArcSwap::from_pointee(Some(PortBackends::new(backends))));
+            let port_backend: PortBackend = Arc::new(ArcSwap::from_pointee(Some(
+                PortBackends::new(backends, tls),
+            )));
             ports.insert(host_port, port_backend.clone());
             tokio::spawn(crate::features::ingress::proxy::serve_port_proxy(
                 host_port,
                 port_backend,
+                self.tls.clone(),
             ));
         }
     }

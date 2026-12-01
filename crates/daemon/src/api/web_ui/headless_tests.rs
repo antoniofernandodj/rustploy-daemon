@@ -2898,7 +2898,7 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
     // O legado (`host_port` sozinho) aparece como uma porta para a porta do serviço.
     assert_eq!(
         eval_str(&page, &format!("(() => JSON.stringify({d}.tcpPorts))()")).await,
-        r#"[{"hostPort":20002,"containerPort":9000,"label":""}]"#
+        r#"[{"hostPort":20002,"containerPort":9000,"label":"","tls":false,"url":""}]"#
     );
     assert!(
         visible(
@@ -2950,7 +2950,7 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
         a["tcp"],
         serde_json::json!([
             { "host_port": 20002 },
-            { "host_port": 0, "container_port": 9001, "label": "console" }
+            { "host_port": 0, "container_port": 9001, "label": "console", "tls": false }
         ])
     );
     assert_eq!(a["cleared"], true, "o formulário zera depois de salvar");
@@ -2979,6 +2979,28 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
     assert_eq!(
         del["tcp"],
         serde_json::json!([{ "host_port": 20003, "container_port": 9001, "label": "console" }])
+    );
+
+    // HTTPS na porta (docs/plano-porta-tcp-com-https.md): recusar a confirmação não salva; aceitar liga
+    // só a porta clicada, e a linha mostra a URL https com o nome do servidor.
+    let toggled = eval_str(
+        &page,
+        &format!("(async () => {{ const s = Alpine.store('app'); s.serviceDetail.spec.tcp_ports = [{{ host_port: 20003, container_port: 9001 }}, {{ host_port: 20004 }}]; s.serviceDetail.spec.host_port = null; const before = window.__saved.length; window.confirm = () => false; await {d}.toggleTcpTls(20004); const refused = window.__saved.length === before; window.confirm = () => true; await {d}.toggleTcpTls(20004); const x = window.__saved[window.__saved.length - 1]; s.serviceDetail.spec.tcp_ports = x.spec.tcp_ports; const row = {d}.tcpPorts.find((r) => r.hostPort === 20004); return JSON.stringify({{ refused, msg: x.msg, tcp: x.spec.tcp_ports, url: row.url, host: location.hostname }}); }})()"),
+    )
+    .await;
+    let tog: serde_json::Value = serde_json::from_str(&toggled).unwrap();
+    assert_eq!(
+        tog["refused"], true,
+        "recusar a confirmação não liga o HTTPS"
+    );
+    assert_eq!(tog["msg"], "HTTPS on");
+    assert_eq!(
+        tog["tcp"],
+        serde_json::json!([{ "host_port": 20003, "container_port": 9001 }, { "host_port": 20004, "tls": true }])
+    );
+    assert_eq!(
+        tog["url"],
+        format!("https://{}:20004", tog["host"].as_str().unwrap())
     );
 
     // Tela de Ingress: uma linha por porta, com a porta do container e o rótulo.

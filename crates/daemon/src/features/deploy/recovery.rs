@@ -346,10 +346,10 @@ async fn reconcile_routes(
             }
         });
     }
-    for (host_port, backends) in
+    for (host_port, backends, tls_enabled) in
         crate::features::ingress::external_ports::tcp_targets(&svc.spec, &ips)
     {
-        ingress.upsert_port_route(host_port, backends);
+        ingress.upsert_port_route(host_port, backends, tls_enabled);
     }
 }
 
@@ -421,10 +421,10 @@ async fn restore_routes(
             }
         }
 
-        for (host_port, backends) in
+        for (host_port, backends, tls_enabled) in
             crate::features::ingress::external_ports::tcp_targets(&svc.spec, &ips)
         {
-            ingress.upsert_port_route(host_port, backends.clone());
+            ingress.upsert_port_route(host_port, backends.clone(), tls_enabled);
             info!(
                 service = svc.spec.name,
                 host_port,

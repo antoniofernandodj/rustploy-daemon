@@ -32,6 +32,7 @@ pub async fn handle(state: ServicesContext, id: String, mut spec: ServiceSpec) -
     };
     if let Some(stored) = &stored {
         clear_stale_mirror(stored, &mut spec);
+        merge_tcp_tls(stored, &mut spec);
     }
     match merge_description(stored.as_ref(), spec.description.as_deref()) {
         Ok(description) => spec.description = description,
@@ -106,12 +107,29 @@ pub(crate) fn merge_description(
     }
 }
 
-/// As rotas que o proxy precisa (portas TCP com a porta do container, e domínios) mudaram?
+/// Porta TCP que chega sem `tls` (cliente de antes do campo, que não o conhece): fica com o que estava
+/// gravado para a mesma porta do host. Sem isto, abrir e salvar o serviço num app desktop antigo
+/// desligaria o HTTPS da porta em silêncio. Quem manda `tls: false` desliga de verdade.
+pub(crate) fn merge_tcp_tls(stored: &ServiceSpec, incoming: &mut ServiceSpec) {
+    if incoming.tcp_ports.is_empty() {
+        // Cliente bem antigo, só com `host_port`: a lista sairia daqui no `materialize_tcp_ports`.
+        incoming.tcp_ports = incoming.tcp_routes();
+    }
+    let stored_routes = stored.tcp_routes();
+    for route in incoming.tcp_ports.iter_mut().filter(|r| r.tls.is_none()) {
+        route.tls = stored_routes
+            .iter()
+            .find(|old| old.host_port == route.host_port)
+            .and_then(|old| old.tls);
+    }
+}
+
+/// As rotas que o proxy precisa (portas TCP com a porta do container e o TLS, e domínios) mudaram?
 pub(crate) fn routes_changed(old: &ServiceSpec, new: &ServiceSpec) -> bool {
-    let tcp = |s: &ServiceSpec| -> Vec<(u16, u16)> {
+    let tcp = |s: &ServiceSpec| -> Vec<(u16, u16, bool)> {
         s.tcp_routes()
             .iter()
-            .map(|r| (r.host_port, r.container_port(s.port)))
+            .map(|r| (r.host_port, r.container_port(s.port), r.tls_enabled()))
             .collect()
     };
     tcp(old) != tcp(new) || old.domain_routes() != new.domain_routes() || old.port != new.port
@@ -174,6 +192,7 @@ mod tests {
                 host_port: *h,
                 container_port: *c,
                 label: None,
+                tls: None,
             })
             .collect();
         s
@@ -209,6 +228,34 @@ mod tests {
         let mut so_rotulo = antes.clone();
         so_rotulo.tcp_ports[0].label = Some("AMQP".into());
         assert!(!routes_changed(&antes, &so_rotulo));
+    }
+
+    /// App desktop antigo (sem o campo `tls`) salva o serviço: o HTTPS da porta continua ligado. Quem
+    /// manda `false` desliga; porta nova sem o campo fica sem TLS; ligar/desligar muda as rotas.
+    #[test]
+    fn porta_sem_tls_informado_mantem_o_gravado() {
+        let mut gravado = spec(Some(20005), &[(20005, None), (20006, Some(9001))]);
+        gravado.tcp_ports[0].tls = Some(true);
+
+        let mut antigo = spec(
+            Some(20005),
+            &[(20005, None), (20006, Some(9001)), (20007, None)],
+        );
+        merge_tcp_tls(&gravado, &mut antigo);
+        assert_eq!(antigo.tcp_ports[0].tls, Some(true));
+        assert_eq!(antigo.tcp_ports[1].tls, None);
+        assert_eq!(antigo.tcp_ports[2].tls, None);
+
+        let mut desligando = spec(Some(20005), &[(20005, None)]);
+        desligando.tcp_ports[0].tls = Some(false);
+        merge_tcp_tls(&gravado, &mut desligando);
+        assert_eq!(desligando.tcp_ports[0].tls, Some(false));
+        assert!(routes_changed(&gravado, &desligando));
+
+        // Cliente bem antigo, só com `host_port`.
+        let mut so_host_port = spec(Some(20005), &[]);
+        merge_tcp_tls(&gravado, &mut so_host_port);
+        assert!(so_host_port.tcp_routes()[0].tls_enabled());
     }
 
     /// O caso que motivou: a GUI apaga a última porta e o espelho antigo vem junto.

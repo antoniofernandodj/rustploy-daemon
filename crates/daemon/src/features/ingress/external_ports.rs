@@ -66,8 +66,8 @@ fn assign(
 }
 
 /// Para cada porta TCP do spec: a porta do host e os destinos `ip:porta_do_container` (um por IP em
-/// `ips`). É o que cada caminho de deploy registra no ingress.
-pub fn tcp_targets(spec: &ServiceSpec, ips: &[String]) -> Vec<(u16, Vec<String>)> {
+/// `ips`), e se a porta termina TLS. É o que cada caminho de deploy registra no ingress.
+pub fn tcp_targets(spec: &ServiceSpec, ips: &[String]) -> Vec<(u16, Vec<String>, bool)> {
     spec.tcp_routes()
         .iter()
         .filter(|r| r.host_port != AUTO_PORT)
@@ -76,6 +76,7 @@ pub fn tcp_targets(spec: &ServiceSpec, ips: &[String]) -> Vec<(u16, Vec<String>)
             (
                 r.host_port,
                 ips.iter().map(|ip| format!("{ip}:{container}")).collect(),
+                r.tls_enabled(),
             )
         })
         .collect()
@@ -152,6 +153,7 @@ mod tests {
             host_port: host,
             container_port: None,
             label: None,
+            tls: None,
         }
     }
 

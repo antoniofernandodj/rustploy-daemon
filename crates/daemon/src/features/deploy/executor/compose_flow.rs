@@ -75,11 +75,12 @@ impl DeployExecutor {
                 info!(deployment_id = %dep.id, ?ips, "ComposingUp: registrando rotas de domínio");
                 self.ingress.register_domains(&svc.spec, &ips, &svc.id);
             }
-            for (host_port, backends) in
+            for (host_port, backends, tls_enabled) in
                 crate::features::ingress::external_ports::tcp_targets(&svc.spec, &ips)
             {
                 info!(deployment_id = %dep.id, host_port, ?backends, "ComposingUp: registrando rota de porta");
-                self.ingress.upsert_port_route(host_port, backends);
+                self.ingress
+                    .upsert_port_route(host_port, backends, tls_enabled);
                 self.ensure_firewall(&dep.id, &svc.id, host_port).await;
             }
         }

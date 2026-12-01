@@ -353,7 +353,14 @@ async fn forward(
 /// Listener TCP dedicado para uma porta específica de serviço. Encaminha bytes
 /// crus entre o cliente e o backend — usado por serviços não-HTTP (bancos de
 /// dados, filas, etc.) onde o proxy HTTP acima não se aplica.
-pub async fn serve_port_proxy(port: u16, backend: PortBackend) {
+///
+/// Com `PortBackends.tls`, a conexão passa antes pelo aperto de mão TLS (certificados do `tls`) e o
+/// que segue para o backend já vai decifrado: HTTPS na porta, HTTP no container.
+pub async fn serve_port_proxy(
+    port: u16,
+    backend: PortBackend,
+    tls: Arc<std::sync::OnceLock<Arc<TlsManager>>>,
+) {
     let addr: SocketAddr = format!("0.0.0.0:{port}").parse().expect("valid addr");
     let listener = match TcpListener::bind(addr).await {
         Ok(l) => l,
@@ -372,13 +379,23 @@ pub async fn serve_port_proxy(port: u16, backend: PortBackend) {
             }
         };
         let backend = backend.clone();
-        tokio::spawn(serve_port_connection(stream, backend));
+        let tls = tls.clone();
+        tokio::spawn(serve_port_connection(port, stream, backend, tls));
     }
 }
 
-async fn serve_port_connection(mut inbound: TcpStream, backend: PortBackend) {
-    let Some(backend_addr) = (**backend.load()).as_ref().and_then(|b| b.next()) else {
-        warn!("port proxy: no backend available");
+async fn serve_port_connection(
+    port: u16,
+    inbound: TcpStream,
+    backend: PortBackend,
+    tls: Arc<std::sync::OnceLock<Arc<TlsManager>>>,
+) {
+    let Some(current) = (**backend.load()).clone() else {
+        warn!(port, "port proxy: no backend available");
+        return;
+    };
+    let Some(backend_addr) = current.next() else {
+        warn!(port, "port proxy: no backend available");
         return;
     };
 
@@ -390,6 +407,30 @@ async fn serve_port_connection(mut inbound: TcpStream, backend: PortBackend) {
         }
     };
 
+    if !current.tls {
+        let mut inbound = inbound;
+        if let Err(e) = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await {
+            debug!(error = %e, "port proxy: connection closed");
+        }
+        return;
+    }
+
+    let Some(tls) = tls.get() else {
+        warn!(
+            port,
+            "port proxy: porta com TLS, mas o gerenciador de certificados não está disponível"
+        );
+        return;
+    };
+    let mut inbound = match tls.port_tls_acceptor().accept(inbound).await {
+        Ok(stream) => stream,
+        Err(e) => {
+            // Sem certificado para o nome pedido nem para o domínio da API, ou cliente falando
+            // texto puro numa porta HTTPS.
+            debug!(port, error = %e, "port proxy: aperto de mão TLS falhou");
+            return;
+        }
+    };
     if let Err(e) = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await {
         debug!(error = %e, "port proxy: connection closed");
     }
@@ -410,4 +451,153 @@ fn status_response(status: StatusCode) -> Response<ProxyBody> {
         .status(status)
         .body(empty_body())
         .unwrap()
+}
+
+#[cfg(test)]
+mod port_tls_tests {
+    //! Porta TCP com HTTPS (`TcpPortRoute.tls`) de ponta a ponta: listener de verdade, aperto de mão TLS
+    //! de verdade e um backend que fala texto puro. Ver `docs/plano-porta-tcp-com-https.md`.
+    use super::*;
+    use crate::features::ingress::IngressController;
+    use crate::platform::config::AcmeConfig;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const API_DOMAIN: &str = "api.teste.local";
+
+    /// Certificado autoassinado gravado como o ACME grava (`<dir>/<domínio>/{cert,key}.pem`).
+    fn tls_with_api_cert(dir: &std::path::Path) -> (Arc<TlsManager>, Vec<u8>) {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = rcgen::CertificateParams::new(vec![API_DOMAIN.to_string()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        let domain_dir = dir.join(API_DOMAIN);
+        std::fs::create_dir_all(&domain_dir).unwrap();
+        std::fs::write(domain_dir.join("cert.pem"), cert.pem()).unwrap();
+        std::fs::write(domain_dir.join("key.pem"), key.serialize_pem()).unwrap();
+        let tls = TlsManager::new(
+            dir.to_path_buf(),
+            AcmeConfig {
+                enabled: false,
+                email: None,
+                directory: String::new(),
+            },
+        )
+        .unwrap();
+        (Arc::new(tls), cert.der().to_vec())
+    }
+
+    /// Backend que lê o que chegou e devolve "eco:<o que chegou>" — em texto puro.
+    async fn echo_backend() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 64];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let mut reply = b"eco:".to_vec();
+                    reply.extend_from_slice(&buf[..n]);
+                    let _ = stream.write_all(&reply).await;
+                });
+            }
+        });
+        addr
+    }
+
+    async fn free_port() -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        l.local_addr().unwrap().port()
+    }
+
+    async fn connect(port: u16) -> TcpStream {
+        for _ in 0..50 {
+            if let Ok(s) = TcpStream::connect(("127.0.0.1", port)).await {
+                return s;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("listener da porta {port} não subiu");
+    }
+
+    async fn tls_roundtrip(port: u16, root: &[u8], server_name: &str) -> std::io::Result<String> {
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(rustls::pki_types::CertificateDer::from(root.to_vec()))
+            .unwrap();
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        let name = rustls::pki_types::ServerName::try_from(server_name.to_string()).unwrap();
+        let mut stream = connector.connect(name, connect(port).await).await?;
+        stream.write_all(b"ping").await?;
+        let mut out = Vec::new();
+        stream.read_to_end(&mut out).await.ok();
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[tokio::test]
+    async fn porta_com_tls_decifra_e_repassa_texto_puro() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tls, root) = tls_with_api_cert(dir.path());
+        tls.set_port_fallback_domain(Some(API_DOMAIN.into()));
+        let ingress = IngressController::new();
+        ingress.set_tls(tls);
+        let backend = echo_backend().await;
+        let port = free_port().await;
+        ingress.upsert_port_route(port, vec![backend], true);
+
+        // Pelo nome que tem certificado: o backend recebe "ping" decifrado.
+        assert_eq!(
+            tls_roundtrip(port, &root, API_DOMAIN).await.unwrap(),
+            "eco:ping"
+        );
+
+        // Nome sem certificado (outro domínio no mesmo IP, ou o IP): cai no da API. O cliente de teste
+        // só aceita o nome do certificado, então a prova é o handshake chegar até a verificação do
+        // nome — falha de certificado, não de "sem certificado no servidor".
+        let err = tls_roundtrip(port, &root, "outro.teste.local")
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("only valid for DnsName(\"api.teste.local\")"),
+            "esperava o cert da API (nome não bate), veio: {err}"
+        );
+
+        // A snapshot do ingress mostra a porta como TLS.
+        let snap = ingress.snapshot();
+        assert!(snap.ports.iter().any(|p| p.host_port == port && p.tls));
+    }
+
+    #[tokio::test]
+    async fn porta_sem_tls_continua_repasse_puro_e_alterna_sem_reabrir() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tls, root) = tls_with_api_cert(dir.path());
+        tls.set_port_fallback_domain(Some(API_DOMAIN.into()));
+        let ingress = IngressController::new();
+        ingress.set_tls(tls);
+        let backend = echo_backend().await;
+        let port = free_port().await;
+
+        ingress.upsert_port_route(port, vec![backend.clone()], false);
+        let mut plain = connect(port).await;
+        plain.write_all(b"ping").await.unwrap();
+        let mut out = Vec::new();
+        plain.read_to_end(&mut out).await.unwrap();
+        assert_eq!(out, b"eco:ping", "porta sem TLS: bytes crus, como sempre");
+
+        // Liga o TLS na mesma porta (o que um ServiceUpdate faz via reconcile): sem reabrir o listener.
+        ingress.upsert_port_route(port, vec![backend], true);
+        assert_eq!(
+            tls_roundtrip(port, &root, API_DOMAIN).await.unwrap(),
+            "eco:ping"
+        );
+    }
 }

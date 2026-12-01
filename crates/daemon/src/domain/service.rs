@@ -333,12 +333,24 @@ pub struct TcpPortRoute {
     /// Nome para a tela ("console", "painel"). Não muda nada no roteamento.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// HTTPS na porta do host: o daemon faz o TLS na entrada (com o certificado do nome que o cliente
+    /// pedir; sem nome, o do domínio da API) e repassa os bytes decifrados ao container. `None` = não
+    /// informado: um cliente de antes deste campo, ao salvar, **mantém** o que estava gravado (ver
+    /// `merge_tcp_tls`). Ausente no que já existe = repasse puro, como sempre foi.
+    /// Ver `docs/plano-porta-tcp-com-https.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls: Option<bool>,
 }
 
 impl TcpPortRoute {
     /// Porta de container efetiva (a própria, ou a `port` padrão do serviço).
     pub fn container_port(&self, default: u16) -> u16 {
         self.container_port.unwrap_or(default)
+    }
+
+    /// A porta termina TLS? Só com `tls: Some(true)`.
+    pub fn tls_enabled(&self) -> bool {
+        self.tls == Some(true)
     }
 }
 
@@ -385,6 +397,7 @@ impl ServiceSpec {
                 host_port: p,
                 container_port: None,
                 label: None,
+                tls: None,
             }]
         } else {
             Vec::new()
@@ -720,6 +733,7 @@ mod tcp_ports_tests {
             host_port: host,
             container_port: container,
             label: None,
+            tls: None,
         }
     }
 

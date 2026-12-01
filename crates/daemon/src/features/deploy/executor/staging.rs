@@ -140,10 +140,11 @@ impl DeployExecutor {
             ips[i as usize] = Some(ip);
             let active: Vec<String> = ips.iter().flatten().cloned().collect();
             self.ingress.register_domains(&svc.spec, &active, &svc.id);
-            for (host_port, backends) in
+            for (host_port, backends, tls_enabled) in
                 crate::features::ingress::external_ports::tcp_targets(&svc.spec, &active)
             {
-                self.ingress.upsert_port_route(host_port, backends);
+                self.ingress
+                    .upsert_port_route(host_port, backends, tls_enabled);
             }
 
             self.bus.publish(Event::DeployProgress {

@@ -4202,6 +4202,10 @@
                       <text class="kv-list__val" x-text="tcpPort.hostPort"></text>
                       <text class="kv-list__val kv-list__val--compact" x-text="'→ ' + tcpPort.containerPort"></text>
                       <text class="u-muted" x-text="tcpPort.label"></text>
+                      <button class="btn btn--ghost" type="button" @click="toggleTcpTls(tcpPort.hostPort)"
+                              :title="tcpPort.tls ? $t('Desligar HTTPS') : $t('Ligar HTTPS')"
+                              x-text="tcpPort.tls ? 'HTTPS' : $t('TCP puro')"></button>
+                      <text class="u-muted" x-show="tcpPort.url" x-text="tcpPort.url"></text>
                     </row>
                   </template>
                   <text class="u-muted" x-fallback="tcpPorts" x-t>Nenhuma porta TCP configurada.</text>
@@ -4220,6 +4224,8 @@
                 </column>
                 <text class="u-label-cap" x-t>RÓTULO (opcional)</text>
                 <input class="field__input" type="text" placeholder="console, painel…" x-t:placeholder x-model="newTcpLabel" />
+                <label class="toggle"><input type="checkbox" x-model="newTcpTls" /><span class="toggle__track"></span><span x-t>HTTPS (usa o certificado do servidor)</span></label>
+                <text class="u-muted" x-t>Só para apps HTTP sem domínio próprio. Não ligue em banco de dados nem fila.</text>
                 <row class="env__add">
                   <button class="btn btn--primary" type="button" @click="addTcpPort()" x-t>Adicionar porta</button>
                 </row>

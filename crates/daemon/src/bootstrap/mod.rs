@@ -129,6 +129,9 @@ pub async fn run() -> Result<()> {
     let tls = Arc::new(
         TlsManager::new(certs_dir, acme_config.clone()).expect("failed to initialize TLS manager"),
     );
+    // Portas TCP com HTTPS (`TcpPortRoute.tls`): cliente sem nome cai no certificado da API.
+    tls.set_port_fallback_domain(config.api.domain.clone());
+    ingress.set_tls(tls.clone());
 
     // Token interno usado pelo deploy executor pra puxar imagens do próprio
     // registry embutido, sem ação manual do usuário (Fase 3 do plano do

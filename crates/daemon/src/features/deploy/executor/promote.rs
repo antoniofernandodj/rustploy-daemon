@@ -52,7 +52,7 @@ impl DeployExecutor {
             );
             self.ingress.register_domains(&svc.spec, &ips, &svc.id);
         }
-        for (host_port, backends) in
+        for (host_port, backends, tls_enabled) in
             crate::features::ingress::external_ports::tcp_targets(&svc.spec, &ips)
         {
             info!(
@@ -61,7 +61,8 @@ impl DeployExecutor {
                 backends = ?backends,
                 "step[SwappingIn]: atualizando rota de porta no ingress"
             );
-            self.ingress.upsert_port_route(host_port, backends);
+            self.ingress
+                .upsert_port_route(host_port, backends, tls_enabled);
             self.ensure_firewall(&dep.id, &svc.id, host_port).await;
         }
         if svc.spec.domain_routes().is_empty() && svc.spec.tcp_routes().is_empty() {
