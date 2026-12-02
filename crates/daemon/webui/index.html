@@ -604,9 +604,20 @@
             </column>
           </row>
         </row>
+        <!-- Três abas, uma por lista: domínios dos serviços, portas TCP do host e
+             rotas próprias (docs/plano-tela-ingress-em-abas.md). Mesma ordem na GUI. -->
+        <row class="tabs">
+          <button type="button" :class="tab === 'domains' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="tab = 'domains'"
+                  x-text="$t('Domínios (') + routes.length + ')'"></button>
+          <button type="button" :class="tab === 'ports' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="tab = 'ports'"
+                  x-text="$t('Portas TCP (') + hostPorts.length + ')'"></button>
+          <button type="button" :class="tab === 'custom' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="tab = 'custom'"
+                  x-text="$t('Rotas próprias (') + customRoutes.length + ')'"></button>
+        </row>
+
         <!-- Rotas próprias: o domínio fora do serviço (caminhos para vários serviços,
              redirect, senha). Valem na hora, sem redeploy. -->
-        <column class="panel custom-routes">
+        <column class="panel custom-routes" x-show="tab === 'custom'">
           <row class="env__head">
             <text class="u-label-cap u-grow" x-text="$t('ROTAS PRÓPRIAS (') + customRoutes.length + ')'"></text>
             <button class="btn btn--sm-primary" type="button" @click="openRouteEditor(null)" x-t>+ Nova rota</button>
@@ -688,7 +699,8 @@
           </column>
         </column>
 
-        <column class="panel panel--fill">
+        <!-- Domínios dos serviços: as rotas HTTP/HTTPS vivas. -->
+        <column class="panel panel--fill" x-show="tab === 'domains'">
           <row class="table__head">
             <text class="table__head-cell table__col-svc" x-t>DOMÍNIO</text>
             <text class="table__head-cell table__col-proj" x-t>SERVIÇO</text>
@@ -711,28 +723,36 @@
             </column>
           </column>
 
-          <text class="u-label-cap" x-text="$t('PORTAS TCP DE HOST (') + hostPorts.length + ')'"></text>
+        </column>
+
+        <!-- Portas TCP do host: repasse direto para o container, em texto puro ou
+             com HTTPS feito pelo daemon (coluna TLS). -->
+        <column class="panel panel--fill" x-show="tab === 'ports'">
           <row class="table__head">
             <text class="table__head-cell table__col-svc" x-t>SERVIÇO</text>
             <text class="table__head-cell table__col-proj" x-t>PROJETO</text>
             <text class="table__head-cell table__col-dur" x-t>PORTA HOST</text>
-            <text class="table__head-cell table__col-start" x-t>PORTA CONTAINER</text>
+            <text class="table__head-cell table__col-state" x-t>PORTA CONTAINER</text>
+            <text class="table__head-cell table__col-start">TLS</text>
           </row>
           <text class="u-muted" x-fallback="hostPorts" style="padding:12px" x-t>
             Nenhum serviço com porta de host configurada.
           </text>
-          <column class="table__body">
-            <template x-for="hostPortEntry in hostPorts" :key="hostPortEntry.service">
-              <column class="list-row">
-                <row class="table__row">
-                  <button class="table-link table__col-svc" @click="$store.app.openService(hostPortEntry.serviceId)" x-text="hostPortEntry.service"></button>
-                  <button class="table-link table__col-proj" @click="$store.app.openProject(hostPortEntry.projectId)" x-text="hostPortEntry.project"></button>
-                  <text class="table__cell table__col-dur" x-text="hostPortEntry.hostPort"></text>
-                  <text class="u-muted table__col-start" x-text="hostPortEntry.containerPort"></text>
-                </row>
-                <hr class="rule" />
-              </column>
-            </template>
+          <column class="u-fill-all">
+            <column class="table__body">
+              <template x-for="hostPortEntry in hostPorts" :key="hostPortEntry.serviceId + ':' + hostPortEntry.hostPort">
+                <column class="list-row">
+                  <row class="table__row">
+                    <button class="table-link table__col-svc" @click="$store.app.openService(hostPortEntry.serviceId)" x-text="hostPortEntry.service"></button>
+                    <button class="table-link table__col-proj" @click="$store.app.openProject(hostPortEntry.projectId)" x-text="hostPortEntry.project"></button>
+                    <text class="table__cell table__col-dur" x-text="hostPortEntry.hostPort"></text>
+                    <text class="u-muted table__col-state" x-text="hostPortEntry.containerPort"></text>
+                    <text class="u-muted table__col-start" x-text="hostPortEntry.tls"></text>
+                  </row>
+                  <hr class="rule" />
+                </column>
+              </template>
+            </column>
           </column>
         </column>
       </column>

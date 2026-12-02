@@ -617,6 +617,8 @@ export function hostPortRows(pairs) {
         projectId: spec.project_id,
         hostPort: route.host_port,
         containerPort: route.label ? `${containerPort} (${route.label})` : containerPort,
+        // HTTPS feito pelo daemon na entrada (TcpPortRoute.tls); ausente = repasse puro.
+        tls: route.tls === true ? "HTTPS" : "—",
       });
     }
   }

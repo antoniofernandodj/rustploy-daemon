@@ -3009,17 +3009,61 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
         r#"(async () => {
             const { hostPortRows } = await import('./format.js');
             const spec = { name: 's3', project_id: 'prj_1', port: 9000,
-                tcp_ports: [{ host_port: 20003, container_port: 9001, label: 'console' }, { host_port: 20002 }] };
+                tcp_ports: [{ host_port: 20003, container_port: 9001, label: 'console' }, { host_port: 20002, tls: true }] };
             const legado = { name: 'db', project_id: 'prj_1', port: 5432, host_port: 20000 };
             return JSON.stringify(hostPortRows([{ svc: { id: 'a', spec }, proj: 'p' }, { svc: { id: 'b', spec: legado }, proj: 'p' }])
-                .map((r) => [r.hostPort, r.containerPort]));
+                .map((r) => [r.hostPort, r.containerPort, r.tls]));
         })()"#,
     )
     .await;
     assert_eq!(
         rows,
-        r#"[[20000,5432],[20002,9000],[20003,"9001 (console)"]]"#
+        r#"[[20000,5432,"—"],[20002,9000,"HTTPS"],[20003,"9001 (console)","—"]]"#
     );
+
+    // Tela de Ingress em abas (docs/plano-tela-ingress-em-abas.md): abre em Domínios; cada aba
+    // mostra só a sua tabela; um serviço com duas portas dá duas linhas (a chave é serviço+porta).
+    let tabs = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            s.snap.services = [{ service: { id: 'svc_s3', status: 'Running', spec: { name: 's3', project_id: 'prj_1', port: 9000,
+                domains: [{ domain: 's3.example.com', tls: true }],
+                tcp_ports: [{ host_port: 20002, tls: true }, { host_port: 20003, container_port: 9001 }] } }, project_name: 'loja' }];
+            s.view = 'ingress';
+            const root = document.querySelector('[x-data="ingress"]');
+            const d = Alpine.$data(root);
+            const tick = () => new Promise((r) => setTimeout(r, 30));
+            await tick();
+            const visible = () => [...root.querySelectorAll(':scope > .panel')]
+                .filter((el) => el.offsetParent !== null).map((el) => el.className.includes('custom-routes') ? 'custom'
+                    : el.textContent.includes('s3.example.com') ? 'domains' : 'ports');
+            const out = { start: d.tab, labels: [...root.querySelectorAll('.tabs__tab')].map((b) => b.textContent.trim()) };
+            out.domains = visible();
+            d.tab = 'ports'; await tick();
+            out.ports = visible();
+            out.portRows = [...root.querySelectorAll('.panel--fill .table__row')].filter((el) => el.offsetParent !== null)
+                .map((el) => [...el.children].map((c) => c.textContent.trim()).slice(2).join('|'));
+            d.tab = 'custom'; await tick();
+            out.custom = visible();
+            d.tab = 'domains';
+            return JSON.stringify(out);
+        })()"#,
+    )
+    .await;
+    let tabs: serde_json::Value = serde_json::from_str(&tabs).unwrap();
+    assert_eq!(tabs["start"], "domains");
+    assert_eq!(
+        tabs["labels"],
+        serde_json::json!(["Domains (1)", "TCP ports (2)", "Custom routes (0)"])
+    );
+    assert_eq!(tabs["domains"], serde_json::json!(["domains"]));
+    assert_eq!(tabs["ports"], serde_json::json!(["ports"]));
+    assert_eq!(
+        tabs["portRows"],
+        serde_json::json!(["20002|9000|HTTPS", "20003|9001|—"])
+    );
+    assert_eq!(tabs["custom"], serde_json::json!(["custom"]));
 
     assert_eq!(
         errors(&page).await,

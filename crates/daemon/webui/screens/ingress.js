@@ -15,6 +15,7 @@ document.addEventListener("alpine:init", () => {
     get store() {
       return Alpine.store("app");
     },
+    tab: "domains", // domains | ports | custom (docs/plano-tela-ingress-em-abas.md)
     customRoutes: [], // RouteList
     routeEditor: null, // a rota sendo criada/editada; null = editor fechado
     routeError: "",
