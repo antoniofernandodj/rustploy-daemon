@@ -603,13 +603,16 @@ export function tcpRoutes(spec) {
   return [];
 }
 
-/** Portas TCP de host: uma linha por porta TCP de cada serviço. */
-export function hostPortRows(pairs) {
+/** Portas TCP de host: uma linha por porta TCP de cada serviço. `host` (o nome por onde a webui
+ * foi aberta, `location.hostname`) dá a URL https das portas com HTTPS; vazio = sem URL. */
+export function hostPortRows(pairs, host = "") {
   const rows = [];
   for (const pair of pairs) {
     const spec = pair.svc.spec;
     for (const route of tcpRoutes(spec)) {
       const containerPort = route.container_port ?? spec.port;
+      // https://<host>:<porta> só com HTTPS (docs/plano-porta-tcp-com-https.md); repasse puro não tem URL.
+      const url = route.tls === true && host && route.host_port ? `https://${host}:${route.host_port}` : "";
       rows.push({
         service: spec.name,
         serviceId: pair.svc.id,
@@ -619,6 +622,9 @@ export function hostPortRows(pairs) {
         containerPort: route.label ? `${containerPort} (${route.label})` : containerPort,
         // HTTPS feito pelo daemon na entrada (TcpPortRoute.tls); ausente = repasse puro.
         tls: route.tls === true ? "HTTPS" : "—",
+        url,
+        // O que a coluna TLS mostra: a URL, ou "HTTPS"/"—" (uma coluna só, duas não cabem).
+        tlsUrl: url || (route.tls === true ? "HTTPS" : "—"),
       });
     }
   }

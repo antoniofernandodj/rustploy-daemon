@@ -37,7 +37,7 @@ document.addEventListener("alpine:init", () => {
       return ingressRows(this.pairs);
     },
     get hostPorts() {
-      return hostPortRows(this.pairs);
+      return hostPortRows(this.pairs, location.hostname);
     },
 
     get projects() {

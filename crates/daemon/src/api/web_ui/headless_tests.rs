@@ -3011,14 +3011,17 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
             const spec = { name: 's3', project_id: 'prj_1', port: 9000,
                 tcp_ports: [{ host_port: 20003, container_port: 9001, label: 'console' }, { host_port: 20002, tls: true }] };
             const legado = { name: 'db', project_id: 'prj_1', port: 5432, host_port: 20000 };
-            return JSON.stringify(hostPortRows([{ svc: { id: 'a', spec }, proj: 'p' }, { svc: { id: 'b', spec: legado }, proj: 'p' }])
-                .map((r) => [r.hostPort, r.containerPort, r.tls]));
+            const pairs = [{ svc: { id: 'a', spec }, proj: 'p' }, { svc: { id: 'b', spec: legado }, proj: 'p' }];
+            return JSON.stringify({
+                rows: hostPortRows(pairs, 'rp.exemplo.com').map((r) => [r.hostPort, r.containerPort, r.tls, r.url, r.tlsUrl]),
+                semHost: hostPortRows(pairs).map((r) => [r.url, r.tlsUrl]),
+            });
         })()"#,
     )
     .await;
     assert_eq!(
         rows,
-        r#"[[20000,5432,"—"],[20002,9000,"HTTPS"],[20003,"9001 (console)","—"]]"#
+        r#"{"rows":[[20000,5432,"—","","—"],[20002,9000,"HTTPS","https://rp.exemplo.com:20002","https://rp.exemplo.com:20002"],[20003,"9001 (console)","—","","—"]],"semHost":[["","—"],["","HTTPS"],["","—"]]}"#
     );
 
     // Tela de Ingress em abas (docs/plano-tela-ingress-em-abas.md): abre em Domínios; cada aba
@@ -3038,13 +3041,19 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
             const visible = () => [...root.querySelectorAll(':scope > .panel')]
                 .filter((el) => el.offsetParent !== null).map((el) => el.className.includes('custom-routes') ? 'custom'
                     : el.textContent.includes('s3.example.com') ? 'domains' : 'ports');
+            // Espera a aba pedida aparecer (com a suíte inteira rodando, um intervalo fixo não basta).
+            const until = async (want) => {
+                for (let i = 0; i < 100 && visible().join() !== want; i++) await tick();
+            };
             const out = { start: d.tab, labels: [...root.querySelectorAll('.tabs__tab')].map((b) => b.textContent.trim()) };
+            await until('domains');
             out.domains = visible();
-            d.tab = 'ports'; await tick();
+            d.tab = 'ports'; await until('ports');
             out.ports = visible();
             out.portRows = [...root.querySelectorAll('.panel--fill .table__row')].filter((el) => el.offsetParent !== null)
                 .map((el) => [...el.children].map((c) => c.textContent.trim()).slice(2).join('|'));
-            d.tab = 'custom'; await tick();
+            out.host = location.hostname;
+            d.tab = 'custom'; await until('custom');
             out.custom = visible();
             d.tab = 'domains';
             return JSON.stringify(out);
@@ -3059,9 +3068,11 @@ async fn tcp_ports_editor_lists_adds_deletes_and_suggests() {
     );
     assert_eq!(tabs["domains"], serde_json::json!(["domains"]));
     assert_eq!(tabs["ports"], serde_json::json!(["ports"]));
+    // A URL https aparece só na porta com HTTPS, com o nome por onde a webui foi aberta.
+    let host = tabs["host"].as_str().unwrap();
     assert_eq!(
         tabs["portRows"],
-        serde_json::json!(["20002|9000|HTTPS", "20003|9001|—"])
+        serde_json::json!([format!("20002|9000|https://{host}:20002"), "20003|9001|—"])
     );
     assert_eq!(tabs["custom"], serde_json::json!(["custom"]));
 
