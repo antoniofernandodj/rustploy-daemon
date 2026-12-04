@@ -311,6 +311,33 @@ hr, .rule   { width: 100%; height: 1px; border: none; background: var(--border);
 .tabs__tab--active  { color: var(--text); background: var(--blue); }
 .tabs__tab:not(.tabs__tab--active):hover { background: var(--raised); }
 
+/* Settings: menu vertical à esquerda e a seção à direita, como a GUI
+   (home/settings.component.gv). Abaixo de 1100px o mesmo menu vira a barra
+   de abas acima da seção — com a sidebar e o padding do .content, o
+   formulário ao lado do menu de 220px era esmagado. Na GUI o motor não troca
+   row↔column via @media e ela tem os dois navs; aqui um só basta. */
+.settings          { width: 100%; flex: 1 1 auto; min-height: 0; gap: 24px; }
+.settings__nav     { width: 220px; flex-shrink: 0; gap: 2px; padding-right: 12px; overflow-y: auto; }
+.settings__body    { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.settings__nav-item {
+    width: 100%; padding: 8px 12px; border-radius: 5px; border: none; cursor: pointer;
+    text-align: left; font-family: inherit; font-size: 13px;
+    color: var(--muted); background: var(--bg);
+    transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.settings__nav-item:not(.settings__nav-item--active):hover { background: var(--raised); }
+.settings__nav-item--active { color: var(--text); background: var(--blue); }
+@media (max-width: 1100px) {
+    .settings      { flex-direction: column; gap: 16px; }
+    .settings__nav {
+        width: 100%; flex-direction: row; gap: 4px; padding: 0 0 4px;
+        overflow-x: auto; overflow-y: hidden;
+    }
+    /* Visual do .tabs__tab de antes. */
+    .settings__nav-item { width: auto; flex-shrink: 0; white-space: nowrap; padding: 7px 14px; }
+    .settings__nav-item:not(.settings__nav-item--active) { background: var(--surface); }
+}
+
 /* ── Formulários (criar projeto/serviço) ────────────────────────────────
    .field/.field_input já vêm da tela de login. */
 /* flex-shrink:0: dentro de .u-fill-all (flex column com overflow:auto), um

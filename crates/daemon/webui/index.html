@@ -1715,866 +1715,873 @@
             <text class="page-head__subtitle" x-t>Daemon web server, HTTPS e contas Git.</text>
           </column>
         </row>
-        <row class="tabs">
-          <button type="button" :class="store.settingsTab === 'web' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'web'">Web Server</button>
-          <button type="button" :class="store.settingsTab === 'git' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'git'">Git</button>
-          <button type="button" :class="store.settingsTab === 'maintenance' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'maintenance'" x-t>Manutenção</button>
-          <button type="button" :class="store.settingsTab === 'gitsync' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'gitsync'; store.stateGitFormLoad()"><span x-t>Sincronização</span><span class="nav-item__badge" x-show="store.stateGitAlertMessage" x-text="' ●'"></span></button>
-          <button type="button" :class="store.settingsTab === 'backups' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'backups'; store.backupDestinationLoad()" x-t>Backups</button>
-          <button type="button" :class="store.settingsTab === 'recoverykey' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'recoverykey'; store.recoveryKeyLoad()"><span x-t>Chave de recuperação</span><span class="nav-item__badge" x-show="!store.recoveryKeyConfigured && store.backupDestRecoveryMissing" x-text="' ●'"></span></button>
-          <button type="button" :class="store.settingsTab === 'recover' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'recover'; store.recoverStatusLoad()" x-t>Recuperar</button>
-          <button type="button" :class="store.settingsTab === 'updates' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'updates'"><span x-t>Atualizações</span><span class="nav-item__badge" x-show="store.updateIsAvailable" x-text="' ●'"></span></button>
-          <button type="button" :class="store.settingsTab === 'language' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.settingsTab = 'language'" x-t>Idioma</button>
-        </row>
-        <hr class="rule" />
-
-        <!-- Idioma (porta de home/settings/language.component.gv) -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'language'">
-          <column class="form-panel">
-            <text class="u-label-cap" x-t>IDIOMA DA INTERFACE</text>
-            <text class="u-muted" x-t>Escolha o idioma do aplicativo. A escolha fica guardada.</text>
-            <row class="language-switch">
-              <button type="button" class="btn" :class="$store.i18n.locale === 'en' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('en')">English</button>
-              <button type="button" class="btn" :class="$store.i18n.locale === 'pt-BR' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('pt-BR')">Português</button>
-            </row>
+        <!-- Menu vertical à esquerda, seção à direita (como a GUI,
+             home/settings.component.gv). Abaixo de 1100px o @media vira a
+             .settings em coluna e o menu em abas acima da seção, com rolagem
+             horizontal se não couberem — o formulário era esmagado ao lado do menu. -->
+        <row class="settings">
+          <column class="settings__nav">
+            <button type="button" :class="store.settingsTab === 'web' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'web'">Web Server</button>
+            <button type="button" :class="store.settingsTab === 'git' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'git'">Git</button>
+            <button type="button" :class="store.settingsTab === 'maintenance' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'maintenance'" x-t>Manutenção</button>
+            <button type="button" :class="store.settingsTab === 'gitsync' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'gitsync'; store.stateGitFormLoad()"><span x-t>Sincronização</span><span class="nav-item__badge" x-show="store.stateGitAlertMessage" x-text="' ●'"></span></button>
+            <button type="button" :class="store.settingsTab === 'backups' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'backups'; store.backupDestinationLoad()" x-t>Backups</button>
+            <button type="button" :class="store.settingsTab === 'recoverykey' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'recoverykey'; store.recoveryKeyLoad()"><span x-t>Chave de recuperação</span><span class="nav-item__badge" x-show="!store.recoveryKeyConfigured && store.backupDestRecoveryMissing" x-text="' ●'"></span></button>
+            <button type="button" :class="store.settingsTab === 'recover' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'recover'; store.recoverStatusLoad()" x-t>Recuperar</button>
+            <button type="button" :class="store.settingsTab === 'updates' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'updates'"><span x-t>Atualizações</span><span class="nav-item__badge" x-show="store.updateIsAvailable" x-text="' ●'"></span></button>
+            <button type="button" :class="store.settingsTab === 'language' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'language'" x-t>Idioma</button>
           </column>
-        </column>
+          <column class="settings__body">
 
-        <!-- Web Server (porta de home/settings/web.component.gv) -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'web'">
-          <column class="form-stack">
-          <column class="form-panel form-panel--grouped">
-            <column class="field">
-              <text class="u-label-cap" x-t>URL PÚBLICA DA API</text>
-              <row class="copy-row">
-                <text class="copy-row__value" x-text="store.serverSettingsPublicBase || '—'"></text>
-                <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.serverSettingsPublicBase, 'texto')" x-t>Copiar</button>
-              </row>
-              <text class="field-description" x-t>
-                Derivada de [api] domain/port no daemon — é a base das URLs de webhook dos serviços e
-                do callback OAuth (mesma porta da API). Para mudá-la, configure api.domain e reinicie o daemon.
-              </text>
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>TOKEN DE CONEXÃO</text>
-              <row class="copy-row">
-                <text class="copy-row__value" x-text="store.serverAccessKey ? store.serverAccessKey.slice(0, 12) + '…' + store.serverAccessKey.slice(-6) : '—'"></text>
-                <button class="btn btn--copy" type="button" :disabled="!store.serverAccessKey"
-                        @click="$store.app.copyText(store.serverAccessKey, 'token')" x-t>Copiar</button>
-              </row>
-              <text class="field-description" x-t>
-                base64 de host:porta::token — endereço do servidor + token numa string só. É o que se cola
-                no login da GUI e da webui, e o que um agente de IA usa em POST /api/login. O daemon também
-                o deixa no config.toml, em [api].connection_token. Vale tanto quanto o token: não compartilhe à toa.
-              </text>
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>E-MAIL LET'S ENCRYPT (HTTPS AUTOMÁTICO)</text>
-              <input class="field__input" type="text" x-model="store.serverSettingsEmail" placeholder="voce@exemplo.com" x-t:placeholder />
-              <text class="field-description" x-t>Certificados TLS emitidos automaticamente. Requer restart do daemon.</text>
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>DOMÍNIO DO REGISTRY (EXPOSIÇÃO PÚBLICA)</text>
-              <input class="field__input" type="text" x-model="store.serverSettingsRegistryDomain" placeholder="registry.meusite.com" x-t:placeholder />
-              <text class="field-description" x-t>
-                Expõe o registry Docker embutido via ingress + certificado automático. Requer [registry]
-                enabled = true na config. Vazio = só acessível em 127.0.0.1.
-              </text>
-            </column>
-
-            <row class="form-panel__actions">
-              <button class="btn btn--primary" type="button" @click="store.settingsSave()" x-t>Salvar</button>
-              <text class="u-muted" x-text="store.settingsMessage"></text>
-            </row>
-          </column>
-
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap" x-t>CONECTAR UM AGENTE DE IA (MCP)</text>
-              <text class="u-muted" x-t>
-                Cada botão copia o registro do MCP deste servidor para o agente correspondente, já com o
-                token. Claude Code e Gemini: cole num terminal; Codex: acrescente o bloco ao
-                ~/.codex/config.toml. Abra uma sessão nova do agente e confira com /mcp. Contém o token:
-                não cole em lugar público.
-              </text>
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap">CLAUDE CODE</text>
-              <row class="copy-row">
-                <text class="copy-row__value">claude mcp add … rustploy …/mcp</text>
-                <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommand, 'comando')" x-t>Copiar</button>
-              </row>
-            </column>
-            <column class="field">
-              <text class="u-label-cap">CODEX (~/.codex/config.toml)</text>
-              <row class="copy-row">
-                <text class="copy-row__value">[mcp_servers.rustploy] url = …/mcp</text>
-                <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommandCodex, 'comando')" x-t>Copiar</button>
-              </row>
-            </column>
-            <column class="field">
-              <text class="u-label-cap">GEMINI CLI</text>
-              <row class="copy-row">
-                <text class="copy-row__value">gemini mcp add … rustploy …/mcp</text>
-                <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommandGemini, 'comando')" x-t>Copiar</button>
-              </row>
-            </column>
-          </column>
-          </column>
-        </column>
-
-        <!-- Git -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'git'">
-          <column class="form-panel">
-            <text class="u-label-cap" x-text="$t('CONTAS CONECTADAS (') + gitProviderRows.length + ')'"></text>
-            <text class="u-muted" x-fallback="gitProviderRows" x-t>Nenhuma conta Git conectada ainda.</text>
-            <column class="kv-list">
-              <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
-                <row class="kv-list__row">
-                  <column class="page-head__titles">
-                    <text class="env__key" x-text="gitProviderRow.name"></text>
-                    <text class="u-muted" x-text="gitProviderRow.kind + '  ·  ' + gitProviderRow.baseUrl + '  ·  ' + gitProviderRow.authMode + '  ·  ' + gitProviderRow.account"></text>
-                  </column>
-                  <button class="btn btn--danger" type="button" @click="store.gitProviderDelete(gitProviderRow.id)" x-t>Remover</button>
+            <!-- Idioma (porta de home/settings/language.component.gv) -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'language'">
+              <column class="form-panel">
+                <text class="u-label-cap" x-t>IDIOMA DA INTERFACE</text>
+                <text class="u-muted" x-t>Escolha o idioma do aplicativo. A escolha fica guardada.</text>
+                <row class="language-switch">
+                  <button type="button" class="btn" :class="$store.i18n.locale === 'en' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('en')">English</button>
+                  <button type="button" class="btn" :class="$store.i18n.locale === 'pt-BR' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('pt-BR')">Português</button>
                 </row>
-              </template>
+              </column>
             </column>
 
-            <hr class="rule" />
-            <text class="u-label-cap" x-t>CONECTAR CONTA GIT</text>
-            <row class="tabs">
-              <button type="button" :class="store.gitProviderKind === 'gitea' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                      @click="store.gitProviderKind = 'gitea'">Gitea</button>
-              <button type="button" :class="store.gitProviderKind === 'github' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                      @click="store.gitProviderKind = 'github'">GitHub</button>
-            </row>
-            <text class="u-muted" x-show="store.gitProviderMessage" x-text="store.gitProviderMessage"></text>
-            <button class="btn btn--primary" type="button" x-show="store.gitProviderOauthUrl"
-                    @click="window.open(store.gitProviderOauthUrl, '_blank')" x-t>Abrir autorização no navegador</button>
+            <!-- Web Server (porta de home/settings/web.component.gv) -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'web'">
+              <column class="form-stack">
+              <column class="form-panel form-panel--grouped">
+                <column class="field">
+                  <text class="u-label-cap" x-t>URL PÚBLICA DA API</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value" x-text="store.serverSettingsPublicBase || '—'"></text>
+                    <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.serverSettingsPublicBase, 'texto')" x-t>Copiar</button>
+                  </row>
+                  <text class="field-description" x-t>
+                    Derivada de [api] domain/port no daemon — é a base das URLs de webhook dos serviços e
+                    do callback OAuth (mesma porta da API). Para mudá-la, configure api.domain e reinicie o daemon.
+                  </text>
+                </column>
 
-            <row class="healthcheck__grid" style="margin-top:8px">
-              <column class="healthcheck__field">
-                <text class="u-label-cap" x-t>NOME</text>
-                <input class="field__input" type="text" x-model="store.gitProviderName" placeholder="Meu Gitea" x-t:placeholder />
-              </column>
-              <column class="healthcheck__field">
-                <text class="u-label-cap">BASE URL</text>
-                <input class="field__input" type="text" x-model="store.gitProviderBaseUrl" placeholder="https://gitea.exemplo.com" x-t:placeholder />
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Deixe vazio para github.com. Só preencha para GitHub Enterprise Server.
-                </text>
-              </column>
-            </row>
+                <column class="field">
+                  <text class="u-label-cap" x-t>TOKEN DE CONEXÃO</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value" x-text="store.serverAccessKey ? store.serverAccessKey.slice(0, 12) + '…' + store.serverAccessKey.slice(-6) : '—'"></text>
+                    <button class="btn btn--copy" type="button" :disabled="!store.serverAccessKey"
+                            @click="$store.app.copyText(store.serverAccessKey, 'token')" x-t>Copiar</button>
+                  </row>
+                  <text class="field-description" x-t>
+                    base64 de host:porta::token — endereço do servidor + token numa string só. É o que se cola
+                    no login da GUI e da webui, e o que um agente de IA usa em POST /api/login. O daemon também
+                    o deixa no config.toml, em [api].connection_token. Vale tanto quanto o token: não compartilhe à toa.
+                  </text>
+                </column>
 
-            <text class="u-label-cap" style="margin-top:14px" x-t>MÉTODO</text>
-            <row class="tabs">
-              <button type="button" :class="store.gitProviderMode === 'oauth' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                      @click="store.gitProviderMode = 'oauth'">OAuth2</button>
-              <button type="button" :class="store.gitProviderMode === 'pat' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                      @click="store.gitProviderMode = 'pat'">Token (PAT)</button>
-            </row>
+                <column class="field">
+                  <text class="u-label-cap" x-t>E-MAIL LET'S ENCRYPT (HTTPS AUTOMÁTICO)</text>
+                  <input class="field__input" type="text" x-model="store.serverSettingsEmail" placeholder="voce@exemplo.com" x-t:placeholder />
+                  <text class="field-description" x-t>Certificados TLS emitidos automaticamente. Requer restart do daemon.</text>
+                </column>
 
-            <template x-if="store.gitProviderMode !== 'pat'">
-              <column style="gap:8px; margin-top:8px">
-                <text class="u-label-cap">CLIENT ID</text>
-                <input class="field__input" type="text" x-model="store.gitProviderClientId" />
-                <text class="u-label-cap">CLIENT SECRET</text>
-                <input class="field__input" type="password" x-model="store.gitProviderClientSecret" />
-                <text class="u-label-cap" x-t>REDIRECT URI (cole no app OAuth do provedor)</text>
-                <row class="kv-list__row">
-                  <text class="kv-list__val kv-list__val--compact" x-text="store.gitProviderRedirect"></text>
-                  <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.gitProviderRedirect, 'texto')" x-t>Copiar</button>
+                <column class="field">
+                  <text class="u-label-cap" x-t>DOMÍNIO DO REGISTRY (EXPOSIÇÃO PÚBLICA)</text>
+                  <input class="field__input" type="text" x-model="store.serverSettingsRegistryDomain" placeholder="registry.meusite.com" x-t:placeholder />
+                  <text class="field-description" x-t>
+                    Expõe o registry Docker embutido via ingress + certificado automático. Requer [registry]
+                    enabled = true na config. Vazio = só acessível em 127.0.0.1.
+                  </text>
+                </column>
+
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="store.settingsSave()" x-t>Salvar</button>
+                  <text class="u-muted" x-text="store.settingsMessage"></text>
                 </row>
-                <text class="u-muted" x-show="store.gitProviderKind !== 'github'" x-t>
-                  No Gitea: Settings → Applications → crie um OAuth2 app e cole a Redirect URI acima.
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  No GitHub: Settings → Developer settings → OAuth Apps → New OAuth App e cole a Redirect
-                  URI acima em "Authorization callback URL".
-                </text>
               </column>
-            </template>
-            <template x-if="store.gitProviderMode === 'pat'">
-              <column style="gap:8px; margin-top:8px">
-                <text class="u-label-cap">PERSONAL ACCESS TOKEN</text>
-                <input class="field__input" type="password" x-model="store.gitProviderPersonalAccessToken" />
-                <text class="u-muted" x-show="store.gitProviderKind !== 'github'" x-t>
-                  No Gitea: Settings → Applications → Generate New Token (escopo: repo).
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  No GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Repository access: marque os repositórios que vai usar (ou "All repositories" para incluir os futuros).
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Permissões obrigatórias: Metadata → Read-only e Contents → Read-only (listar branches e clonar repositórios privados).
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Recomendadas para recursos futuros: Webhooks → Read and write e Commit statuses → Read and write.
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Contents → Read and write só é necessário se este token for usado na sincronização do estado de infra com o git (o push); para deploy, deixe Read-only. Não dê Administration, Secrets nem Workflows.
-                </text>
-                <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
-                  Alternativa: token classic com escopo "repo" (dá acesso a todos os seus repositórios).
-                </text>
+
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>CONECTAR UM AGENTE DE IA (MCP)</text>
+                  <text class="u-muted" x-t>
+                    Cada botão copia o registro do MCP deste servidor para o agente correspondente, já com o
+                    token. Claude Code e Gemini: cole num terminal; Codex: acrescente o bloco ao
+                    ~/.codex/config.toml. Abra uma sessão nova do agente e confira com /mcp. Contém o token:
+                    não cole em lugar público.
+                  </text>
+                </column>
+
+                <column class="field">
+                  <text class="u-label-cap">CLAUDE CODE</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value">claude mcp add … rustploy …/mcp</text>
+                    <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommand, 'comando')" x-t>Copiar</button>
+                  </row>
+                </column>
+                <column class="field">
+                  <text class="u-label-cap">CODEX (~/.codex/config.toml)</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value">[mcp_servers.rustploy] url = …/mcp</text>
+                    <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommandCodex, 'comando')" x-t>Copiar</button>
+                  </row>
+                </column>
+                <column class="field">
+                  <text class="u-label-cap">GEMINI CLI</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value">gemini mcp add … rustploy …/mcp</text>
+                    <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommandGemini, 'comando')" x-t>Copiar</button>
+                  </row>
+                </column>
               </column>
-            </template>
-
-            <row class="env__add" style="margin-top:14px">
-              <button class="btn btn--primary" type="button" @click="store.gitProviderConnect()" x-t>Conectar conta</button>
-              <button class="btn btn--ghost" type="button" @click="store.gitProviderRefresh()" x-t>Atualizar lista</button>
-            </row>
-          </column>
-        </column>
-
-        <!-- Sincronização do estado com o git (Fases 6 e 7 de docs/arquivo/plano-backup-estado-em-git.md).
-             O status vem no snapshot (store.stateGitStatus); aqui só o formulário e as ações. -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'gitsync'">
-          <column class="form-stack">
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap" x-t>SINCRONIZAÇÃO COM O GIT</text>
-              <text class="u-muted" x-t>
-                Versiona o estado (projetos, serviços, jobs e secrets cifrados) num repositório privado do
-                seu provedor Git. Desligada por padrão. Só liga se não houver nenhum valor em claro.
-              </text>
-            </column>
-            <text class="banner banner--warn" x-show="store.stateGitStatus && !store.stateGitStatus.git_available" x-t>
-              O programa git não está instalado neste servidor.
-            </text>
-            <text class="banner banner--warn" x-show="store.stateGitStatus && !store.stateGitStatus.recovery_configured" x-t>
-              Sem recovery_recipient no config.toml: perder o config.toml deste servidor significa perder todos os secrets, inclusive os do repositório.
-            </text>
-            <row x-show="store.stateGitStatus &amp;&amp; !store.stateGitStatus.recovery_configured">
-              <button class="btn btn--ghost" type="button" @click="store.recoveryKeyOpen()" x-t>Gerar chave de recuperação</button>
-            </row>
-
-            <column class="field">
-            <text class="u-label-cap" x-t>MODO</text>
-            <row class="tabs">
-              <button type="button" :class="store.stateGitMode === 'off' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'off'" x-t>Desligado</button>
-              <button type="button" :class="store.stateGitMode === 'commit' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'commit'" x-t>Só commit (local)</button>
-              <button type="button" :class="store.stateGitMode === 'sync' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'sync'" x-t>Sincronizar</button>
-            </row>
-            <text class="u-muted" x-show="store.stateGitMode === 'commit'" x-t>Faz um commit local a cada mudança. Não usa a rede.</text>
-            <text class="u-muted" x-show="store.stateGitMode === 'sync'" x-t>Commita, envia ao repositório e busca o que foi mudado por fora (a cada 60 s, ou em "Sincronizar agora").</text>
+              </column>
             </column>
 
-            <column class="form-panel__body" x-show="store.stateGitMode === 'sync'">
-              <column class="field">
-                <text class="u-label-cap" x-t>REPOSITÓRIO (https://…)</text>
-                <input class="field__input u-mono" type="text" x-model="store.stateGitRemote" placeholder="https://github.com/org/rustploy-estado.git" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>CONTA GIT (credencial)</text>
-                <select class="field__input" x-model="store.stateGitProviderId">
-                  <option value="" x-t>selecione a conta</option>
+            <!-- Git -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'git'">
+              <column class="form-panel">
+                <text class="u-label-cap" x-text="$t('CONTAS CONECTADAS (') + gitProviderRows.length + ')'"></text>
+                <text class="u-muted" x-fallback="gitProviderRows" x-t>Nenhuma conta Git conectada ainda.</text>
+                <column class="kv-list">
                   <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
-                    <option :value="gitProviderRow.id" x-text="gitProviderRow.name"></option>
+                    <row class="kv-list__row">
+                      <column class="page-head__titles">
+                        <text class="env__key" x-text="gitProviderRow.name"></text>
+                        <text class="u-muted" x-text="gitProviderRow.kind + '  ·  ' + gitProviderRow.baseUrl + '  ·  ' + gitProviderRow.authMode + '  ·  ' + gitProviderRow.account"></text>
+                      </column>
+                      <button class="btn btn--danger" type="button" @click="store.gitProviderDelete(gitProviderRow.id)" x-t>Remover</button>
+                    </row>
                   </template>
-                </select>
-                <text class="field-description" x-t>Conecte contas na aba Git. Endereços SSH (git@…) não são aceitos.</text>
-              </column>
-            </column>
-            <column class="field" x-show="store.stateGitMode !== 'off'">
-              <text class="u-label-cap" x-t>BRANCH</text>
-              <input class="field__input u-mono" type="text" x-model="store.stateGitBranch" placeholder="main" />
-            </column>
+                </column>
 
-            <row class="form-panel__actions">
-              <button class="btn btn--primary" type="button" @click="store.stateGitConfigure()" x-t>Salvar e aplicar</button>
-              <button class="btn btn--copy" type="button" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'"
-                      @click="store.stateGitSyncNow()" x-t>Sincronizar agora</button>
-              <button class="btn btn--danger" type="button" x-show="store.stateGitConfigured"
-                      @click="store.stateGitClear()" x-t>Limpar configuração</button>
-            </row>
-          </column>
-
-          <!-- Situação -->
-          <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.mode !== 'off'">
-            <text class="u-label-cap" x-t>SITUAÇÃO</text>
-            <column class="info-list">
-              <row class="info-row">
-                <text class="info-row__key" x-t>Último commit</text>
-                <text class="info-row__value"
-                      x-text="store.stateGitStatus?.last_commit ? (store.stateGitStatus.last_commit.sha.slice(0, 7) + ' · ' + store.stateGitStatus.last_commit.subject) : '—'"></text>
-              </row>
-              <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
-                <text class="info-row__key" x-t>Último envio</text>
-                <text class="info-row__value"
-                      x-text="store.stateGitStatus?.last_push_at ? ((store.stateGitStatus.last_push_ok ? $t('ok') : $t('falhou')) + ' · ' + store.stateGitTimeLabel(store.stateGitStatus.last_push_at)) : '—'"></text>
-              </row>
-              <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
-                <text class="info-row__key" x-t>Última consulta ao repositório</text>
-                <text class="info-row__value" x-text="store.stateGitTimeLabel(store.stateGitStatus?.last_fetch_at)"></text>
-              </row>
-              <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
-                <text class="info-row__key" x-t>À frente / atrás do repositório</text>
-                <text class="info-row__value" x-text="(store.stateGitStatus?.ahead || 0) + ' / ' + (store.stateGitStatus?.behind || 0)"></text>
-              </row>
-            </column>
-            <text class="banner banner--warn" x-show="store.stateGitStatus && store.stateGitStatus.last_error" x-text="store.stateGitStatus?.last_error"></text>
-          </column>
-
-          <!-- Divergência -->
-          <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.paused_reason">
-            <text class="u-label-cap" x-t>HISTÓRICO DIVERGIDO — SINCRONIZAÇÃO PAUSADA</text>
-            <text class="u-muted" x-text="store.stateGitStatus?.paused_reason"></text>
-            <text class="u-muted" x-t>
-              O servidor não decide qual lado vence: escolher um descarta o outro (com cópia de segurança numa branch).
-              Enquanto isso, nada é enviado, buscado nem commitado; suas edições aqui continuam valendo.
-            </text>
-            <row style="gap:8px">
-              <button class="btn btn--danger" type="button" @click="store.stateGitResolve('UseRemote')" x-t>Usar o do repositório</button>
-              <button class="btn btn--danger" type="button" @click="store.stateGitResolve('UseLocal')" x-t>Usar o do servidor</button>
-            </row>
-            <text class="u-muted" x-t>
-              Para juntar os dois lados, resolva por SSH (veja a página "Sincronizar o estado com um repositório Git" na documentação) e clique em Retomar.
-            </text>
-            <row><button class="btn btn--copy" type="button" @click="store.stateGitResume()" x-t>Retomar</button></row>
-          </column>
-
-          <!-- Commit do repositório recusado -->
-          <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.incoming_rejected">
-            <text class="u-label-cap" x-t>COMMIT DO REPOSITÓRIO RECUSADO</text>
-            <text class="u-muted" x-text="$t('Commit') + ' ' + (store.stateGitStatus?.incoming_rejected?.sha || '').slice(0, 12)"></text>
-            <text class="banner banner--warn" x-text="store.stateGitStatus?.incoming_rejected?.reason"></text>
-            <text class="u-muted" x-t>Nada foi aplicado. Corrija no repositório com um commit novo; o daemon tenta de novo sozinho.</text>
-          </column>
-
-          <!-- Removidos no git -->
-          <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.removed_in_git && store.stateGitStatus.removed_in_git.length">
-            <column class="form-panel__head">
-            <text class="u-label-cap" x-t>REMOVIDOS NO GIT</text>
-            <text class="u-muted" x-t>
-              Estes itens sumiram do estado por um commit do repositório. O container, os volumes e os dados NÃO foram tocados.
-              O domínio sai do ar. Para limpar: Runtime → Containers → Parar → Remover (e Volumes, se houver dados).
-              Se foi engano, desfaça o commit no Git: o serviço volta e reencontra o container.
-            </text>
-            </column>
-            <column class="kv-list">
-              <template x-for="removal in (store.stateGitStatus?.removed_in_git || [])" :key="removal.id">
-                <row class="kv-list__row">
-                  <column class="page-head__titles">
-                    <text class="env__key" x-text="removal.name"></text>
-                    <text class="u-muted" x-text="removal.kind + (removal.project ? ' · ' + removal.project : '') + ' · ' + removal.sha.slice(0, 7) + ' · ' + store.stateGitTimeLabel(removal.at)"></text>
-                  </column>
-                  <button class="btn btn--copy" type="button" @click="store.stateGitDismissRemoval(removal.id)" x-t>Esquecer</button>
+                <hr class="rule" />
+                <text class="u-label-cap" x-t>CONECTAR CONTA GIT</text>
+                <row class="tabs">
+                  <button type="button" :class="store.gitProviderKind === 'gitea' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                          @click="store.gitProviderKind = 'gitea'">Gitea</button>
+                  <button type="button" :class="store.gitProviderKind === 'github' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                          @click="store.gitProviderKind = 'github'">GitHub</button>
                 </row>
-              </template>
-            </column>
-          </column>
+                <text class="u-muted" x-show="store.gitProviderMessage" x-text="store.gitProviderMessage"></text>
+                <button class="btn btn--primary" type="button" x-show="store.gitProviderOauthUrl"
+                        @click="window.open(store.gitProviderOauthUrl, '_blank')" x-t>Abrir autorização no navegador</button>
 
-          <!-- Auditoria de valores em claro -->
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-            <text class="u-label-cap" x-text="$t('VALORES EM CLARO (') + store.stateGitAuditFindings.length + ')'"></text>
-            <text class="u-muted" x-t>
-              A sincronização só liga, e só commita, sem nenhum destes. Mova-os para secret (na tela de variáveis de ambiente).
-              Uma suspeita que na verdade não é segredo pode ser marcada como "não é segredo"; certezas não.
-            </text>
-            </column>
-            <text class="u-muted" x-fallback="store.stateGitAuditFindings" x-t>Nenhum valor em claro encontrado.</text>
-            <column class="kv-list" x-show="store.stateGitAuditFindings.length">
-              <template x-for="finding in store.stateGitAuditFindings" :key="finding.project + '|' + finding.scope + '|' + finding.what">
-                <row class="kv-list__row">
-                  <column class="page-head__titles">
-                    <text class="env__key" x-text="finding.what"></text>
-                    <text class="u-muted" x-text="(finding.project ? finding.project + ' · ' : '') + finding.scope + ' · ' + (finding.definite ? $t('certeza') : $t('suspeita'))"></text>
+                <row class="healthcheck__grid" style="margin-top:8px">
+                  <column class="healthcheck__field">
+                    <text class="u-label-cap" x-t>NOME</text>
+                    <input class="field__input" type="text" x-model="store.gitProviderName" placeholder="Meu Gitea" x-t:placeholder />
                   </column>
-                  <button class="btn btn--copy" type="button" x-show="!finding.definite && !finding.allowed"
-                          @click="store.stateGitAllowFinding(finding, true)" x-t>Não é segredo</button>
-                  <button class="btn btn--copy" type="button" x-show="!finding.definite && finding.allowed"
-                          @click="store.stateGitAllowFinding(finding, false)" x-t>Voltar a travar</button>
+                  <column class="healthcheck__field">
+                    <text class="u-label-cap">BASE URL</text>
+                    <input class="field__input" type="text" x-model="store.gitProviderBaseUrl" placeholder="https://gitea.exemplo.com" x-t:placeholder />
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Deixe vazio para github.com. Só preencha para GitHub Enterprise Server.
+                    </text>
+                  </column>
                 </row>
-              </template>
-            </column>
-          </column>
 
-          <!-- Baixar a infra: os mesmos arquivos que vão para o repositório (secrets como ENC[age:…]). -->
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-            <text class="u-label-cap" x-t>BAIXAR A INFRA</text>
-            <text class="u-muted" x-t>
-              Baixa um .zip com os mesmos arquivos que a sincronização grava no repositório (settings.yml, providers.yml e
-              projects/&lt;id&gt;/project.yml), com os secrets cifrados. Serve de cópia fora do GitHub. Para restaurar,
-              ponha a árvore num repositório e sincronize.
-            </text>
-            </column>
-            <row class="form-panel__actions">
-              <button class="btn btn--primary" type="button" @click="store.infraDownload()" x-t>Baixar infra</button>
-              <text class="u-muted" x-text="store.infraDownloadMessage"></text>
-            </row>
-          </column>
-          </column>
-        </column>
+                <text class="u-label-cap" style="margin-top:14px" x-t>MÉTODO</text>
+                <row class="tabs">
+                  <button type="button" :class="store.gitProviderMode === 'oauth' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                          @click="store.gitProviderMode = 'oauth'">OAuth2</button>
+                  <button type="button" :class="store.gitProviderMode === 'pat' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                          @click="store.gitProviderMode = 'pat'">Token (PAT)</button>
+                </row>
 
-        <!-- Manutenção: limpeza automática de recursos do runtime sem uso (ver
-             docs/arquivo/plano-limpeza-automatica-docker.md) — mesmas funções dos
-             botões manuais da aba Runtime, disparadas por agendamento em vez
-             de clique. -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'maintenance'">
-          <column class="form-stack">
-          <!-- Quando -->
-          <column class="form-panel form-panel--grouped">
-            <column class="field">
-              <text class="u-label-cap" x-t>LIMPEZA AUTOMÁTICA</text>
-              <label class="toggle">
-                <input type="checkbox" x-model="store.dockerCleanupEnabled" /><span class="toggle__track"></span><span x-t>Ativar limpeza automática</span>
-              </label>
-              <text class="field-description" x-t>
-                Roda sozinha, no horário abaixo, os recursos marcados nesta tela.
-                Desligada por padrão — nada é removido até você marcar pelo menos
-                um recurso e ativar.
-              </text>
-            </column>
+                <template x-if="store.gitProviderMode !== 'pat'">
+                  <column style="gap:8px; margin-top:8px">
+                    <text class="u-label-cap">CLIENT ID</text>
+                    <input class="field__input" type="text" x-model="store.gitProviderClientId" />
+                    <text class="u-label-cap">CLIENT SECRET</text>
+                    <input class="field__input" type="password" x-model="store.gitProviderClientSecret" />
+                    <text class="u-label-cap" x-t>REDIRECT URI (cole no app OAuth do provedor)</text>
+                    <row class="kv-list__row">
+                      <text class="kv-list__val kv-list__val--compact" x-text="store.gitProviderRedirect"></text>
+                      <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.gitProviderRedirect, 'texto')" x-t>Copiar</button>
+                    </row>
+                    <text class="u-muted" x-show="store.gitProviderKind !== 'github'" x-t>
+                      No Gitea: Settings → Applications → crie um OAuth2 app e cole a Redirect URI acima.
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      No GitHub: Settings → Developer settings → OAuth Apps → New OAuth App e cole a Redirect
+                      URI acima em "Authorization callback URL".
+                    </text>
+                  </column>
+                </template>
+                <template x-if="store.gitProviderMode === 'pat'">
+                  <column style="gap:8px; margin-top:8px">
+                    <text class="u-label-cap">PERSONAL ACCESS TOKEN</text>
+                    <input class="field__input" type="password" x-model="store.gitProviderPersonalAccessToken" />
+                    <text class="u-muted" x-show="store.gitProviderKind !== 'github'" x-t>
+                      No Gitea: Settings → Applications → Generate New Token (escopo: repo).
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      No GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Repository access: marque os repositórios que vai usar (ou "All repositories" para incluir os futuros).
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Permissões obrigatórias: Metadata → Read-only e Contents → Read-only (listar branches e clonar repositórios privados).
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Recomendadas para recursos futuros: Webhooks → Read and write e Commit statuses → Read and write.
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Contents → Read and write só é necessário se este token for usado na sincronização do estado de infra com o git (o push); para deploy, deixe Read-only. Não dê Administration, Secrets nem Workflows.
+                    </text>
+                    <text class="u-muted" x-show="store.gitProviderKind === 'github'" x-t>
+                      Alternativa: token classic com escopo "repo" (dá acesso a todos os seus repositórios).
+                    </text>
+                  </column>
+                </template>
 
-            <column class="field">
-              <text class="u-label-cap" x-t>FREQUÊNCIA</text>
-              <row class="tabs">
-                <button type="button" :class="store.dockerCleanupKind === 'interval' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                        @click="store.dockerCleanupKind = 'interval'" x-t>A cada N horas</button>
-                <button type="button" :class="store.dockerCleanupKind === 'daily' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                        @click="store.dockerCleanupKind = 'daily'" x-t>Todo dia</button>
-                <button type="button" :class="store.dockerCleanupKind === 'weekly' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                        @click="store.dockerCleanupKind = 'weekly'" x-t>Toda semana</button>
-              </row>
-            </column>
-
-            <column class="field" x-show="store.dockerCleanupKind === 'interval'">
-              <text class="u-label-cap" x-t>A CADA (HORAS)</text>
-              <input class="field__input field__spin" type="number" min="1" max="168" x-model="store.dockerCleanupHours" placeholder="6" />
-            </column>
-
-            <row class="tabs" x-show="store.dockerCleanupKind === 'weekly'">
-              <button type="button" :class="store.dockerCleanupWeekday === '0' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '0'" x-t>Seg</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '1' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '1'" x-t>Ter</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '2' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '2'" x-t>Qua</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '3' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '3'" x-t>Qui</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '4' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '4'" x-t>Sex</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '5' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '5'" x-t>Sáb</button>
-              <button type="button" :class="store.dockerCleanupWeekday === '6' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '6'" x-t>Dom</button>
-            </row>
-
-            <!-- Mesma troca da tela de jobs: os dois campos de texto livre
-                 viraram um <input type="time">, com a chave única "HH:MM". -->
-            <column class="field">
-              <template x-if="store.dockerCleanupKind !== 'interval'">
-                <column class="field">
-                  <text class="u-label-cap" x-t>HORÁRIO</text>
-                  <input class="field__input field__spin" type="time" x-model="store.dockerCleanupTime" />
-                </column>
-              </template>
-              <text class="field-description" x-text="$t('Próxima execução agendada: ') + store.dockerCleanupNextRunLabel"></text>
-            </column>
-          </column>
-
-          <!-- O que limpar -->
-          <column class="form-panel form-panel--grouped">
-            <text class="u-label-cap" x-t>O QUE LIMPAR</text>
-
-            <label class="check-row">
-              <input type="checkbox" x-model="store.dockerCleanupContainers" /><span x-t>Containers parados</span>
-            </label>
-
-            <column class="option-group">
-              <label class="check-row">
-                <input type="checkbox" x-model="store.dockerCleanupImages" /><span x-t>Imagens sem uso</span>
-              </label>
-              <column class="option-nested" x-show="store.dockerCleanupImages">
-                <label class="check-row">
-                  <input type="checkbox" x-model="store.dockerCleanupImagesAll" /><span x-t>incluir todas as não usadas (não só as sem tag)</span>
-                </label>
-                <column class="field">
-                  <text class="u-label-cap" x-t>SÓ IMAGENS CRIADAS HÁ MAIS DE (HORAS)</text>
-                  <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupImagesOlderThanHours" placeholder="168" />
-                  <text class="field-description" x-t>0 não filtra por idade. O runtime olha a data de criação da imagem, não a do último uso: as imagens base antigas continuam elegíveis.</text>
-                </column>
+                <row class="env__add" style="margin-top:14px">
+                  <button class="btn btn--primary" type="button" @click="store.gitProviderConnect()" x-t>Conectar conta</button>
+                  <button class="btn btn--ghost" type="button" @click="store.gitProviderRefresh()" x-t>Atualizar lista</button>
+                </row>
               </column>
             </column>
 
-            <label class="check-row">
-              <input type="checkbox" x-model="store.dockerCleanupNetworks" /><span x-t>Redes sem uso</span>
-            </label>
-
-            <column class="option-group">
-              <label class="check-row">
-                <input type="checkbox" x-model="store.dockerCleanupBuildCache" /><span x-t>Cache de build</span>
-              </label>
-              <column class="option-nested" x-show="store.dockerCleanupBuildCache">
-                <column class="field">
-                  <text class="u-label-cap" x-t>MANTER O CACHE USADO NAS ÚLTIMAS (HORAS)</text>
-                  <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupBuildCacheOlderThanHours" placeholder="168" />
-                  <text class="field-description" x-t>0 remove todo o cache sem uso. Com um prazo, o cache de um job ou deploy recente sobrevive e o próximo build não recomeça do zero.</text>
+            <!-- Sincronização do estado com o git (Fases 6 e 7 de docs/arquivo/plano-backup-estado-em-git.md).
+                 O status vem no snapshot (store.stateGitStatus); aqui só o formulário e as ações. -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'gitsync'">
+              <column class="form-stack">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>SINCRONIZAÇÃO COM O GIT</text>
+                  <text class="u-muted" x-t>
+                    Versiona o estado (projetos, serviços, jobs e secrets cifrados) num repositório privado do
+                    seu provedor Git. Desligada por padrão. Só liga se não houver nenhum valor em claro.
+                  </text>
                 </column>
-              </column>
-            </column>
+                <text class="banner banner--warn" x-show="store.stateGitStatus && !store.stateGitStatus.git_available" x-t>
+                  O programa git não está instalado neste servidor.
+                </text>
+                <text class="banner banner--warn" x-show="store.stateGitStatus && !store.stateGitStatus.recovery_configured" x-t>
+                  Sem recovery_recipient no config.toml: perder o config.toml deste servidor significa perder todos os secrets, inclusive os do repositório.
+                </text>
+                <row x-show="store.stateGitStatus &amp;&amp; !store.stateGitStatus.recovery_configured">
+                  <button class="btn btn--ghost" type="button" @click="store.recoveryKeyOpen()" x-t>Gerar chave de recuperação</button>
+                </row>
 
-            <column class="option-group">
-              <label class="check-row">
-                <input type="checkbox" x-model="store.dockerCleanupWarmAfter" /><span x-t>Aquecer os builds depois da limpeza</span>
-              </label>
-              <column class="option-nested">
-                <text class="u-muted" x-t>
-                  Depois de limpar, reconstrói a imagem do que estiver marcado abaixo, um de cada vez, na fila de
-                  deploy. Sem isso, o primeiro deploy depois da limpeza paga o build inteiro.
-                </text>
-                <text class="u-muted" x-t>
-                  Por padrão, todo serviço com repositório Git ou zip e todo job de pré-deploy. As escolhas valem ao salvar.
-                </text>
-                <column class="warm-targets" :class="{ 'warm-targets--disabled': !store.dockerCleanupWarmAfter }">
-                  <text class="u-muted" x-show="store.warmTargets && !store.warmTargetGroups.length" x-t>Nenhum serviço com build nem job para aquecer.</text>
-                  <template x-for="group in store.warmTargetGroups" :key="group.projectId">
-                    <column class="warm-targets__group">
-                      <text class="u-label-cap" x-text="group.projectName"></text>
-                      <template x-for="target in group.targets" :key="target.id">
-                        <label class="check-row">
-                          <input type="checkbox" x-model="target.warm" :disabled="!store.dockerCleanupWarmAfter" />
-                          <span x-text="target.kind === 'Job' ? $t('Job:') + ' ' + target.name : target.name"></span>
-                          <text class="u-muted" x-show="target.pre_deploy" x-t>(pré-deploy)</text>
-                        </label>
+                <column class="field">
+                <text class="u-label-cap" x-t>MODO</text>
+                <row class="tabs">
+                  <button type="button" :class="store.stateGitMode === 'off' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'off'" x-t>Desligado</button>
+                  <button type="button" :class="store.stateGitMode === 'commit' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'commit'" x-t>Só commit (local)</button>
+                  <button type="button" :class="store.stateGitMode === 'sync' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.stateGitMode = 'sync'" x-t>Sincronizar</button>
+                </row>
+                <text class="u-muted" x-show="store.stateGitMode === 'commit'" x-t>Faz um commit local a cada mudança. Não usa a rede.</text>
+                <text class="u-muted" x-show="store.stateGitMode === 'sync'" x-t>Commita, envia ao repositório e busca o que foi mudado por fora (a cada 60 s, ou em "Sincronizar agora").</text>
+                </column>
+
+                <column class="form-panel__body" x-show="store.stateGitMode === 'sync'">
+                  <column class="field">
+                    <text class="u-label-cap" x-t>REPOSITÓRIO (https://…)</text>
+                    <input class="field__input u-mono" type="text" x-model="store.stateGitRemote" placeholder="https://github.com/org/rustploy-estado.git" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>CONTA GIT (credencial)</text>
+                    <select class="field__input" x-model="store.stateGitProviderId">
+                      <option value="" x-t>selecione a conta</option>
+                      <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
+                        <option :value="gitProviderRow.id" x-text="gitProviderRow.name"></option>
                       </template>
+                    </select>
+                    <text class="field-description" x-t>Conecte contas na aba Git. Endereços SSH (git@…) não são aceitos.</text>
+                  </column>
+                </column>
+                <column class="field" x-show="store.stateGitMode !== 'off'">
+                  <text class="u-label-cap" x-t>BRANCH</text>
+                  <input class="field__input u-mono" type="text" x-model="store.stateGitBranch" placeholder="main" />
+                </column>
+
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="store.stateGitConfigure()" x-t>Salvar e aplicar</button>
+                  <button class="btn btn--copy" type="button" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'"
+                          @click="store.stateGitSyncNow()" x-t>Sincronizar agora</button>
+                  <button class="btn btn--danger" type="button" x-show="store.stateGitConfigured"
+                          @click="store.stateGitClear()" x-t>Limpar configuração</button>
+                </row>
+              </column>
+
+              <!-- Situação -->
+              <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.mode !== 'off'">
+                <text class="u-label-cap" x-t>SITUAÇÃO</text>
+                <column class="info-list">
+                  <row class="info-row">
+                    <text class="info-row__key" x-t>Último commit</text>
+                    <text class="info-row__value"
+                          x-text="store.stateGitStatus?.last_commit ? (store.stateGitStatus.last_commit.sha.slice(0, 7) + ' · ' + store.stateGitStatus.last_commit.subject) : '—'"></text>
+                  </row>
+                  <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
+                    <text class="info-row__key" x-t>Último envio</text>
+                    <text class="info-row__value"
+                          x-text="store.stateGitStatus?.last_push_at ? ((store.stateGitStatus.last_push_ok ? $t('ok') : $t('falhou')) + ' · ' + store.stateGitTimeLabel(store.stateGitStatus.last_push_at)) : '—'"></text>
+                  </row>
+                  <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
+                    <text class="info-row__key" x-t>Última consulta ao repositório</text>
+                    <text class="info-row__value" x-text="store.stateGitTimeLabel(store.stateGitStatus?.last_fetch_at)"></text>
+                  </row>
+                  <row class="info-row" x-show="store.stateGitStatus && store.stateGitStatus.mode === 'sync'">
+                    <text class="info-row__key" x-t>À frente / atrás do repositório</text>
+                    <text class="info-row__value" x-text="(store.stateGitStatus?.ahead || 0) + ' / ' + (store.stateGitStatus?.behind || 0)"></text>
+                  </row>
+                </column>
+                <text class="banner banner--warn" x-show="store.stateGitStatus && store.stateGitStatus.last_error" x-text="store.stateGitStatus?.last_error"></text>
+              </column>
+
+              <!-- Divergência -->
+              <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.paused_reason">
+                <text class="u-label-cap" x-t>HISTÓRICO DIVERGIDO — SINCRONIZAÇÃO PAUSADA</text>
+                <text class="u-muted" x-text="store.stateGitStatus?.paused_reason"></text>
+                <text class="u-muted" x-t>
+                  O servidor não decide qual lado vence: escolher um descarta o outro (com cópia de segurança numa branch).
+                  Enquanto isso, nada é enviado, buscado nem commitado; suas edições aqui continuam valendo.
+                </text>
+                <row style="gap:8px">
+                  <button class="btn btn--danger" type="button" @click="store.stateGitResolve('UseRemote')" x-t>Usar o do repositório</button>
+                  <button class="btn btn--danger" type="button" @click="store.stateGitResolve('UseLocal')" x-t>Usar o do servidor</button>
+                </row>
+                <text class="u-muted" x-t>
+                  Para juntar os dois lados, resolva por SSH (veja a página "Sincronizar o estado com um repositório Git" na documentação) e clique em Retomar.
+                </text>
+                <row><button class="btn btn--copy" type="button" @click="store.stateGitResume()" x-t>Retomar</button></row>
+              </column>
+
+              <!-- Commit do repositório recusado -->
+              <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.incoming_rejected">
+                <text class="u-label-cap" x-t>COMMIT DO REPOSITÓRIO RECUSADO</text>
+                <text class="u-muted" x-text="$t('Commit') + ' ' + (store.stateGitStatus?.incoming_rejected?.sha || '').slice(0, 12)"></text>
+                <text class="banner banner--warn" x-text="store.stateGitStatus?.incoming_rejected?.reason"></text>
+                <text class="u-muted" x-t>Nada foi aplicado. Corrija no repositório com um commit novo; o daemon tenta de novo sozinho.</text>
+              </column>
+
+              <!-- Removidos no git -->
+              <column class="form-panel form-panel--grouped" x-show="store.stateGitStatus && store.stateGitStatus.removed_in_git && store.stateGitStatus.removed_in_git.length">
+                <column class="form-panel__head">
+                <text class="u-label-cap" x-t>REMOVIDOS NO GIT</text>
+                <text class="u-muted" x-t>
+                  Estes itens sumiram do estado por um commit do repositório. O container, os volumes e os dados NÃO foram tocados.
+                  O domínio sai do ar. Para limpar: Runtime → Containers → Parar → Remover (e Volumes, se houver dados).
+                  Se foi engano, desfaça o commit no Git: o serviço volta e reencontra o container.
+                </text>
+                </column>
+                <column class="kv-list">
+                  <template x-for="removal in (store.stateGitStatus?.removed_in_git || [])" :key="removal.id">
+                    <row class="kv-list__row">
+                      <column class="page-head__titles">
+                        <text class="env__key" x-text="removal.name"></text>
+                        <text class="u-muted" x-text="removal.kind + (removal.project ? ' · ' + removal.project : '') + ' · ' + removal.sha.slice(0, 7) + ' · ' + store.stateGitTimeLabel(removal.at)"></text>
+                      </column>
+                      <button class="btn btn--copy" type="button" @click="store.stateGitDismissRemoval(removal.id)" x-t>Esquecer</button>
+                    </row>
+                  </template>
+                </column>
+              </column>
+
+              <!-- Auditoria de valores em claro -->
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                <text class="u-label-cap" x-text="$t('VALORES EM CLARO (') + store.stateGitAuditFindings.length + ')'"></text>
+                <text class="u-muted" x-t>
+                  A sincronização só liga, e só commita, sem nenhum destes. Mova-os para secret (na tela de variáveis de ambiente).
+                  Uma suspeita que na verdade não é segredo pode ser marcada como "não é segredo"; certezas não.
+                </text>
+                </column>
+                <text class="u-muted" x-fallback="store.stateGitAuditFindings" x-t>Nenhum valor em claro encontrado.</text>
+                <column class="kv-list" x-show="store.stateGitAuditFindings.length">
+                  <template x-for="finding in store.stateGitAuditFindings" :key="finding.project + '|' + finding.scope + '|' + finding.what">
+                    <row class="kv-list__row">
+                      <column class="page-head__titles">
+                        <text class="env__key" x-text="finding.what"></text>
+                        <text class="u-muted" x-text="(finding.project ? finding.project + ' · ' : '') + finding.scope + ' · ' + (finding.definite ? $t('certeza') : $t('suspeita'))"></text>
+                      </column>
+                      <button class="btn btn--copy" type="button" x-show="!finding.definite && !finding.allowed"
+                              @click="store.stateGitAllowFinding(finding, true)" x-t>Não é segredo</button>
+                      <button class="btn btn--copy" type="button" x-show="!finding.definite && finding.allowed"
+                              @click="store.stateGitAllowFinding(finding, false)" x-t>Voltar a travar</button>
+                    </row>
+                  </template>
+                </column>
+              </column>
+
+              <!-- Baixar a infra: os mesmos arquivos que vão para o repositório (secrets como ENC[age:…]). -->
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                <text class="u-label-cap" x-t>BAIXAR A INFRA</text>
+                <text class="u-muted" x-t>
+                  Baixa um .zip com os mesmos arquivos que a sincronização grava no repositório (settings.yml, providers.yml e
+                  projects/&lt;id&gt;/project.yml), com os secrets cifrados. Serve de cópia fora do GitHub. Para restaurar,
+                  ponha a árvore num repositório e sincronize.
+                </text>
+                </column>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="store.infraDownload()" x-t>Baixar infra</button>
+                  <text class="u-muted" x-text="store.infraDownloadMessage"></text>
+                </row>
+              </column>
+              </column>
+            </column>
+
+            <!-- Manutenção: limpeza automática de recursos do runtime sem uso (ver
+                 docs/arquivo/plano-limpeza-automatica-docker.md) — mesmas funções dos
+                 botões manuais da aba Runtime, disparadas por agendamento em vez
+                 de clique. -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'maintenance'">
+              <column class="form-stack">
+              <!-- Quando -->
+              <column class="form-panel form-panel--grouped">
+                <column class="field">
+                  <text class="u-label-cap" x-t>LIMPEZA AUTOMÁTICA</text>
+                  <label class="toggle">
+                    <input type="checkbox" x-model="store.dockerCleanupEnabled" /><span class="toggle__track"></span><span x-t>Ativar limpeza automática</span>
+                  </label>
+                  <text class="field-description" x-t>
+                    Roda sozinha, no horário abaixo, os recursos marcados nesta tela.
+                    Desligada por padrão — nada é removido até você marcar pelo menos
+                    um recurso e ativar.
+                  </text>
+                </column>
+
+                <column class="field">
+                  <text class="u-label-cap" x-t>FREQUÊNCIA</text>
+                  <row class="tabs">
+                    <button type="button" :class="store.dockerCleanupKind === 'interval' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.dockerCleanupKind = 'interval'" x-t>A cada N horas</button>
+                    <button type="button" :class="store.dockerCleanupKind === 'daily' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.dockerCleanupKind = 'daily'" x-t>Todo dia</button>
+                    <button type="button" :class="store.dockerCleanupKind === 'weekly' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.dockerCleanupKind = 'weekly'" x-t>Toda semana</button>
+                  </row>
+                </column>
+
+                <column class="field" x-show="store.dockerCleanupKind === 'interval'">
+                  <text class="u-label-cap" x-t>A CADA (HORAS)</text>
+                  <input class="field__input field__spin" type="number" min="1" max="168" x-model="store.dockerCleanupHours" placeholder="6" />
+                </column>
+
+                <row class="tabs" x-show="store.dockerCleanupKind === 'weekly'">
+                  <button type="button" :class="store.dockerCleanupWeekday === '0' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '0'" x-t>Seg</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '1' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '1'" x-t>Ter</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '2' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '2'" x-t>Qua</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '3' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '3'" x-t>Qui</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '4' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '4'" x-t>Sex</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '5' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '5'" x-t>Sáb</button>
+                  <button type="button" :class="store.dockerCleanupWeekday === '6' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '6'" x-t>Dom</button>
+                </row>
+
+                <!-- Mesma troca da tela de jobs: os dois campos de texto livre
+                     viraram um <input type="time">, com a chave única "HH:MM". -->
+                <column class="field">
+                  <template x-if="store.dockerCleanupKind !== 'interval'">
+                    <column class="field">
+                      <text class="u-label-cap" x-t>HORÁRIO</text>
+                      <input class="field__input field__spin" type="time" x-model="store.dockerCleanupTime" />
                     </column>
                   </template>
+                  <text class="field-description" x-text="$t('Próxima execução agendada: ') + store.dockerCleanupNextRunLabel"></text>
+                </column>
+              </column>
+
+              <!-- O que limpar -->
+              <column class="form-panel form-panel--grouped">
+                <text class="u-label-cap" x-t>O QUE LIMPAR</text>
+
+                <label class="check-row">
+                  <input type="checkbox" x-model="store.dockerCleanupContainers" /><span x-t>Containers parados</span>
+                </label>
+
+                <column class="option-group">
+                  <label class="check-row">
+                    <input type="checkbox" x-model="store.dockerCleanupImages" /><span x-t>Imagens sem uso</span>
+                  </label>
+                  <column class="option-nested" x-show="store.dockerCleanupImages">
+                    <label class="check-row">
+                      <input type="checkbox" x-model="store.dockerCleanupImagesAll" /><span x-t>incluir todas as não usadas (não só as sem tag)</span>
+                    </label>
+                    <column class="field">
+                      <text class="u-label-cap" x-t>SÓ IMAGENS CRIADAS HÁ MAIS DE (HORAS)</text>
+                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupImagesOlderThanHours" placeholder="168" />
+                      <text class="field-description" x-t>0 não filtra por idade. O runtime olha a data de criação da imagem, não a do último uso: as imagens base antigas continuam elegíveis.</text>
+                    </column>
+                  </column>
+                </column>
+
+                <label class="check-row">
+                  <input type="checkbox" x-model="store.dockerCleanupNetworks" /><span x-t>Redes sem uso</span>
+                </label>
+
+                <column class="option-group">
+                  <label class="check-row">
+                    <input type="checkbox" x-model="store.dockerCleanupBuildCache" /><span x-t>Cache de build</span>
+                  </label>
+                  <column class="option-nested" x-show="store.dockerCleanupBuildCache">
+                    <column class="field">
+                      <text class="u-label-cap" x-t>MANTER O CACHE USADO NAS ÚLTIMAS (HORAS)</text>
+                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupBuildCacheOlderThanHours" placeholder="168" />
+                      <text class="field-description" x-t>0 remove todo o cache sem uso. Com um prazo, o cache de um job ou deploy recente sobrevive e o próximo build não recomeça do zero.</text>
+                    </column>
+                  </column>
+                </column>
+
+                <column class="option-group">
+                  <label class="check-row">
+                    <input type="checkbox" x-model="store.dockerCleanupWarmAfter" /><span x-t>Aquecer os builds depois da limpeza</span>
+                  </label>
+                  <column class="option-nested">
+                    <text class="u-muted" x-t>
+                      Depois de limpar, reconstrói a imagem do que estiver marcado abaixo, um de cada vez, na fila de
+                      deploy. Sem isso, o primeiro deploy depois da limpeza paga o build inteiro.
+                    </text>
+                    <text class="u-muted" x-t>
+                      Por padrão, todo serviço com repositório Git ou zip e todo job de pré-deploy. As escolhas valem ao salvar.
+                    </text>
+                    <column class="warm-targets" :class="{ 'warm-targets--disabled': !store.dockerCleanupWarmAfter }">
+                      <text class="u-muted" x-show="store.warmTargets && !store.warmTargetGroups.length" x-t>Nenhum serviço com build nem job para aquecer.</text>
+                      <template x-for="group in store.warmTargetGroups" :key="group.projectId">
+                        <column class="warm-targets__group">
+                          <text class="u-label-cap" x-text="group.projectName"></text>
+                          <template x-for="target in group.targets" :key="target.id">
+                            <label class="check-row">
+                              <input type="checkbox" x-model="target.warm" :disabled="!store.dockerCleanupWarmAfter" />
+                              <span x-text="target.kind === 'Job' ? $t('Job:') + ' ' + target.name : target.name"></span>
+                              <text class="u-muted" x-show="target.pre_deploy" x-t>(pré-deploy)</text>
+                            </label>
+                          </template>
+                        </column>
+                      </template>
+                    </column>
+                  </column>
+                </column>
+              </column>
+
+              <!-- Volumes -->
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap u-error" x-t>VOLUMES — CUIDADO</text>
+                  <text class="u-muted" x-t>
+                    Volumes sem uso criados por fora do rustploy (não pelos seus
+                    serviços, que só usam bind mount) podem conter dado que ninguém
+                    recriaria sozinho. Confirme que sabe o que existe no host antes
+                    de ativar.
+                  </text>
+                </column>
+                <column class="option-group">
+                  <label class="check-row">
+                    <input type="checkbox" x-model="store.dockerCleanupVolumes" /><span x-t>Volumes sem uso</span>
+                  </label>
+                  <column class="option-nested" x-show="store.dockerCleanupVolumes">
+                    <label class="check-row">
+                      <input type="checkbox" x-model="store.dockerCleanupVolumesAll" /><span x-t>incluir todos os sem uso (não só os anônimos)</span>
+                    </label>
+                  </column>
+                </column>
+              </column>
+
+              <!-- Salvar / última execução -->
+              <column class="form-panel form-panel--grouped">
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="store.dockerCleanupSave()" x-t>Salvar</button>
+                  <button class="btn btn--ghost" type="button" x-show="!store.dockerCleanupRunning" @click="store.dockerCleanupRunNow()" x-t>Executar agora</button>
+                  <button class="btn btn--ghost" type="button" x-show="store.dockerCleanupRunning" disabled x-t>Executando…</button>
+                  <text class="u-muted" x-text="store.dockerCleanupMessage"></text>
+                </row>
+                <column class="field">
+                  <text class="u-label-cap" x-t>ÚLTIMA EXECUÇÃO</text>
+                  <text class="u-muted" x-text="store.dockerCleanupLastRunText"></text>
+                </column>
+              </column>
+              </column>
+            </column>
+
+            <!-- Atualizações: Command::CheckUpdate (só consulta; instalar é manual por enquanto) -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'backups'">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>DESTINO S3 DOS BACKUPS</text>
+                  <text class="u-muted" x-t>
+                    Para onde os dados dos seus serviços são copiados. Qualquer armazenamento compatível com S3 serve
+                    (AWS, Backblaze, Cloudflare R2, MinIO, RustFS). Um destino por servidor; cada serviço escolhe o
+                    próprio agendamento na aba Dados.
+                  </text>
+                </column>
+                <text class="banner banner--warn" x-show="store.backupDestRecoveryMissing" x-t>
+                  Não há chave de recuperação configurada. Os backups são cifrados: sem ela, só este servidor os abriria e eles não restaurariam um servidor novo. Gere a chave na aba Chave de recuperação.
+                </text>
+                <row x-show="store.backupDestRecoveryMissing">
+                  <button class="btn btn--ghost" type="button" @click="store.recoveryKeyOpen()" x-t>Gerar chave de recuperação</button>
+                </row>
+
+                <column class="field">
+                  <text class="u-label-cap" x-t>ENDEREÇO (ENDPOINT)</text>
+                  <input class="field__input u-mono" type="text" x-model="store.backupDestEndpoint" placeholder="https://s3.us-east-005.backblazeb2.com" />
+                </column>
+
+                <row class="healthcheck__grid">
+                  <column class="healthcheck__field field">
+                    <text class="u-label-cap" x-t>BUCKET</text>
+                    <input class="field__input" type="text" x-model="store.backupDestBucket" placeholder="meu-bucket" />
+                  </column>
+                  <column class="healthcheck__field field">
+                    <text class="u-label-cap" x-t>REGIÃO</text>
+                    <input class="field__input" type="text" x-model="store.backupDestRegion" placeholder="us-east-1" />
+                  </column>
+                </row>
+
+                <column class="field">
+                  <text class="u-label-cap" x-t>PASTA NO BUCKET (OPCIONAL)</text>
+                  <input class="field__input" type="text" x-model="store.backupDestPrefix" placeholder="rustploy/meu-servidor" />
+                </column>
+
+                <column class="field">
+                  <label class="toggle">
+                    <input type="checkbox" x-model="store.backupDestPathStyle" /><span class="toggle__track"></span>
+                    <span x-t>Endereçamento path-style</span>
+                  </label>
+                  <text class="field-description" x-t>Ligado para MinIO, RustFS, R2 e Backblaze (host/bucket/chave). Desligado para AWS S3 (bucket.host/chave).</text>
+                </column>
+
+                <column class="field">
+                  <text class="u-label-cap" x-t>CHAVE DE ACESSO</text>
+                  <input class="field__input" type="text" x-model="store.backupDestAccessKey" autocomplete="off" />
+                </column>
+
+                <column class="field">
+                  <text class="u-label-cap" x-t>CHAVE SECRETA</text>
+                  <input class="field__input" type="password" x-model="store.backupDestSecretKey" autocomplete="new-password"
+                         placeholder="Deixe vazio para manter a chave gravada" x-t:placeholder />
+                  <text class="field-description" x-show="store.backupDestSecretSet" x-t>Há uma chave secreta gravada no servidor. Ela nunca é mostrada de novo.</text>
+                </column>
+
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="store.backupDestinationSave()" x-t>Salvar</button>
+                  <button class="btn btn--copy" type="button" @click="store.backupDestinationTest()" x-t>Testar conexão</button>
+                  <button class="btn btn--danger" type="button" x-show="store.backupDestConfigured" @click="store.backupDestinationClear()" x-t>Remover</button>
+                  <text class="u-muted" x-text="store.backupDestMessage"></text>
+                </row>
+              </column>
+            </column>
+
+            <column class="u-fill-all" x-show="store.settingsTab === 'recoverykey'">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>CHAVE DE RECUPERAÇÃO</text>
+                  <text class="u-muted" x-t>
+                    Os backups e o repositório git guardam segredos cifrados. Se este servidor for perdido, só a chave de
+                    recuperação os abre num servidor novo. O servidor guarda apenas a parte pública; a privada aparece uma
+                    única vez, ao gerar, e é baixada na hora. Guarde-a em um cofre ou gerenciador de senhas.
+                  </text>
+                </column>
+                <text class="banner banner--warn" x-show="!store.recoveryKeyConfigured" x-t>
+                  Este servidor ainda não tem chave de recuperação.
+                </text>
+                <column class="field" x-show="store.recoveryKeyConfigured">
+                  <text class="u-label-cap" x-t>CHAVE PÚBLICA</text>
+                  <text class="copy-row__value" x-text="store.recoveryKeyPublic"></text>
+                </column>
+
+                <column class="field" x-show="store.recoveryKeyConfigured &amp;&amp; !store.recoveryKeyGenerated">
+                  <text class="banner banner--warn" x-t>
+                    Gerar outra chave troca a atual. Os segredos de hoje são recifrados para a nova, mas os backups de
+                    dados que já estão no S3 e o histórico do git NÃO mudam: continuam abrindo só com a chave antiga.
+                    Guarde a antiga enquanto precisar deles, ou refaça os backups logo depois da troca.
+                  </text>
+                  <label class="check-row">
+                    <input type="checkbox" x-model="store.recoveryKeyConfirmReplace" />
+                    <span x-t>Entendi, quero trocar a chave de recuperação</span>
+                  </label>
+                </column>
+
+                <!-- O que vai no arquivo junto com a chave: o que a aba Recuperar pede. -->
+                <column class="form-panel__body" x-show="!store.recoveryKeyGenerated">
+                  <column class="form-panel__head">
+                    <text class="u-label-cap" x-t>ARQUIVO DE RECUPERAÇÃO</text>
+                    <text class="u-muted" x-t>A chave sai num arquivo só (.rpkit), junto com o que a tela Recuperar pede: o repositório da infra, a branch e o token da conta escolhida. Num desastre, basta carregar este arquivo. Ele não é cifrado: quem o tem abre a infra e os segredos. Guarde-o num cofre.</text>
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>REPOSITÓRIO DA INFRA</text>
+                    <input class="field__input u-mono" type="text" x-model="store.recoveryKeyInfraRemote" placeholder="https://github.com/org/rustploy-estado.git" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>BRANCH (OPCIONAL)</text>
+                    <input class="field__input u-mono" type="text" x-model="store.recoveryKeyInfraBranch" placeholder="main" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>CONTA GIT (O TOKEN VAI NO ARQUIVO)</text>
+                    <select class="field__input" x-model="store.recoveryKeyProviderId">
+                      <option value="" x-t>selecione a conta</option>
+                      <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
+                        <option :value="gitProviderRow.id" x-text="gitProviderRow.name"></option>
+                      </template>
+                    </select>
+                    <text class="field-description" x-t>O token desta conta só entra se o repositório for do host dela. Prefira uma conta com token pessoal (PAT) só de leitura do repositório da infra: tokens OAuth podem expirar antes do desastre.</text>
+                  </column>
+                </column>
+
+                <row class="form-panel__actions" x-show="!store.recoveryKeyGenerated">
+                  <button class="btn btn--primary" type="button"
+                          :disabled="store.recoveryKeyConfigured &amp;&amp; !store.recoveryKeyConfirmReplace"
+                          @click="store.recoveryKeyGenerate()"
+                          x-text="store.recoveryKeyConfigured ? $t('Gerar outra chave') : $t('Gerar e baixar')"></button>
+                </row>
+
+                <column class="field" x-show="store.recoveryKeyGenerated">
+                  <text class="u-ok" x-text="$t('Chave gerada e baixada pelo navegador: ') + (store.recoveryKeyGenerated ? store.recoveryKeyGenerated.filename : '')"></text>
+                  <text class="banner banner--warn" x-show="store.recoveryKeyWarning" x-text="store.recoveryKeyWarning"></text>
+                  <text class="banner banner--warn" x-t>
+                    Esta é a única cópia: o servidor não a guarda e ela não será mostrada de novo. Mova o arquivo para
+                    um cofre; não deixe só na pasta de downloads.
+                  </text>
+                  <text class="copy-row__value" x-text="store.recoveryKeyGenerated ? store.recoveryKeyGenerated.private_key : ''"></text>
+                  <row class="form-panel__actions">
+                    <button class="btn btn--ghost" type="button" @click="store.copyText(store.recoveryKeyGenerated.private_key, 'chave')" x-t>Copiar</button>
+                    <button class="btn btn--ghost" type="button" @click="store.recoveryKeySaveAgain()" x-t>Baixar de novo</button>
+                    <button class="btn btn--primary" type="button" @click="store.recoveryKeyDismiss()" x-t>Guardei em lugar seguro</button>
+                  </row>
+                </column>
+              </column>
+            </column>
+
+            <column class="u-fill-all" x-show="store.settingsTab === 'recover'">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>RECUPERAR ESTE SERVIDOR</text>
+                  <text class="u-muted" x-t>
+                    Num servidor novo e limpo: traz a infraestrutura do repositório git, restaura os dados dos
+                    backups no S3 e sobe tudo na ordem das dependências. Só funciona num servidor sem projetos.
+                  </text>
+                </column>
+
+                <column class="form-panel__body" x-show="store.recoverInfo.phase === 'idle' || store.recoverInfo.phase === 'failed'">
+                  <column class="field">
+                    <row class="form-panel__actions">
+                      <label class="btn btn--ghost">
+                        <span x-t>Carregar arquivo de recuperação…</span>
+                        <input type="file" accept=".rpkit" hidden
+                               @change="store.recoverLoadKit($event.target.files[0]); $event.target.value = ''" />
+                      </label>
+                    </row>
+                    <text class="field-description" x-t>O arquivo .rpkit gerado junto com a chave de recuperação preenche os quatro campos abaixo.</text>
+                  </column>
+                  <text class="u-muted" x-show="store.recoverInfo.message" x-text="store.recoverInfo.message"></text>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>REPOSITÓRIO DA INFRA</text>
+                    <input class="field__input u-mono" type="text" x-model="store.recoverRemote" placeholder="https://github.com/org/rustploy-estado.git" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>TOKEN DE ACESSO AO REPOSITÓRIO</text>
+                    <input class="field__input" type="password" autocomplete="new-password" x-model="store.recoverToken" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>BRANCH (OPCIONAL)</text>
+                    <input class="field__input u-mono" type="text" x-model="store.recoverBranch" placeholder="main" />
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>CHAVE DE RECUPERAÇÃO (PRIVADA)</text>
+                    <input class="field__input u-mono" type="password" autocomplete="new-password" x-model="store.recoverKey" placeholder="AGE-SECRET-KEY-1…" />
+                    <text class="field-description" x-t>A chave privada só fica na memória do servidor durante a recuperação e é descartada ao fim. Só a chave pública vai para o config.toml.</text>
+                  </column>
+                  <row class="form-panel__actions">
+                    <button class="btn btn--primary" type="button" @click="store.recoverStart()" x-t>Restaurar a infraestrutura</button>
+                  </row>
+                </column>
+
+                <column style="gap:10px" x-show="store.recoverInfo.phase !== 'idle' && store.recoverInfo.phase !== 'failed' || (store.recoverInfo.phase === 'failed' && store.recoverInfo.services.length)">
+                  <text class="u-label-cap" x-text="$t('ACHADO NO REPOSITÓRIO — ') + store.recoverInfo.projects + $t(' projeto(s)')"></text>
+                  <text class="banner banner--warn" x-show="store.recoverInfo.destination_error" x-text="store.recoverInfo.destination_error"></text>
+                  <column class="kv-list">
+                    <template x-for="recoverService in store.recoverInfo.services" :key="recoverService.service_id">
+                      <row class="kv-list__row">
+                        <text class="env__key" x-text="recoverService.kind === 'database' ? 'BD' : 'VOL'"></text>
+                        <text class="kv-list__val kv-list__val--compact" x-text="recoverService.project + ' / ' + recoverService.name"></text>
+                        <text class="u-muted" x-text="recoverService.latest_backup ? $t('backup de ') + recoverService.latest_backup : $t('sem backup: sobe vazio')"></text>
+                        <text class="u-muted" x-text="store.recoverStepLabel(recoverService.step) + (recoverService.error ? ': ' + recoverService.error : '')"></text>
+                      </row>
+                    </template>
+                  </column>
+                  <text class="u-muted" x-show="store.recoverInfo.phase === 'ready'" x-t>Nada foi iniciado ainda. Ao confirmar, cada serviço tem os dados restaurados (volumes antes de subir, bancos depois) e sobe na ordem das dependências.</text>
+                  <text class="u-muted" x-show="store.recoverInfo.phase === 'running'" x-t>Recuperação em andamento…</text>
+                  <text class="u-muted" x-show="store.recoverInfo.phase === 'done'" x-t>Recuperação concluída: tudo no ar.</text>
+                  <text class="banner banner--warn" x-show="(store.recoverInfo.phase === 'failed' || store.recoverInfo.phase === 'ready') && store.recoverInfo.message" x-text="store.recoverInfo.message"></text>
+                  <row class="form-panel__actions" x-show="store.recoverInfo.phase === 'ready'">
+                    <button class="btn btn--primary" type="button" @click="store.recoverRun()" x-t>Restaurar os dados e subir</button>
+                    <button class="btn btn--ghost" type="button" @click="store.recoverCancel()" x-t>Cancelar</button>
+                  </row>
+                </column>
+              </column>
+            </column>
+
+            <column class="u-fill-all" x-show="store.settingsTab === 'updates'">
+              <column class="form-panel form-panel--grouped">
+                <text class="u-label-cap">DAEMON</text>
+                <column class="info-list">
+                  <row class="info-row">
+                    <text class="info-row__key" x-t>Versão instalada</text>
+                    <text class="info-row__value" x-text="store.updateCurrentVersion || '—'"></text>
+                  </row>
+                  <row class="info-row">
+                    <text class="info-row__key" x-t>Última versão</text>
+                    <text class="info-row__value" x-text="store.updateLatestVersion || '—'"></text>
+                  </row>
+                  <row class="info-row">
+                    <text class="info-row__key" x-t>Verificado em</text>
+                    <text class="info-row__value" x-text="store.updateCheckedAtLabel || '—'"></text>
+                  </row>
+                </column>
+                <row class="form-panel__actions">
+                  <button class="btn btn--ghost" type="button" @click="$store.app.updateCheckNow()" x-t>Verificar atualizações</button>
+                  <text class="u-muted" x-text="store.updateMessage"></text>
+                </row>
+
+                <column class="form-panel__body" x-show="store.updateIsHelperAvailable">
+                  <column class="form-panel__head">
+                    <text class="u-label-cap" x-t>ATUALIZAR PELO APP</text>
+                    <text class="u-muted" x-t>
+                      O daemon baixa a versão nova, confere a assinatura e a instala por um helper root do próprio
+                      pacote. O daemon reinicia (os containers dos serviços continuam rodando) e esta tela fica sem
+                      resposta por alguns segundos. Antes, o daemon guarda um snapshot do banco.
+                    </text>
+                  </column>
+                  <row class="form-panel__actions">
+                    <button class="btn btn--primary" type="button" x-show="store.updateIsAvailable"
+                            @click="$store.app.updateApply()" x-t>Atualizar daemon</button>
+                    <button class="btn btn--ghost" type="button"
+                            @click="$store.app.updateRollback()" x-t>Reverter para a versão anterior</button>
+                  </row>
+                </column>
+                <text class="u-muted" x-show="store.updateProgressMessage" x-text="store.updateProgressMessage"></text>
+
+                <column class="form-panel__body" x-show="store.updateIsAvailable">
+                  <column class="field">
+                    <text class="u-label-cap" x-t>COMO ATUALIZAR À MÃO</text>
+                    <text class="field-description" x-t>
+                      Há uma versão nova. Por enquanto a atualização é manual: rode o comando abaixo na VPS.
+                      Seus dados, o config.toml e o age.key são preservados, e os containers dos serviços
+                      continuam rodando.
+                    </text>
+                    <row class="copy-row">
+                      <text class="copy-row__value" x-text="store.updateInstallCommand"></text>
+                      <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.updateInstallCommand, 'comando')" x-t>Copiar</button>
+                    </row>
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>Notas da release</text>
+                    <row class="copy-row">
+                      <text class="copy-row__value" x-text="store.updateReleaseUrl"></text>
+                      <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.updateReleaseUrl, 'endereço')" x-t>Copiar</button>
+                    </row>
+                  </column>
                 </column>
               </column>
             </column>
           </column>
-
-          <!-- Volumes -->
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap u-error" x-t>VOLUMES — CUIDADO</text>
-              <text class="u-muted" x-t>
-                Volumes sem uso criados por fora do rustploy (não pelos seus
-                serviços, que só usam bind mount) podem conter dado que ninguém
-                recriaria sozinho. Confirme que sabe o que existe no host antes
-                de ativar.
-              </text>
-            </column>
-            <column class="option-group">
-              <label class="check-row">
-                <input type="checkbox" x-model="store.dockerCleanupVolumes" /><span x-t>Volumes sem uso</span>
-              </label>
-              <column class="option-nested" x-show="store.dockerCleanupVolumes">
-                <label class="check-row">
-                  <input type="checkbox" x-model="store.dockerCleanupVolumesAll" /><span x-t>incluir todos os sem uso (não só os anônimos)</span>
-                </label>
-              </column>
-            </column>
-          </column>
-
-          <!-- Salvar / última execução -->
-          <column class="form-panel form-panel--grouped">
-            <row class="form-panel__actions">
-              <button class="btn btn--primary" type="button" @click="store.dockerCleanupSave()" x-t>Salvar</button>
-              <button class="btn btn--ghost" type="button" x-show="!store.dockerCleanupRunning" @click="store.dockerCleanupRunNow()" x-t>Executar agora</button>
-              <button class="btn btn--ghost" type="button" x-show="store.dockerCleanupRunning" disabled x-t>Executando…</button>
-              <text class="u-muted" x-text="store.dockerCleanupMessage"></text>
-            </row>
-            <column class="field">
-              <text class="u-label-cap" x-t>ÚLTIMA EXECUÇÃO</text>
-              <text class="u-muted" x-text="store.dockerCleanupLastRunText"></text>
-            </column>
-          </column>
-          </column>
-        </column>
-
-        <!-- Atualizações: Command::CheckUpdate (só consulta; instalar é manual por enquanto) -->
-        <column class="u-fill-all" x-show="store.settingsTab === 'backups'">
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap" x-t>DESTINO S3 DOS BACKUPS</text>
-              <text class="u-muted" x-t>
-                Para onde os dados dos seus serviços são copiados. Qualquer armazenamento compatível com S3 serve
-                (AWS, Backblaze, Cloudflare R2, MinIO, RustFS). Um destino por servidor; cada serviço escolhe o
-                próprio agendamento na aba Dados.
-              </text>
-            </column>
-            <text class="banner banner--warn" x-show="store.backupDestRecoveryMissing" x-t>
-              Não há chave de recuperação configurada. Os backups são cifrados: sem ela, só este servidor os abriria e eles não restaurariam um servidor novo. Gere a chave na aba Chave de recuperação.
-            </text>
-            <row x-show="store.backupDestRecoveryMissing">
-              <button class="btn btn--ghost" type="button" @click="store.recoveryKeyOpen()" x-t>Gerar chave de recuperação</button>
-            </row>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>ENDEREÇO (ENDPOINT)</text>
-              <input class="field__input u-mono" type="text" x-model="store.backupDestEndpoint" placeholder="https://s3.us-east-005.backblazeb2.com" />
-            </column>
-
-            <row class="healthcheck__grid">
-              <column class="healthcheck__field field">
-                <text class="u-label-cap" x-t>BUCKET</text>
-                <input class="field__input" type="text" x-model="store.backupDestBucket" placeholder="meu-bucket" />
-              </column>
-              <column class="healthcheck__field field">
-                <text class="u-label-cap" x-t>REGIÃO</text>
-                <input class="field__input" type="text" x-model="store.backupDestRegion" placeholder="us-east-1" />
-              </column>
-            </row>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>PASTA NO BUCKET (OPCIONAL)</text>
-              <input class="field__input" type="text" x-model="store.backupDestPrefix" placeholder="rustploy/meu-servidor" />
-            </column>
-
-            <column class="field">
-              <label class="toggle">
-                <input type="checkbox" x-model="store.backupDestPathStyle" /><span class="toggle__track"></span>
-                <span x-t>Endereçamento path-style</span>
-              </label>
-              <text class="field-description" x-t>Ligado para MinIO, RustFS, R2 e Backblaze (host/bucket/chave). Desligado para AWS S3 (bucket.host/chave).</text>
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>CHAVE DE ACESSO</text>
-              <input class="field__input" type="text" x-model="store.backupDestAccessKey" autocomplete="off" />
-            </column>
-
-            <column class="field">
-              <text class="u-label-cap" x-t>CHAVE SECRETA</text>
-              <input class="field__input" type="password" x-model="store.backupDestSecretKey" autocomplete="new-password"
-                     placeholder="Deixe vazio para manter a chave gravada" x-t:placeholder />
-              <text class="field-description" x-show="store.backupDestSecretSet" x-t>Há uma chave secreta gravada no servidor. Ela nunca é mostrada de novo.</text>
-            </column>
-
-            <row class="form-panel__actions">
-              <button class="btn btn--primary" type="button" @click="store.backupDestinationSave()" x-t>Salvar</button>
-              <button class="btn btn--copy" type="button" @click="store.backupDestinationTest()" x-t>Testar conexão</button>
-              <button class="btn btn--danger" type="button" x-show="store.backupDestConfigured" @click="store.backupDestinationClear()" x-t>Remover</button>
-              <text class="u-muted" x-text="store.backupDestMessage"></text>
-            </row>
-          </column>
-        </column>
-
-        <column class="u-fill-all" x-show="store.settingsTab === 'recoverykey'">
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap" x-t>CHAVE DE RECUPERAÇÃO</text>
-              <text class="u-muted" x-t>
-                Os backups e o repositório git guardam segredos cifrados. Se este servidor for perdido, só a chave de
-                recuperação os abre num servidor novo. O servidor guarda apenas a parte pública; a privada aparece uma
-                única vez, ao gerar, e é baixada na hora. Guarde-a em um cofre ou gerenciador de senhas.
-              </text>
-            </column>
-            <text class="banner banner--warn" x-show="!store.recoveryKeyConfigured" x-t>
-              Este servidor ainda não tem chave de recuperação.
-            </text>
-            <column class="field" x-show="store.recoveryKeyConfigured">
-              <text class="u-label-cap" x-t>CHAVE PÚBLICA</text>
-              <text class="copy-row__value" x-text="store.recoveryKeyPublic"></text>
-            </column>
-
-            <column class="field" x-show="store.recoveryKeyConfigured &amp;&amp; !store.recoveryKeyGenerated">
-              <text class="banner banner--warn" x-t>
-                Gerar outra chave troca a atual. Os segredos de hoje são recifrados para a nova, mas os backups de
-                dados que já estão no S3 e o histórico do git NÃO mudam: continuam abrindo só com a chave antiga.
-                Guarde a antiga enquanto precisar deles, ou refaça os backups logo depois da troca.
-              </text>
-              <label class="check-row">
-                <input type="checkbox" x-model="store.recoveryKeyConfirmReplace" />
-                <span x-t>Entendi, quero trocar a chave de recuperação</span>
-              </label>
-            </column>
-
-            <!-- O que vai no arquivo junto com a chave: o que a aba Recuperar pede. -->
-            <column class="form-panel__body" x-show="!store.recoveryKeyGenerated">
-              <column class="form-panel__head">
-                <text class="u-label-cap" x-t>ARQUIVO DE RECUPERAÇÃO</text>
-                <text class="u-muted" x-t>A chave sai num arquivo só (.rpkit), junto com o que a tela Recuperar pede: o repositório da infra, a branch e o token da conta escolhida. Num desastre, basta carregar este arquivo. Ele não é cifrado: quem o tem abre a infra e os segredos. Guarde-o num cofre.</text>
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>REPOSITÓRIO DA INFRA</text>
-                <input class="field__input u-mono" type="text" x-model="store.recoveryKeyInfraRemote" placeholder="https://github.com/org/rustploy-estado.git" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>BRANCH (OPCIONAL)</text>
-                <input class="field__input u-mono" type="text" x-model="store.recoveryKeyInfraBranch" placeholder="main" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>CONTA GIT (O TOKEN VAI NO ARQUIVO)</text>
-                <select class="field__input" x-model="store.recoveryKeyProviderId">
-                  <option value="" x-t>selecione a conta</option>
-                  <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
-                    <option :value="gitProviderRow.id" x-text="gitProviderRow.name"></option>
-                  </template>
-                </select>
-                <text class="field-description" x-t>O token desta conta só entra se o repositório for do host dela. Prefira uma conta com token pessoal (PAT) só de leitura do repositório da infra: tokens OAuth podem expirar antes do desastre.</text>
-              </column>
-            </column>
-
-            <row class="form-panel__actions" x-show="!store.recoveryKeyGenerated">
-              <button class="btn btn--primary" type="button"
-                      :disabled="store.recoveryKeyConfigured &amp;&amp; !store.recoveryKeyConfirmReplace"
-                      @click="store.recoveryKeyGenerate()"
-                      x-text="store.recoveryKeyConfigured ? $t('Gerar outra chave') : $t('Gerar e baixar')"></button>
-            </row>
-
-            <column class="field" x-show="store.recoveryKeyGenerated">
-              <text class="u-ok" x-text="$t('Chave gerada e baixada pelo navegador: ') + (store.recoveryKeyGenerated ? store.recoveryKeyGenerated.filename : '')"></text>
-              <text class="banner banner--warn" x-show="store.recoveryKeyWarning" x-text="store.recoveryKeyWarning"></text>
-              <text class="banner banner--warn" x-t>
-                Esta é a única cópia: o servidor não a guarda e ela não será mostrada de novo. Mova o arquivo para
-                um cofre; não deixe só na pasta de downloads.
-              </text>
-              <text class="copy-row__value" x-text="store.recoveryKeyGenerated ? store.recoveryKeyGenerated.private_key : ''"></text>
-              <row class="form-panel__actions">
-                <button class="btn btn--ghost" type="button" @click="store.copyText(store.recoveryKeyGenerated.private_key, 'chave')" x-t>Copiar</button>
-                <button class="btn btn--ghost" type="button" @click="store.recoveryKeySaveAgain()" x-t>Baixar de novo</button>
-                <button class="btn btn--primary" type="button" @click="store.recoveryKeyDismiss()" x-t>Guardei em lugar seguro</button>
-              </row>
-            </column>
-          </column>
-        </column>
-
-        <column class="u-fill-all" x-show="store.settingsTab === 'recover'">
-          <column class="form-panel form-panel--grouped">
-            <column class="form-panel__head">
-              <text class="u-label-cap" x-t>RECUPERAR ESTE SERVIDOR</text>
-              <text class="u-muted" x-t>
-                Num servidor novo e limpo: traz a infraestrutura do repositório git, restaura os dados dos
-                backups no S3 e sobe tudo na ordem das dependências. Só funciona num servidor sem projetos.
-              </text>
-            </column>
-
-            <column class="form-panel__body" x-show="store.recoverInfo.phase === 'idle' || store.recoverInfo.phase === 'failed'">
-              <column class="field">
-                <row class="form-panel__actions">
-                  <label class="btn btn--ghost">
-                    <span x-t>Carregar arquivo de recuperação…</span>
-                    <input type="file" accept=".rpkit" hidden
-                           @change="store.recoverLoadKit($event.target.files[0]); $event.target.value = ''" />
-                  </label>
-                </row>
-                <text class="field-description" x-t>O arquivo .rpkit gerado junto com a chave de recuperação preenche os quatro campos abaixo.</text>
-              </column>
-              <text class="u-muted" x-show="store.recoverInfo.message" x-text="store.recoverInfo.message"></text>
-              <column class="field">
-                <text class="u-label-cap" x-t>REPOSITÓRIO DA INFRA</text>
-                <input class="field__input u-mono" type="text" x-model="store.recoverRemote" placeholder="https://github.com/org/rustploy-estado.git" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>TOKEN DE ACESSO AO REPOSITÓRIO</text>
-                <input class="field__input" type="password" autocomplete="new-password" x-model="store.recoverToken" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>BRANCH (OPCIONAL)</text>
-                <input class="field__input u-mono" type="text" x-model="store.recoverBranch" placeholder="main" />
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>CHAVE DE RECUPERAÇÃO (PRIVADA)</text>
-                <input class="field__input u-mono" type="password" autocomplete="new-password" x-model="store.recoverKey" placeholder="AGE-SECRET-KEY-1…" />
-                <text class="field-description" x-t>A chave privada só fica na memória do servidor durante a recuperação e é descartada ao fim. Só a chave pública vai para o config.toml.</text>
-              </column>
-              <row class="form-panel__actions">
-                <button class="btn btn--primary" type="button" @click="store.recoverStart()" x-t>Restaurar a infraestrutura</button>
-              </row>
-            </column>
-
-            <column style="gap:10px" x-show="store.recoverInfo.phase !== 'idle' && store.recoverInfo.phase !== 'failed' || (store.recoverInfo.phase === 'failed' && store.recoverInfo.services.length)">
-              <text class="u-label-cap" x-text="$t('ACHADO NO REPOSITÓRIO — ') + store.recoverInfo.projects + $t(' projeto(s)')"></text>
-              <text class="banner banner--warn" x-show="store.recoverInfo.destination_error" x-text="store.recoverInfo.destination_error"></text>
-              <column class="kv-list">
-                <template x-for="recoverService in store.recoverInfo.services" :key="recoverService.service_id">
-                  <row class="kv-list__row">
-                    <text class="env__key" x-text="recoverService.kind === 'database' ? 'BD' : 'VOL'"></text>
-                    <text class="kv-list__val kv-list__val--compact" x-text="recoverService.project + ' / ' + recoverService.name"></text>
-                    <text class="u-muted" x-text="recoverService.latest_backup ? $t('backup de ') + recoverService.latest_backup : $t('sem backup: sobe vazio')"></text>
-                    <text class="u-muted" x-text="store.recoverStepLabel(recoverService.step) + (recoverService.error ? ': ' + recoverService.error : '')"></text>
-                  </row>
-                </template>
-              </column>
-              <text class="u-muted" x-show="store.recoverInfo.phase === 'ready'" x-t>Nada foi iniciado ainda. Ao confirmar, cada serviço tem os dados restaurados (volumes antes de subir, bancos depois) e sobe na ordem das dependências.</text>
-              <text class="u-muted" x-show="store.recoverInfo.phase === 'running'" x-t>Recuperação em andamento…</text>
-              <text class="u-muted" x-show="store.recoverInfo.phase === 'done'" x-t>Recuperação concluída: tudo no ar.</text>
-              <text class="banner banner--warn" x-show="(store.recoverInfo.phase === 'failed' || store.recoverInfo.phase === 'ready') && store.recoverInfo.message" x-text="store.recoverInfo.message"></text>
-              <row class="form-panel__actions" x-show="store.recoverInfo.phase === 'ready'">
-                <button class="btn btn--primary" type="button" @click="store.recoverRun()" x-t>Restaurar os dados e subir</button>
-                <button class="btn btn--ghost" type="button" @click="store.recoverCancel()" x-t>Cancelar</button>
-              </row>
-            </column>
-          </column>
-        </column>
-
-        <column class="u-fill-all" x-show="store.settingsTab === 'updates'">
-          <column class="form-panel form-panel--grouped">
-            <text class="u-label-cap">DAEMON</text>
-            <column class="info-list">
-              <row class="info-row">
-                <text class="info-row__key" x-t>Versão instalada</text>
-                <text class="info-row__value" x-text="store.updateCurrentVersion || '—'"></text>
-              </row>
-              <row class="info-row">
-                <text class="info-row__key" x-t>Última versão</text>
-                <text class="info-row__value" x-text="store.updateLatestVersion || '—'"></text>
-              </row>
-              <row class="info-row">
-                <text class="info-row__key" x-t>Verificado em</text>
-                <text class="info-row__value" x-text="store.updateCheckedAtLabel || '—'"></text>
-              </row>
-            </column>
-            <row class="form-panel__actions">
-              <button class="btn btn--ghost" type="button" @click="$store.app.updateCheckNow()" x-t>Verificar atualizações</button>
-              <text class="u-muted" x-text="store.updateMessage"></text>
-            </row>
-
-            <column class="form-panel__body" x-show="store.updateIsHelperAvailable">
-              <column class="form-panel__head">
-                <text class="u-label-cap" x-t>ATUALIZAR PELO APP</text>
-                <text class="u-muted" x-t>
-                  O daemon baixa a versão nova, confere a assinatura e a instala por um helper root do próprio
-                  pacote. O daemon reinicia (os containers dos serviços continuam rodando) e esta tela fica sem
-                  resposta por alguns segundos. Antes, o daemon guarda um snapshot do banco.
-                </text>
-              </column>
-              <row class="form-panel__actions">
-                <button class="btn btn--primary" type="button" x-show="store.updateIsAvailable"
-                        @click="$store.app.updateApply()" x-t>Atualizar daemon</button>
-                <button class="btn btn--ghost" type="button"
-                        @click="$store.app.updateRollback()" x-t>Reverter para a versão anterior</button>
-              </row>
-            </column>
-            <text class="u-muted" x-show="store.updateProgressMessage" x-text="store.updateProgressMessage"></text>
-
-            <column class="form-panel__body" x-show="store.updateIsAvailable">
-              <column class="field">
-                <text class="u-label-cap" x-t>COMO ATUALIZAR À MÃO</text>
-                <text class="field-description" x-t>
-                  Há uma versão nova. Por enquanto a atualização é manual: rode o comando abaixo na VPS.
-                  Seus dados, o config.toml e o age.key são preservados, e os containers dos serviços
-                  continuam rodando.
-                </text>
-                <row class="copy-row">
-                  <text class="copy-row__value" x-text="store.updateInstallCommand"></text>
-                  <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.updateInstallCommand, 'comando')" x-t>Copiar</button>
-                </row>
-              </column>
-              <column class="field">
-                <text class="u-label-cap" x-t>Notas da release</text>
-                <row class="copy-row">
-                  <text class="copy-row__value" x-text="store.updateReleaseUrl"></text>
-                  <button class="btn btn--copy" type="button" @click="$store.app.copyText(store.updateReleaseUrl, 'endereço')" x-t>Copiar</button>
-                </row>
-              </column>
-            </column>
-          </column>
-        </column>
+        </row>
       </column>
 
       <!-- ── Projects ─────────────────────────────────────────────────── -->

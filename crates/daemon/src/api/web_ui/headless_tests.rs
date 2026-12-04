@@ -1832,6 +1832,65 @@ async fn job_actions_window_lists_actions_and_warm_status() {
     );
 }
 
+/// Settings: menu vertical à esquerda da seção na janela larga; abaixo de
+/// 1100px o mesmo menu vira abas acima da seção (o formulário era esmagado ao
+/// lado do menu de 220px). Mesmo limiar da GUI (home/settings.component.gv).
+#[tokio::test]
+async fn settings_menu_becomes_tabs_when_narrow() {
+    use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
+
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+    eval_str(
+        &page,
+        r#"(() => { const s = Alpine.store('app'); s.view = 'settings'; s.settingsTab = 'web'; return 'ok'; })()"#,
+    )
+    .await;
+    assert!(
+        visible(&page, "[x-data=\"settings\"]").await,
+        "Settings visível"
+    );
+
+    // menu à esquerda da seção (mesma linha) ou acima dela (empilhado)?
+    const ARRANJO: &str = r#"(() => {
+        const nav = document.querySelector('.settings__nav').getBoundingClientRect();
+        const body = document.querySelector('.settings__body').getBoundingClientRect();
+        const ativos = document.querySelectorAll('.settings__nav-item--active').length;
+        const lado = nav.right <= body.left && nav.top === body.top;
+        const acima = nav.bottom <= body.top && nav.height < 60;
+        return JSON.stringify({ lado, acima, ativos });
+    })()"#;
+
+    for (largura, esperado) in [
+        (1400, r#"{"lado":true,"acima":false,"ativos":1}"#),
+        (980, r#"{"lado":false,"acima":true,"ativos":1}"#),
+    ] {
+        page.execute(SetDeviceMetricsOverrideParams::new(largura, 820, 1., false))
+            .await
+            .expect("muda o viewport");
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(eval_str(&page, ARRANJO).await, esperado, "em {largura}px");
+    }
+
+    // a aba ativa continua azul no modo de abas (o fundo das inativas vem depois)
+    assert_eq!(
+        eval_str(
+            &page,
+            "getComputedStyle(document.querySelector('.settings__nav-item--active')).backgroundColor"
+        )
+        .await,
+        "rgb(31, 111, 235)"
+    );
+
+    assert_eq!(
+        errors(&page).await,
+        Vec::<String>::new(),
+        "sem erros de JS no console"
+    );
+}
+
 /// Settings → Sync → "Baixar infra": o daemon devolve os arquivos do `state_git` (`InfraFiles`) e a
 /// webui os entrega num `.zip`. A aba "Infra as Code" não existe mais.
 #[tokio::test]
@@ -1870,7 +1929,7 @@ async fn infra_download_zip() {
     assert_eq!(
         eval_str(
             &page,
-            "String([...document.querySelectorAll('.tabs__tab')].some(b => b.textContent.includes('Infra as Code')))"
+            "String([...document.querySelectorAll('.settings__nav-item')].some(b => b.textContent.includes('Infra as Code')))"
         )
         .await,
         "false",
