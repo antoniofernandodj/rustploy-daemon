@@ -1,4 +1,4 @@
-//! `Command::JobCreate`: cria um job one-shot (Schedules) de um projeto.
+//! `Command::JobCreate`: cria um job one-shot de um projeto.
 
 use crate::bootstrap::state::AppState;
 use crate::domain::{EnvComment, EnvVar, JobGitSource, Recurrence};
@@ -10,6 +10,7 @@ pub async fn handle(
     project_id: String,
     trigger_service_id: String,
     name: String,
+    description: Option<String>,
     compose: String,
     git_source: Option<JobGitSource>,
     main_service: String,
@@ -35,6 +36,12 @@ pub async fn handle(
         return RpResponse::err("NotFound", "serviço gatilho não encontrado");
     }
 
+    // Antes de criar: um texto grande demais não pode deixar um job pela metade.
+    let description = match crate::domain::normalize_description(description.as_deref()) {
+        Ok(description) => description,
+        Err(reason) => return RpResponse::err("InvalidInput", reason),
+    };
+
     if let Some(reason) = crate::platform::env_validation::validate(&env_vars) {
         return RpResponse::err("InvalidInput", reason);
     }
@@ -48,7 +55,7 @@ pub async fn handle(
         );
     }
 
-    match crate::store::job::create(
+    let created = crate::store::job::create(
         &state.db,
         &project_id,
         trigger_service_id.as_deref(),
@@ -60,8 +67,14 @@ pub async fn handle(
         &env_comments,
         recurrence,
     )
-    .await
-    {
+    .await;
+    let created = match (created, description) {
+        (Ok(job), Some(text)) => crate::store::job::set_description(&state.db, &job.id, Some(text))
+            .await
+            .map(|described| described.unwrap_or(job)),
+        (result, _) => result,
+    };
+    match created {
         Ok(job) => RpResponse::Job(Box::new(job)),
         Err(e) => RpResponse::err(
             "DatabaseError",

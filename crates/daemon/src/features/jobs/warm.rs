@@ -364,6 +364,7 @@ mod tests {
             project_id: "prj_1".into(),
             trigger_service_id: None,
             name: "migrator".into(),
+            description: None,
             compose: compose.into(),
             git_source: None,
             main_service: "main".into(),

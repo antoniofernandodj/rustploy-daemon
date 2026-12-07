@@ -546,6 +546,7 @@ mod tests {
             project_id: "p1".into(),
             trigger_service_id: trigger.map(String::from),
             name: "j".into(),
+            description: None,
             compose: String::new(),
             git_source: None,
             main_service: "m".into(),

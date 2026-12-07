@@ -280,6 +280,7 @@ mod tests {
             project_id: "p1".into(),
             trigger_service_id: None,
             name: name.into(),
+            description: None,
             compose: String::new(),
             git_source: None,
             main_service: "main".into(),

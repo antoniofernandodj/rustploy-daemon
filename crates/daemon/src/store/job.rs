@@ -1,4 +1,4 @@
-//! Tabela `job`: jobs one-shot (Schedules), incluindo quais estão vencidos para
+//! Tabela `job`: jobs one-shot, incluindo quais estão vencidos para
 //! o agendador.
 
 use super::Db;
@@ -50,6 +50,7 @@ fn assemble(project_id: &str, j: &JobInfra, rt: Option<&Runtime>) -> Job {
         project_id: project_id.to_string(),
         trigger_service_id: j.trigger_service_id.clone(),
         name: j.name.clone(),
+        description: j.description.clone(),
         compose: j.compose.clone(),
         git_source: j.git_source.clone(),
         main_service: j.main_service.clone(),
@@ -96,6 +97,7 @@ pub async fn create(
         id: id.clone(),
         trigger_service_id: trigger_service_id.map(String::from),
         name: name.to_string(),
+        description: None,
         compose: compose.to_string(),
         git_source: git_source.cloned(),
         main_service: main_service.to_string(),
@@ -193,6 +195,31 @@ pub async fn update(
     // Editar recalcula o próximo disparo a partir de agora; o último disparo não muda.
     let last = runtimes(db).await?.remove(id).and_then(|r| r.0);
     put_runtime(db, id, last, next_run_at).await?;
+    get(db, id).await
+}
+
+/// Grava só a descrição (já normalizada). Não mexe no agendamento nem no próximo disparo.
+/// `None` = o job não existe.
+pub async fn set_description(
+    db: &Db,
+    id: &str,
+    description: Option<String>,
+) -> Result<Option<Job>> {
+    let found = db.infra().update(|st| {
+        let Some(job) = st
+            .projects
+            .iter_mut()
+            .flat_map(|p| p.jobs.iter_mut())
+            .find(|j| j.id == id)
+        else {
+            return Ok(false);
+        };
+        job.description = description.clone();
+        Ok(true)
+    })?;
+    if !found {
+        return Ok(None);
+    }
     get(db, id).await
 }
 
@@ -330,6 +357,30 @@ mod tests {
 
         assert!(delete(&db, &job.id).await.unwrap());
         assert!(get(&db, &job.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn descricao_grava_apaga_e_sobrevive_ao_update() {
+        let db = mem_db().await;
+        let job = create(&db, "prj_1", None, "b", "c", None, "m", &[], &[], None)
+            .await
+            .unwrap();
+        assert_eq!(job.description, None);
+
+        set_description(&db, &job.id, Some("Apaga o banco.".into()))
+            .await
+            .unwrap()
+            .unwrap();
+        // `update` não conhece a descrição: pausar ou editar não pode apagá-la.
+        let updated = update(&db, &job.id, "b", "c", None, "m", &[], &[], false, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.description.as_deref(), Some("Apaga o banco."));
+
+        let cleared = set_description(&db, &job.id, None).await.unwrap().unwrap();
+        assert_eq!(cleared.description, None);
+        assert!(set_description(&db, "job_x", None).await.unwrap().is_none());
     }
 
     #[tokio::test]

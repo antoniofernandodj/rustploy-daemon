@@ -1060,6 +1060,11 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
    (porta do popover de components/project_card.component.gv). O card aberto
    sobe de camada para o painel não ficar por baixo do card da fileira de baixo. */
 .card--popover-open { position: relative; z-index: 5; }
+.job-name { min-width: 0; gap: 2px; }
+.job-name__description { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.job-actions__description { font-size: 13px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 140px; overflow-y: auto; flex-shrink: 0; }
+.job-description-input { min-height: 72px; resize: vertical; flex-shrink: 0; }
 .description-popover__anchor { position: relative; }
 .project-card__description--truncated, .card__description--truncated { cursor: pointer; }
 .project-card__description--truncated:hover, .card__description--truncated:hover { color: var(--text-2); }

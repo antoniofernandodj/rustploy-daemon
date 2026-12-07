@@ -18,6 +18,11 @@ pub struct Job {
     /// do projeto são injetadas, sem nenhuma específica de serviço.
     pub trigger_service_id: Option<String>,
     pub name: String,
+    /// Texto livre para quem for mexer no job: o que ele faz, quando rodar, o que apaga ou altera.
+    /// Lido pelos agentes no `list_jobs`. Mesmas regras da descrição do serviço
+    /// ([`normalize_description`]). No `JobUpdate`, ausente mantém a gravada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Conteúdo de um `docker-compose.yml` — mesma UX/formato de
     /// `ComposeSource.content`. Vazio/ignorado quando `git_source` é `Some`
     /// (o YAML real vem do clone a cada execução, nunca fica salvo aqui —
@@ -162,7 +167,7 @@ pub struct JobRun {
     pub success: Option<bool>,
 }
 
-/// `Job` + nomes resolvidos, pra listagem cross-project (sidebar Schedules) —
+/// `Job` + nomes resolvidos, pra listagem cross-project (sidebar Jobs) —
 /// mesmo espírito de `DeploymentSummary`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JobSummary {

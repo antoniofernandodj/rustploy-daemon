@@ -137,7 +137,7 @@ document.addEventListener("alpine:init", () => {
     registryTagsLoading: false,
     registryTokens: [],
 
-    // ── Schedules (jobs one-shot) ────────────────────────────────────────
+    // ── Jobs (one-shot) ──────────────────────────────────────────────────
     serviceWarmById: {}, // service_id -> ServiceWarmStatus (só serviços com build)
     jobsById: {}, // id -> Job cru (porta de State.jobs_by_id, precisa do
     // record completo pra reenviar em JobUpdate — só `enabled` muda)
@@ -149,7 +149,7 @@ document.addEventListener("alpine:init", () => {
 
     // Wizard "novo job" (3 passos: projeto → serviço gatilho → form) — mora
     // no store (não num componente de tela) porque duas entradas abrem o
-    // MESMO wizard: a tela global "Schedules" e a aba "Jobs" do projeto
+    // MESMO wizard: a tela global "Jobs" e a aba "Jobs" do projeto
     // (equivalente ao new_job_window do cliente iced, aberto por ambos
     // handlers/jobs.luau::open_new_job_window e a aba do projeto). Modal
     // renderizado uma vez em index.html, fora do escopo de qualquer tela.
@@ -182,6 +182,7 @@ document.addEventListener("alpine:init", () => {
     newJobServiceId: "",
     newJobServiceName: "",
     newJobName: "",
+    newJobDescription: "",
     newJobCompose: "",
     // Fonte do compose: "compose" (colado, default) | "git" (clona um repo a
     // cada execução, mesmo picker conta→repo→branch da aba Git de serviço —
@@ -208,7 +209,7 @@ document.addEventListener("alpine:init", () => {
     newJobSubmitting: false,
 
     // Modal de logs ao vivo de uma execução de job — mesma razão do wizard
-    // acima (aberto tanto da tela Schedules quanto da aba Jobs do projeto).
+    // acima (aberto tanto da tela Jobs quanto da aba Jobs do projeto).
     jobLogsFor: null,
 
     // ── Settings (Web Server / Git / Infra as Code) ─────────────────────
@@ -1002,7 +1003,7 @@ document.addEventListener("alpine:init", () => {
         .sort();
       let message = t("O serviço será parado e removido.");
       if (deploymentJobs.length > 0) {
-        message += t` Os jobs de Schedules que dependem dele também serão removidos, com histórico: ${deploymentJobs.join(", ")}.`;
+        message += t` Os jobs que dependem dele também serão removidos, com histórico: ${deploymentJobs.join(", ")}.`;
       }
       message += t(" Essa ação não pode ser desfeita.");
       if (!confirm(message)) return;
@@ -1409,7 +1410,7 @@ document.addEventListener("alpine:init", () => {
       return { ok: true, secret: registryTokenCreateResponse.value.RegistryTokenCreated.secret };
     },
 
-    // ── Schedules (jobs one-shot) ────────────────────────────────────────
+    // ── Jobs (one-shot) ──────────────────────────────────────────────────
     // Porta de handlers/jobs.luau.
 
     async jobRunNow(jobId) {
@@ -1557,6 +1558,7 @@ document.addEventListener("alpine:init", () => {
       this.newJobServiceId = "";
       this.newJobServiceName = "";
       this.newJobName = "";
+      this.newJobDescription = "";
       this.newJobCompose = "";
       this.newJobSourceTab = "compose";
       this.newJobGitProviderId = "";
@@ -1723,6 +1725,7 @@ document.addEventListener("alpine:init", () => {
           JobUpdate: {
             id: this.newJobEditId,
             name: this.newJobName.trim(),
+            description: this.newJobDescription.trim(),
             compose,
             git_source: gitSource,
             main_service: this.newJobMainService.trim(),
@@ -1741,6 +1744,7 @@ document.addEventListener("alpine:init", () => {
           // daemon é quem converte "" → None (job_create.rs).
           trigger_service_id: this.newJobServiceId || "",
           name: this.newJobName.trim(),
+          description: this.newJobDescription.trim(),
           compose,
           git_source: gitSource,
           main_service: this.newJobMainService.trim(),
@@ -1777,6 +1781,7 @@ document.addEventListener("alpine:init", () => {
       this.newJobStep = "form";
       this.newJobError = "";
       this.newJobName = job.name || "";
+      this.newJobDescription = job.description || "";
       this.newJobMainService = job.main_service || "";
       this.newJobEnabled = !!job.enabled;
 

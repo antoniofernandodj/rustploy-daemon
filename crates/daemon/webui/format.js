@@ -929,7 +929,7 @@ export function registryTokenRows(list) {
   }));
 }
 
-// ── Schedules (jobs one-shot via docker-compose) ──────────────────────────
+// ── Jobs (one-shot via docker-compose) ───────────────────────────────────
 // Porta de format/jobs.luau.
 
 const WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
@@ -1006,7 +1006,7 @@ export function serviceWarmLabel(warm) {
   return jobWarmLabel(warm);
 }
 
-/** Tela global "Schedules": uma linha por job, de todos os projetos.
+/** Tela global "Jobs": uma linha por job, de todos os projetos.
  * `inflight` (opcional): `store.jobsInflight` — job_id → true entre o click
  * em "Rodar agora" e a confirmação do servidor (ver app.js::jobRunNow). Sem
  * isso, `running` só reflete o snapshot já confirmado pelo daemon, deixando
@@ -1019,12 +1019,14 @@ export function jobSummaryRows(list, term, inflight) {
   const rows = [];
   for (const item of list || []) {
     const job = item.job;
-    if (!matchesTerm(searchTerm, [job.name, item.project_name, item.trigger_service_name || ""])) continue;
+    if (!matchesTerm(searchTerm, [job.name, job.description || "", item.project_name, item.trigger_service_name || ""])) continue;
     const [lastRunLabel, lastRunKind] = jobRunStateLabel(item.last_run);
     const [warmLabel, warmKind] = jobWarmLabel(item.warm);
     rows.push({
       id: job.id,
       name: job.name,
+      description: job.description || "",
+      descriptionLine: (job.description || "").split("\n").find((line) => line.trim()) || "",
       project: item.project_name,
       owner: item.trigger_service_name ? `${item.project_name} / ${item.trigger_service_name}` : item.project_name,
       recurrence: recurrenceLabel(job.recurrence),

@@ -169,6 +169,8 @@ pub struct JobInfra {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trigger_service_id: Option<String>,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub compose: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_source: Option<JobGitSource>,

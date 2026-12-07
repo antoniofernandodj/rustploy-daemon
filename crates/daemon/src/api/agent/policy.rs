@@ -176,6 +176,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::StateGitResume
         | Command::StateGitDismissRemoval { .. }
         | Command::JobUpdate { .. }
+        | Command::JobDescriptionSet { .. }
         | Command::ServiceBackupNow { .. }
         | Command::EnvironmentPromote { .. } => Level::Operator,
         Command::ProjectCreate { .. }

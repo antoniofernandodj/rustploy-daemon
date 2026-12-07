@@ -3,6 +3,7 @@
 pub mod get_job_logs;
 pub mod job_create;
 pub mod job_delete;
+mod job_description_set;
 pub mod job_list;
 pub mod job_list_all;
 pub mod job_run_cancel;
@@ -21,6 +22,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             project_id,
             trigger_service_id,
             name,
+            description,
             compose,
             git_source,
             main_service,
@@ -33,6 +35,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
                 project_id,
                 trigger_service_id,
                 name,
+                description,
                 compose,
                 git_source,
                 main_service,
@@ -45,6 +48,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::JobUpdate {
             id,
             name,
+            description,
             compose,
             git_source,
             main_service,
@@ -57,6 +61,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
                 state,
                 id,
                 name,
+                description,
                 compose,
                 git_source,
                 main_service,
@@ -68,6 +73,10 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             .await
         }
         Command::JobDelete { id } => job_delete::handle(state, id).await,
+        Command::JobDescriptionSet {
+            job_id,
+            description,
+        } => job_description_set::handle(state, job_id, description).await,
         Command::JobList { project_id } => job_list::handle(state, project_id).await,
         Command::JobListAll => job_list_all::handle(state).await,
         Command::JobRunNow { id } => job_run_now::handle(state, id).await,

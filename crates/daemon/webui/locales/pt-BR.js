@@ -33,7 +33,6 @@ export default {
   "SECURE": "SEGURO",
   "SERVICES": "SERVIÇOS",
   "Save": "Salvar",
-  "Schedules": "Agendamentos",
   "Search deployments, nodes…": "Buscar deployments, nodes…",
   "Settings": "Configurações",
   "Stop": "Parar",

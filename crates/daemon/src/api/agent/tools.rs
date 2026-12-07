@@ -72,6 +72,14 @@ pub const TOOLS: &[ToolSpec] = &[
         input_schema: no_arguments,
     },
     ToolSpec {
+        name: "list_jobs",
+        description: "Índice dos jobs (tarefas one-shot) de todos os projetos: job_id, nome, \
+                      projeto, agendamento, última execução e a descrição (primeira linha; o \
+                      texto inteiro vem no rpc JobListAll). Leia a descrição antes de rodar um \
+                      job: alguns apagam dados. Atualize-a com rpc JobDescriptionSet.",
+        input_schema: no_arguments,
+    },
+    ToolSpec {
         name: "list_deploys",
         description: "Últimos deploys de todos os serviços com o desfecho resolvido: \
                       ok=true (Live), ok=false (Failed, com `error` = a causa), ok=null \
@@ -167,6 +175,11 @@ pub async fn call(state: &AppState, name: &str, args: &Value) -> Result<Value, T
         "list_services" => {
             let lista = service_index(&snapshot(state).await?);
             Ok(json!({ "count": lista.len(), "services": lista }))
+        }
+        "list_jobs" => {
+            let resposta = rpc_expect(state, json!("JobListAll"), "JobSummaries").await?;
+            let lista = job_index(&resposta);
+            Ok(json!({ "count": lista.len(), "jobs": lista }))
         }
         "list_deploys" => list_deploys(state, args).await,
         "deploy" => deploy(state, args).await,
@@ -774,10 +787,10 @@ fn failure_reason(dep: &Value) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Achata o snapshot no índice de serviços que um agente precisa para agir.
-/// Tamanho do resumo da descrição no `list_services`.
+/// Tamanho do resumo da descrição no `list_services` e no `list_jobs`.
 const DESCRIPTION_SUMMARY_CHARS: usize = 200;
 
+/// Achata o snapshot no índice de serviços que um agente precisa para agir.
 fn service_index(snapshot: &Value) -> Vec<Value> {
     let Some(lista) = snapshot.get("services").and_then(Value::as_array) else {
         return Vec::new();
@@ -801,6 +814,50 @@ fn service_index(snapshot: &Value) -> Vec<Value> {
             // Só a primeira linha: com 30 serviços descritos a listagem continua leve. O texto inteiro
             // vem no `ServiceGet`.
             if let Some(description) = spec.get("description").and_then(Value::as_str) {
+                let (summary, truncated) =
+                    crate::domain::description_summary(description, DESCRIPTION_SUMMARY_CHARS);
+                item["description"] = json!(summary);
+                if truncated {
+                    item["description_truncated"] = json!(true);
+                }
+            }
+            Some(item)
+        })
+        .collect()
+}
+
+/// Achata o `JobListAll` no que um agente precisa para decidir qual job rodar. Sem compose e sem
+/// variáveis.
+fn job_index(summaries: &Value) -> Vec<Value> {
+    let Some(lista) = summaries.as_array() else {
+        return Vec::new();
+    };
+
+    lista
+        .iter()
+        .filter_map(|entrada| {
+            let job = entrada.get("job")?;
+            let campo =
+                |origem: &Value, nome: &str| origem.get(nome).cloned().unwrap_or(Value::Null);
+            let mut item = json!({
+                "job_id": campo(job, "id"),
+                "name": campo(job, "name"),
+                "project": campo(entrada, "project_name"),
+                "project_id": campo(job, "project_id"),
+                "trigger_service": campo(entrada, "trigger_service_name"),
+                "enabled": campo(job, "enabled"),
+                "schedule": campo(job, "recurrence"),
+                "next_run_at": campo(job, "next_run_at"),
+            });
+            if let Some(run) = entrada.get("last_run").filter(|run| !run.is_null()) {
+                item["last_run"] = json!({
+                    "job_run_id": campo(run, "id"),
+                    "success": campo(run, "success"),
+                    "started_at": campo(run, "started_at"),
+                    "finished_at": campo(run, "finished_at"),
+                });
+            }
+            if let Some(description) = job.get("description").and_then(Value::as_str) {
                 let (summary, truncated) =
                     crate::domain::description_summary(description, DESCRIPTION_SUMMARY_CHARS);
                 item["description"] = json!(summary);
@@ -866,6 +923,20 @@ mod tests {
 
     /// `list_services` traz a primeira linha da descrição e avisa quando há mais; sem descrição, sem
     /// a chave.
+    #[test]
+    fn list_jobs_traz_o_resumo_e_nao_vaza_variaveis() {
+        let lista = job_index(&json!([
+            {"project_name": "Flow", "trigger_service_name": "api", "last_run": null,
+             "job": {"id": "job_1", "name": "reset", "enabled": true, "recurrence": null,
+                     "description": "Apaga o banco.\nDetalhes.", "compose": "x",
+                     "env_vars": [{"key": "SENHA", "value": {"Plain": "s"}}]}}
+        ]));
+        assert_eq!(lista[0]["description"], "Apaga o banco.");
+        assert_eq!(lista[0]["description_truncated"], true);
+        assert!(lista[0].get("env_vars").is_none() && lista[0].get("compose").is_none());
+        assert!(lista[0].get("last_run").is_none());
+    }
+
     #[test]
     fn list_services_traz_o_resumo_da_descricao() {
         let snapshot = json!({"services": [

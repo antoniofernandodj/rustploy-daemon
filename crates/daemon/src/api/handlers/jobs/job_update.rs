@@ -10,6 +10,7 @@ pub async fn handle(
     state: AppState,
     id: String,
     name: String,
+    description: Option<String>,
     compose: String,
     git_source: Option<JobGitSource>,
     main_service: String,
@@ -27,11 +28,19 @@ pub async fn handle(
         );
     }
 
+    let description = match description {
+        Some(text) => match crate::domain::normalize_description(Some(&text)) {
+            Ok(normalized) => Some(normalized),
+            Err(reason) => return RpResponse::err("InvalidInput", reason),
+        },
+        None => None,
+    };
+
     if let Some(reason) = crate::platform::env_validation::validate(&env_vars) {
         return RpResponse::err("InvalidInput", reason);
     }
 
-    match crate::store::job::update(
+    let updated = crate::store::job::update(
         &state.db,
         &id,
         &name,
@@ -43,8 +52,12 @@ pub async fn handle(
         enabled,
         recurrence,
     )
-    .await
-    {
+    .await;
+    let updated = match (updated, description) {
+        (Ok(Some(_)), Some(text)) => crate::store::job::set_description(&state.db, &id, text).await,
+        (result, _) => result,
+    };
+    match updated {
         Ok(Some(job)) => RpResponse::Job(Box::new(job)),
         Ok(None) => RpResponse::err("NotFound", "job not found"),
         Err(e) => RpResponse::err(

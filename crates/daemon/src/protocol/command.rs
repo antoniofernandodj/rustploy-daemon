@@ -700,6 +700,9 @@ pub enum Command {
         #[serde(default, deserialize_with = "null_as_empty")]
         trigger_service_id: String,
         name: String,
+        /// Ver [`crate::domain::Job::description`].
+        #[serde(default)]
+        description: Option<String>,
         compose: String,
         /// `Some` = clona esse repo a cada execução em vez de usar `compose`
         /// (cliente manda `compose: ""` nesse caso). `#[serde(default)]`: os
@@ -717,6 +720,9 @@ pub enum Command {
     JobUpdate {
         id: String,
         name: String,
+        /// Ausente (ou `null`) mantém a gravada; `""` apaga.
+        #[serde(default)]
+        description: Option<String>,
         compose: String,
         #[serde(default)]
         git_source: Option<JobGitSource>,
@@ -731,11 +737,16 @@ pub enum Command {
     JobDelete {
         id: String,
     },
+    /// Troca só a descrição do job (`""` apaga), sem reenviar o resto. Resposta: `Job`.
+    JobDescriptionSet {
+        job_id: String,
+        description: String,
+    },
     /// Jobs de um único projeto (aba "Jobs" do projeto).
     JobList {
         project_id: String,
     },
-    /// Todos os jobs, de todos os projetos (tela global da sidebar "Schedules").
+    /// Todos os jobs, de todos os projetos (tela global da sidebar "Jobs").
     JobListAll,
     /// Dispara o job imediatamente, fora do agendamento.
     JobRunNow {

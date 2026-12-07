@@ -87,7 +87,7 @@
             { v: 'deployments',   label: 'Deployments',   icon: '▶' },
             { v: 'deploy_engine', label: 'Deploy Engine', icon: '⚡' },
             { v: 'monitoring',    label: 'Monitoring',    icon: '◔' },
-            { v: 'schedules',     label: 'Schedules',     icon: '◫' },
+            { v: 'schedules',     label: 'Jobs',          icon: '◫' },
             { v: 'ingress',       label: 'Ingress',       icon: '↦' },
             { v: 'docker',        label: 'Runtime',       icon: '◉' },
             { v: 'volumes',       label: 'Volumes',       icon: '▤' } ] },
@@ -1207,11 +1207,11 @@
         </column>
       </column>
 
-      <!-- ── Schedules ────────────────────────────────────────────────── -->
+      <!-- ── Jobs ─────────────────────────────────────────────────────── -->
       <column class="content" x-data="schedules" x-show="$store.app.view === 'schedules'">
         <row class="page-head">
           <column class="page-head__titles">
-            <text class="page-head__title" x-t>Schedules</text>
+            <text class="page-head__title" x-t>Jobs</text>
             <text class="page-head__subtitle" x-t>Tarefas one-shot (docker-compose) agendadas ou manuais, de todos os projetos.</text>
           </column>
           <row class="page-head__stats page-head__stats--hide-md">
@@ -1239,7 +1239,10 @@
               <template x-for="row in rows" :key="row.id">
                 <column class="list-row">
                   <row class="table__row">
-                    <text class="table__cell table__cell--key table__col-svc" x-text="row.name"></text>
+                    <column class="table__col-svc job-name">
+                      <text class="table__cell table__cell--key" x-text="row.name"></text>
+                      <text class="u-muted job-name__description" x-show="row.descriptionLine" x-text="row.descriptionLine" :title="row.description"></text>
+                    </column>
                     <text class="table__cell table__col-proj" x-text="row.owner"></text>
                     <row class="state-cell table__col-state" :class="'state-cell--' + row.lastRunKind">
                       <text class="status-dot">●</text>
@@ -1265,13 +1268,13 @@
       </column>
 
       <!-- ── Modais globais de Jobs ───────────────────────────────────────
-           Fora do escopo de qualquer tela: tanto "Schedules" quanto a aba
+           Fora do escopo de qualquer tela: tanto a tela "Jobs" quanto a aba
            "Jobs" do projeto (screens/project_detail.js) abrem o MESMO
            wizard/modal — por isso o estado mora no store (app.js), não num
            x-data local, e a marcação só referencia $store.app.*. -->
 
       <!-- Janela "Ações do job": todas as ações de uma linha de job, nas duas
-           entradas (tela "Schedules" e aba "Jobs" do projeto). O estado
+           entradas (tela "Jobs" e aba "Jobs" do projeto). O estado
            quente/frio vem do `JobWarmStatus` do daemon, nunca deduzido aqui. -->
       <!-- Modal "reordenar serviços": arraste (ou ↑/↓) e Reordenar grava a ordem no
            project.yml; Cancelar descarta. -->
@@ -1335,6 +1338,8 @@
             <button class="btn btn--ghost" type="button" @click="$store.app.closeJobActions()" x-t>Fechar</button>
           </row>
           <column class="modal__body job-actions" x-show="$store.app.jobActionsRow">
+            <text class="job-actions__description" x-show="$store.app.jobActionsRow?.description"
+                  x-text="$store.app.jobActionsRow?.description"></text>
             <column class="job-actions__status">
               <row class="state-cell" :class="'state-cell--' + $store.app.jobActionsRow?.warmKind">
                 <text class="status-dot">●</text>
@@ -1554,6 +1559,9 @@
               <text class="u-muted-grow" x-text="$store.app.newJobProjectName + ' / ' + ($store.app.newJobServiceName || 'nenhum (autônomo)')"></text>
               <text class="u-label-cap" style="margin-top:10px" x-t>NOME</text>
               <input class="field__input" type="text" x-model="$store.app.newJobName" placeholder="backup-diario" x-t:placeholder />
+              <text class="u-label-cap" style="margin-top:14px" x-t>DESCRIÇÃO</text>
+              <textarea class="field__input job-description-input" rows="3" maxlength="4000" x-model="$store.app.newJobDescription"
+                        placeholder="O que o job faz e o que ele apaga ou altera. A primeira linha aparece nas listas e para os agentes." x-t:placeholder></textarea>
               <text class="u-label-cap" style="margin-top:14px" x-t>FONTE DO COMPOSE</text>
               <row class="tabs">
                 <button type="button" :class="$store.app.newJobSourceTab === 'compose' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
@@ -2916,7 +2924,7 @@
         </column>
 
         <!-- Jobs do projeto (tarefas one-shot via docker-compose) — mesma
-             lista/ações da tela global "Schedules", filtrada a este projeto.
+             lista/ações da tela global "Jobs", filtrada a este projeto.
              "+ Novo job" abre o mesmo wizard global (store.openNewJob). -->
         <!-- Ambientes: num projeto de origem, a lista e o "Criar ambiente"; num ambiente, a
              comparação com a origem e Promover / Trazer, serviço a serviço. -->
@@ -3067,7 +3075,10 @@
           <column class="kv-list">
             <template x-for="job in jobs" :key="job.id">
               <row class="kv-list__row">
-                <text class="env__key" x-text="job.name"></text>
+                <column class="job-name">
+                  <text class="env__key" x-text="job.name"></text>
+                  <text class="u-muted job-name__description" x-show="job.descriptionLine" x-text="job.descriptionLine" :title="job.description"></text>
+                </column>
                 <text class="u-muted table__col-dur" x-text="job.recurrence"></text>
                 <row class="state-cell" :class="'state-cell--' + job.lastRunKind">
                   <text class="status-dot">●</text>
@@ -4840,7 +4851,7 @@
                   Roda esses Jobs em ORDEM antes do deploy (manual ou webhook),
                   um de cada vez. Se o exit code de algum for diferente de 0, a
                   fila para e o deploy não acontece — os checks seguintes não
-                  rodam. Cadastre jobs em Schedules.
+                  rodam. Cadastre jobs na tela Jobs.
                 </text>
                 <column class="kv-list">
                   <template x-for="(preDeployCheck, index) in preDeployChecks" :key="preDeployCheck.id">

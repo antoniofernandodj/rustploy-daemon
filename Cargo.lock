@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "rustploy"
-version = "0.1.91"
+version = "0.1.92"
 dependencies = [
  "age",
  "anyhow",

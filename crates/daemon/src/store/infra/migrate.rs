@@ -252,6 +252,7 @@ pub async fn read_sql(db: &Db) -> Result<(InfraState, Vec<String>)> {
             id,
             trigger_service_id,
             name,
+            description: None,
             compose,
             git_source,
             main_service,

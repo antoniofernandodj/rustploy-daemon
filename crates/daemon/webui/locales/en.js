@@ -1,6 +1,7 @@
 // locales/en.js — catálogo em inglês, por texto de origem (ver i18n.js).
 // Chave = o texto como está escrito no HTML/JS; `{{n}}` = o n-ésimo `${{}}` de um template. Sem entrada, o texto aparece como foi escrito.
 export default {
+  "O que o job faz e o que ele apaga ou altera. A primeira linha aparece nas listas e para os agentes.": "What the job does and what it deletes or changes. The first line shows in lists and to agents.",
   "Bancos compartilhados (": "Shared databases (",
   "Não há nenhum servidor de banco compartilhado neste daemon. Marque um banco como compartilhado (aba Geral do serviço de banco) para poder usá-lo aqui.": "There is no shared database server on this daemon. Mark a database as shared (General tab of the database service) to use it here.",
   "Database atualizado": "Database updated",
@@ -49,7 +50,7 @@ export default {
   "Infra baixada": "Infra downloaded",
   " Essa ação não pode ser desfeita.": " This action cannot be undone.",
   " NÃO EXISTE AQUI": " DOES NOT EXIST HERE",
-  " Os jobs de Schedules que dependem dele também serão removidos, com histórico: {0}.": " The Schedules jobs that depend on it will also be removed, with their history: {0}.",
+  " Os jobs que dependem dele também serão removidos, com histórico: {0}.": " The jobs that depend on it will also be removed, with their history: {0}.",
   " imagem(ns)": " image(s)",
   " linhas · ao vivo": " lines · live",
   " para ": " to ",
@@ -426,7 +427,7 @@ export default {
   "Reverter para o deploy anterior?": "Roll back to the previous deploy?",
   "Revogar": "Revoke",
   "Roda a limpeza dos recursos marcados imediatamente, fora do horário agendado. Ação irreversível.": "Runs the cleanup of the ticked resources right away, outside the scheduled time. Irreversible.",
-  "Roda esses Jobs em ORDEM antes do deploy (manual ou webhook), um de cada vez. Se o exit code de algum for diferente de 0, a fila para e o deploy não acontece — os checks seguintes não rodam. Cadastre jobs em Schedules.": "Runs these Jobs IN ORDER before the deploy (manual or webhook), one at a time. If any exit code is different from 0, the queue stops and the deploy does not happen — the following checks do not run. Register jobs in Schedules.",
+  "Roda esses Jobs em ORDEM antes do deploy (manual ou webhook), um de cada vez. Se o exit code de algum for diferente de 0, a fila para e o deploy não acontece — os checks seguintes não rodam. Cadastre jobs na tela Jobs.": "Runs these Jobs IN ORDER before the deploy (manual or webhook), one at a time. If any exit code is different from 0, the queue stops and the deploy does not happen — the following checks do not run. Register jobs on the Jobs screen.",
   "Roda sozinha, no horário abaixo, os recursos marcados nesta tela. Desligada por padrão — nada é removido até você marcar pelo menos um recurso e ativar.": "Runs by itself, at the time below, the resources ticked on this screen. Off by default — nothing is removed until you tick at least one resource and turn it on.",
   "Run args atuais:": "Current run args:",
   "Réplicas": "Replicas",
