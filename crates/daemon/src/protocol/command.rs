@@ -700,7 +700,7 @@ pub enum Command {
         #[serde(default, deserialize_with = "null_as_empty")]
         trigger_service_id: String,
         name: String,
-        /// Ver [`crate::domain::Job::description`].
+        /// Para que o job serve (até 4000 caracteres; a primeira linha é o resumo).
         #[serde(default)]
         description: Option<String>,
         compose: String,
