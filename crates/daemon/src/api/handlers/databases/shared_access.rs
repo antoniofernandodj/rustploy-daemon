@@ -77,6 +77,11 @@ pub async fn grant(state: AppState, server_service_id: String, project_id: Strin
     if let Err(e) = store::shared_access::grant(&state.db, &svc.id, &project_id).await {
         return RpResponse::err("DatabaseError", e.to_string());
     }
+    if svc.spec.shared.as_ref().is_some_and(|c| c.infra)
+        && let Err(e) = store::shared_access::set_deliver(&state.db, &svc.id, &project_id).await
+    {
+        return RpResponse::err("DatabaseError", e.to_string());
+    }
     RpResponse::SharedAccessList(view(&state, &svc).await)
 }
 

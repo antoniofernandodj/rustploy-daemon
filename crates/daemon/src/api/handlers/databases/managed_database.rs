@@ -1,7 +1,10 @@
 //! `Command::ManagedDatabase{List,Create,Update,Delete}`: databases (com usuário
 //! próprio) dentro de um servidor de banco compartilhado.
 
-use crate::domain::{ManagedDatabaseCreateReq, ManagedDatabaseUpdateReq, Service};
+use crate::domain::{
+    InfraResourceKind, ManagedDatabaseCreateReq, ManagedDatabaseUpdateReq, Service,
+};
+use crate::features::infra_resources;
 use crate::protocol::Response as RpResponse;
 use crate::{
     bootstrap::state::AppState,
@@ -69,11 +72,23 @@ pub async fn list(state: AppState, server_service_id: String) -> RpResponse {
 }
 
 pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpResponse {
-    let (svc, engine) = match server(&state, &req.server_service_id).await {
-        Ok(v) => v,
-        Err(r) => return r,
+    let svc = match store::services::get(&state.db, &req.server_service_id).await {
+        Ok(Some(s)) if s.spec.shared.is_some() => s,
+        Ok(_) => {
+            return RpResponse::err("NotShared", "este serviço não é um servidor compartilhado");
+        }
+        Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
     };
-    if let Err(e) = shared_db::validate_name(&req.name) {
+    let kind = match crate::domain::infra_kind(svc.spec.product.as_deref()) {
+        Some((_, k)) if k != InfraResourceKind::Instance => k,
+        _ => return RpResponse::err("Unsupported", "este item não tem recursos"),
+    };
+    let engine = Engine::from_kind(svc.spec.product.as_deref());
+    let valid = match kind {
+        InfraResourceKind::Bucket => infra_resources::validate_bucket(&req.name),
+        _ => shared_db::validate_name(&req.name),
+    };
+    if let Err(e) = valid {
         return RpResponse::err("InvalidName", e.to_string());
     }
     match store::projects::get(&state.db, &req.project_id).await {
@@ -82,7 +97,9 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
         Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
     }
     let env_var = if req.env_var.trim().is_empty() {
-        engine.default_env_var().to_string()
+        infra_resources::default_env_var(&svc)
+            .unwrap_or("DATABASE_URL")
+            .to_string()
     } else {
         req.env_var.trim().to_string()
     };
@@ -92,7 +109,11 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
     {
         return RpResponse::err("InvalidName", "nome de env var inválido");
     }
-    let defined = if req.skip_env {
+    // Entregar no deploy e gravar na env são excludentes (a gravada ganharia).
+    // Vhost e bucket só existem entregues no deploy.
+    let deliver = req.deliver || kind != InfraResourceKind::Database;
+    let skip_env = req.skip_env || deliver;
+    let defined = if skip_env {
         Ok(false)
     } else {
         env_switch::is_defined(&state.db, &req.project_id, &env_var).await
@@ -138,18 +159,33 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
         let _ = store::shared_access::grant(&state.db, &svc.id, &req.project_id).await;
     }
 
-    // 2. Database + usuário no servidor (espera o init da imagem, se preciso).
-    if let Err(e) = shared_db::wait_ready(engine, &cid, 30).await {
-        return RpResponse::err("NotReady", e.to_string());
-    }
-    let script = shared_db::create_script(
-        engine,
+    // 2. O recurso na instância (espera o init da imagem, se for banco).
+    if let Some(engine) = engine {
+        if let Err(e) = shared_db::wait_ready(engine, &cid, 30).await {
+            return RpResponse::err("NotReady", e.to_string());
+        }
+        let script = shared_db::create_script(
+            engine,
+            &req.name,
+            &password,
+            req.connection_limit,
+            req.statement_timeout_ms,
+        );
+        if let Err(e) = shared_db::exec(engine, &cid, &script).await {
+            return RpResponse::err("ProvisionError", e.to_string());
+        }
+    } else if let Err(e) = infra_resources::create(
+        &state.db,
+        &state.secrets,
+        &state.docker,
+        &svc,
+        &cid,
+        kind,
         &req.name,
         &password,
-        req.connection_limit,
-        req.statement_timeout_ms,
-    );
-    if let Err(e) = shared_db::exec(engine, &cid, &script).await {
+    )
+    .await
+    {
         return RpResponse::err("ProvisionError", e.to_string());
     }
 
@@ -166,6 +202,7 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
         name: req.name.clone(),
         password: sealed_password,
         env_var: env_var.clone(),
+        deliver,
         connection_limit: req.connection_limit,
         statement_timeout_ms: req.statement_timeout_ms,
         created_at: Utc::now(),
@@ -173,6 +210,9 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
     let row = match store::managed_database::insert(&state.db, &row).await {
         Ok(r) => r,
         Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
+    };
+    let Some(engine) = engine else {
+        return super::infra::list(state).await;
     };
     let url = to_view(
         &svc,
@@ -183,7 +223,7 @@ pub async fn create(state: AppState, req: ManagedDatabaseCreateReq) -> RpRespons
         },
     )
     .connection_url;
-    if !req.skip_env
+    if !skip_env
         && let Err(e) = env_switch::switch(&state.db, &req.project_id, &env_var, &url).await
     {
         return RpResponse::err("DatabaseError", e.to_string());
@@ -287,6 +327,29 @@ pub async fn delete(state: AppState, id: String) -> RpResponse {
         Ok(None) => return RpResponse::err("NotFound", "database not found"),
         Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
     };
+    // Bucket: só o registro sai; o bucket e os objetos ficam no armazenamento.
+    // Vhost: removido com o usuário (apaga filas e mensagens).
+    if let Ok(Some(svc)) = store::services::get(&state.db, &row.server_service_id).await
+        && let Some((_, kind)) = crate::domain::infra_kind(svc.spec.product.as_deref())
+        && kind != InfraResourceKind::Database
+    {
+        if kind == InfraResourceKind::Vhost {
+            let Some(cid) = shared_net::server_container(&state.docker.inner, &svc).await else {
+                return RpResponse::err("NotRunning", "o broker não está no ar");
+            };
+            let sh = format!(
+                "rabbitmqctl -q delete_vhost {n} && rabbitmqctl -q delete_user {n}",
+                n = row.name
+            );
+            if let Err(e) = shared_db::exec_sh(Engine::Postgres, &cid, &sh, "").await {
+                return RpResponse::err("ProvisionError", e.to_string());
+            }
+        }
+        if let Err(e) = store::managed_database::delete(&state.db, &id).await {
+            return RpResponse::err("DatabaseError", e.to_string());
+        }
+        return super::infra::list(state).await;
+    }
     let (svc, engine) = match server(&state, &row.server_service_id).await {
         Ok(v) => v,
         Err(r) => return r,

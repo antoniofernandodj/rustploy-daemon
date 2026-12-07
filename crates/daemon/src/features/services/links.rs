@@ -247,7 +247,10 @@ mod tests {
     fn service(id: &str, project: &str, shared: Option<bool>) -> Service {
         let mut spec = crate::features::wizard::app_spec(id.into(), project.into());
         spec.name = id.into();
-        spec.shared = shared.map(|accept_links| SharedServerConfig { accept_links });
+        spec.shared = shared.map(|accept_links| SharedServerConfig {
+            accept_links,
+            infra: false,
+        });
         Service {
             id: id.into(),
             spec,

@@ -154,7 +154,7 @@ impl DeployExecutor {
 }
 
 /// As credenciais de administrador de um S3 local, pelas convenções de cada imagem.
-pub(super) fn s3_credentials(
+pub fn s3_credentials(
     product: Option<&str>,
     env: &HashMap<String, String>,
 ) -> Option<(String, String)> {

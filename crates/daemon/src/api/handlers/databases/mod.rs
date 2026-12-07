@@ -1,5 +1,6 @@
 //! Handlers de databases: o `dispatch` recebe os `Command` da seção e chama o handler certo.
 
+pub mod infra;
 pub mod managed_database;
 pub mod migration;
 pub mod shared_access;
@@ -9,6 +10,12 @@ use crate::protocol::{Command, Response as RpResponse};
 
 pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
     match cmd {
+        Command::InfraList => infra::list(state).await,
+        Command::InfraCreate(req) => infra::create(state, req).await,
+        Command::InfraAdoptPlan { service_id } => infra::plan(state, service_id).await,
+        Command::InfraAdopt { service_id } => infra::adopt(state, service_id).await,
+        Command::InfraRelease { service_id } => infra::release(state, service_id).await,
+        Command::InfraProjectEnv { project_id } => infra::delivered_env(state, project_id).await,
         Command::SharedAccessList { server_service_id } => {
             shared_access::list(state, server_service_id).await
         }

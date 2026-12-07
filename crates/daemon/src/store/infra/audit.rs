@@ -275,6 +275,7 @@ mod tests {
 
     fn project() -> ProjectInfra {
         ProjectInfra {
+            infra_host: false,
             id: "p".into(),
             name: "App".into(),
             description: None,
@@ -352,6 +353,7 @@ mod tests {
         let mut p = project();
         p.env_vars = vec![plain("API_TOKEN", "valor-ultra-secreto")];
         p.managed_databases = vec![ManagedDatabaseInfra {
+            deliver: false,
             id: "m".into(),
             server_service_id: "s".into(),
             name: "loja".into(),

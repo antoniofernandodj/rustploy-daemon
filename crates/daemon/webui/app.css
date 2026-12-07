@@ -1085,3 +1085,6 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 
 /* Aba Databases: blocos do servidor, de quem usa e da edição (plano-banco-compartilhado-nas-duas-pontas). */
 .shared-db__group { width: 100%; gap: 10px; flex-shrink: 0; }
+
+/* Infra: os painéis (novo, prévia) não encolhem com a lista abaixo. */
+.infra__panel { flex-shrink: 0; }

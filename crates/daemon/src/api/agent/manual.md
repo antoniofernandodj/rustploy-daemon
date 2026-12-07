@@ -296,6 +296,12 @@ Comandos, por área (campos entre chaves):
   `JobRunHistory{job_id, limit}` · `GetJobLogs{job_run_id}` ·
   `JobWarmStatus{job_id}` (o job está quente? o cache e as imagens já estão no host) ·
   `JobWarm{job_id}` (aquece sem executar; o fim chega em `Event::JobWarmChanged`)
+- **Infra** (bancos, brokers e armazenamentos fora dos projetos): `InfraList` ·
+  `InfraCreate{kind: "database"|"broker"|"storage", id, project_id: "", name}` (depois `DeployStart`) ·
+  `InfraAdoptPlan{service_id}` (prévia, não grava) · `InfraAdopt{service_id}` · `InfraRelease{service_id}` ·
+  `InfraProjectEnv{project_id}` (variáveis entregues no deploy). Adotar só marca o serviço: container,
+  volume, alias e variáveis não mudam. Recursos: `ManagedDatabaseCreate{…, deliver: true}` (database, vhost
+  ou bucket, conforme o item); Redis usa `SharedAccessGrant`.
 - **Bancos compartilhados**: `SharedAccessList{server_service_id}` ·
   `SharedAccessGrant{server_service_id, project_id}` ·
   `SharedAccessRevoke{…}` · `ManagedDatabaseList{server_service_id}` ·

@@ -6,6 +6,9 @@ use crate::domain::*;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Project {
     pub id: String,
+    /// Só hospeda itens da seção Infra (as telas não o listam como projeto).
+    #[serde(default)]
+    pub infra_host: bool,
     pub name: String,
     pub description: Option<String>,
     /// Variáveis de ambiente herdadas por todos os serviços deste projeto no deploy.

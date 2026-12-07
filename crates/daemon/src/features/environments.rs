@@ -145,6 +145,7 @@ pub fn build_environment(
         .collect();
 
     let environment = ProjectInfra {
+        infra_host: false,
         id: project_id.clone(),
         name: environment_project_name(&origin.name, environment_name.trim()),
         description: origin.description.clone(),
@@ -596,6 +597,7 @@ mod tests {
         api.spec.pre_deploy_job_ids = vec!["job_migra".into()];
         let db = service("svc_db", "db");
         let origin = ProjectInfra {
+            infra_host: false,
             id: "prj_origem".into(),
             name: "loja".into(),
             description: None,

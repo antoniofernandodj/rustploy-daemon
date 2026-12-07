@@ -335,6 +335,27 @@ pub enum Command {
         project_id: String,
     },
 
+    /// Seção Infra: itens com seus recursos e projetos autorizados.
+    InfraList,
+    /// Cria um item de infra (o wizard de banco/broker/storage; `project_id` é ignorado).
+    InfraCreate(crate::domain::WizardCreateReq),
+    /// Prévia de adotar um serviço na Infra. Não grava nada.
+    InfraAdoptPlan {
+        service_id: String,
+    },
+    /// Adota o serviço: só marca; container, dados e variáveis não mudam.
+    InfraAdopt {
+        service_id: String,
+    },
+    /// Desfaz a adoção.
+    InfraRelease {
+        service_id: String,
+    },
+    /// Nomes das variáveis que a Infra entrega a um projeto.
+    InfraProjectEnv {
+        project_id: String,
+    },
+
     /// Databases gerenciados de um servidor compartilhado.
     ManagedDatabaseList {
         server_service_id: String,

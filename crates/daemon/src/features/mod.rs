@@ -7,6 +7,8 @@ pub mod deploy;
 pub mod environments;
 pub mod git_providers;
 pub mod iac;
+pub mod infra;
+pub mod infra_resources;
 pub mod ingress;
 pub mod jobs;
 pub mod maintenance;

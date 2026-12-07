@@ -206,6 +206,7 @@ mod tests {
 
     fn project(id: &str) -> Project {
         Project {
+            infra_host: false,
             id: id.into(),
             name: format!("proj-{id}"),
             description: None,

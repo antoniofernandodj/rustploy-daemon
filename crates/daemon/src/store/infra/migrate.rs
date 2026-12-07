@@ -117,6 +117,7 @@ pub async fn read_sql(db: &Db) -> Result<(InfraState, Vec<String>)> {
         projects.insert(
             id.clone(),
             ProjectInfra {
+                infra_host: false,
                 id,
                 name,
                 description,
@@ -311,6 +312,7 @@ pub async fn read_sql(db: &Db) -> Result<(InfraState, Vec<String>)> {
             continue;
         }
         p.managed_databases.push(ManagedDatabaseInfra {
+            deliver: false,
             id,
             server_service_id: server,
             name,
@@ -342,6 +344,7 @@ pub async fn read_sql(db: &Db) -> Result<(InfraState, Vec<String>)> {
             continue;
         }
         p.shared_access.push(SharedAccessInfra {
+            deliver: false,
             server_service_id: server,
             created_at,
         });

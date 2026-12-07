@@ -27,6 +27,7 @@ mod drain;
 mod healthcheck;
 mod promote;
 mod provision;
+pub(crate) use provision::s3_credentials;
 mod release;
 mod resolve;
 mod rollback;

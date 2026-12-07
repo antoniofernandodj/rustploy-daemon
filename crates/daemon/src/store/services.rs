@@ -257,7 +257,13 @@ pub async fn update_spec(db: &Db, id: &str, spec: ServiceSpec) -> Result<Option<
         if matches!(spec.source, ServiceSource::Compose(_)) && svc.compose_project.is_none() {
             svc.compose_project = Some(compose_name);
         }
+        // A marca de Infra só sai pelo `InfraRelease`: um cliente antigo, que não a conhece,
+        // não a apaga ao editar o serviço.
+        let was_infra = svc.spec.shared.as_ref().is_some_and(|c| c.infra);
         svc.spec = spec.clone();
+        if was_infra && let Some(shared) = svc.spec.shared.as_mut() {
+            shared.infra = true;
+        }
         // O serviço mora no projeto em que está; o spec acompanha (antes a coluna e o JSON podiam
         // divergir).
         svc.spec.project_id = owner;

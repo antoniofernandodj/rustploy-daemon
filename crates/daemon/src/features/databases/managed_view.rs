@@ -41,6 +41,7 @@ pub fn to_view(svc: &Service, engine: Engine, r: &Row) -> ManagedDatabase {
         project_id: r.project_id.clone(),
         name: r.name.clone(),
         env_var: r.env_var.clone(),
+        deliver: r.deliver,
         connection_limit: r.connection_limit,
         statement_timeout_ms: r.statement_timeout_ms,
         connection_url: url,

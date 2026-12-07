@@ -58,6 +58,7 @@ impl Db {
             .update(|st| {
                 if !st.projects.iter().any(|p| p.id == id) {
                     st.projects.push(infra::model::ProjectInfra {
+                        infra_host: false,
                         id: id.into(),
                         name: id.into(),
                         description: None,

@@ -92,7 +92,8 @@
             { v: 'docker',        label: 'Runtime',       icon: '◉' },
             { v: 'volumes',       label: 'Volumes',       icon: '▤' } ] },
           { title: 'MANAGEMENT', items: [
-            { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] } ] } ],
+            { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] },
+            { v: 'infra', label: 'Infra', icon: '◈' } ] } ],
         on(it) { const v = $store.app.view; return v === it.v || (it.also || []).includes(v); }
       }">
       <row class="brand__row">
@@ -109,7 +110,7 @@
                     @click="$store.app.nav(navItem.v)">
               <span class="nav-item__icon" x-text="navItem.icon"></span>
               <!-- "Projetos (N)" com a contagem, como o NavItem da GUI (shell.projects). -->
-              <text class="nav-item__label" x-text="$t(navItem.label) + (navItem.v === 'projects' ? ' (' + (($store.app.snap && $store.app.snap.projects) || []).length + ')' : '')"></text>
+              <text class="nav-item__label" x-text="$t(navItem.label) + (navItem.v === 'projects' ? ' (' + (($store.app.snap && $store.app.snap.projects) || []).filter((project) => !project.infra_host).length + ')' : '')"></text>
             </button>
           </template>
         </column>
@@ -758,6 +759,109 @@
       </column>
 
       <!-- ── Docker ───────────────────────────────────────────────────── -->
+      <!-- Infra: bancos, brokers e armazenamentos (screens/infra.js) -->
+      <column class="content" x-data="infraScreen" x-show="$store.app.view === 'infra'">
+        <row class="page-head">
+          <column class="page-head__titles">
+            <text class="page-head__title">Infra</text>
+            <text class="page-head__subtitle" x-t>Bancos, brokers e armazenamentos que o servidor oferece aos projetos.</text>
+            <text class="u-muted" x-t>Todos os serviços de um projeto com acesso recebem a variável no próximo deploy.</text>
+          </column>
+        </row>
+        <row class="env__head">
+          <select class="field__input route-editor__service" x-show="candidates.length" @change="planAdopt($event.target.value); $event.target.value = ''">
+            <option value="" x-t>Mover um serviço para a Infra…</option>
+            <template x-for="candidate in candidates" :key="candidate.id">
+              <option :value="candidate.id" x-text="candidate.label"></option>
+            </template>
+          </select>
+          <column class="u-grow"></column>
+          <button class="btn btn--ghost btn--xs" type="button" @click="load()" x-t>Atualizar</button>
+          <button class="btn btn--primary btn--sm" type="button" @click="openNew()" x-t>Novo</button>
+        </row>
+        <template x-if="draft">
+          <column class="panel route-editor infra__panel">
+            <row class="route-editor__rule">
+              <select class="field__input route-editor__service" x-model="draft.category" @change="draft.engine = ''">
+                <option value="database" x-t>Banco</option>
+                <option value="broker" x-t>Broker ou cache</option>
+                <option value="storage" x-t>Armazenamento</option>
+              </select>
+              <select class="field__input route-editor__service" x-model="draft.engine">
+                <option value="" x-t>motor</option>
+                <template x-for="engine in engines" :key="engine.id">
+                  <option :value="engine.id" x-text="engine.label"></option>
+                </template>
+              </select>
+              <input class="field__input route-editor__service" type="text" x-model="draft.name" placeholder="nome" x-t:placeholder />
+            </row>
+            <row class="release-diff__actions">
+              <column class="u-grow"></column>
+              <button class="btn btn--ghost btn--sm" type="button" @click="draft = null" x-t>Cancelar</button>
+              <button class="btn btn--primary btn--sm" type="button" @click="create()" x-t>Criar</button>
+            </row>
+          </column>
+        </template>
+        <template x-if="adopt">
+          <column class="panel route-editor infra__panel">
+            <text class="u-label-cap" x-t>O que muda</text>
+            <template x-for="line in adopt.plan.changes" :key="line"><text x-text="line"></text></template>
+            <text class="u-label-cap" x-t>O que fica igual</text>
+            <template x-for="line in adopt.plan.unchanged" :key="line"><text class="u-muted" x-text="line"></text></template>
+            <template x-for="line in adopt.plan.blockers" :key="line"><text class="u-warn" x-text="line"></text></template>
+            <row class="release-diff__actions">
+              <column class="u-grow"></column>
+              <button class="btn btn--ghost btn--sm" type="button" @click="adopt = null" x-t>Cancelar</button>
+              <button class="btn btn--primary btn--sm" type="button" x-show="adopt.plan.blockers.length === 0" @click="confirmAdopt()" x-t>Mover para a Infra</button>
+            </row>
+          </column>
+        </template>
+        <column class="u-fill-all">
+          <column class="volumes-list">
+            <template x-for="group in groups" :key="group.id">
+              <column class="environments__pair">
+                <text class="u-label-cap" x-text="$t(group.label)"></text>
+                <text class="u-muted" x-show="group.items.length === 0" x-t>Nenhum item.</text>
+                <template x-for="item in group.items" :key="item.service_id">
+                  <column class="panel">
+                    <row class="environments__pair-head">
+                      <text class="env__key" x-text="item.name"></text>
+                      <text class="u-muted u-grow" x-text="item.product + ' · ' + item.status"></text>
+                      <button class="btn btn--ghost btn--xs" type="button" @click="store.openService(item.service_id)" x-t>Abrir</button>
+                      <button class="btn btn--ghost btn--xs" type="button" @click="release(item)" x-t>Tirar da Infra</button>
+                    </row>
+                    <template x-for="resource in item.resources" :key="resource.id">
+                      <row class="environments__pair-head">
+                        <text x-text="resource.name"></text>
+                        <text class="u-muted u-grow" x-text="projectName(resource.project_id) + ' · ' + resource.env_var"></text>
+                        <button class="btn btn--danger btn--xs" type="button" @click="removeResource(item, resource)" x-t>Apagar</button>
+                      </row>
+                    </template>
+                    <template x-for="projectId in accessOnly(item)" :key="projectId">
+                      <row class="environments__pair-head">
+                        <text class="u-muted u-grow" x-text="projectName(projectId)"></text>
+                        <button class="btn btn--danger btn--xs" type="button" @click="revoke(item, projectId)" x-t>Revogar</button>
+                      </row>
+                    </template>
+                    <text class="u-muted" x-show="item.resource_kind === 'Bucket'" x-t>A chave entregue é a da instância: ela alcança todos os buckets dela.</text>
+                    <row class="route-editor__rule">
+                      <input class="field__input route-editor__service" type="text" x-show="item.resource_kind !== 'Instance'" x-model="forms[item.service_id].name" :placeholder="resourceLabel(item)" />
+                      <select class="field__input route-editor__service" x-model="forms[item.service_id].projectId">
+                        <option value="" x-t>projeto</option>
+                        <template x-for="project in projects" :key="project.id">
+                          <option :value="project.id" x-text="project.name"></option>
+                        </template>
+                      </select>
+                      <button class="btn btn--ghost btn--sm" type="button" @click="addResource(item)" x-t>Dar acesso</button>
+                    </row>
+                  </column>
+                </template>
+              </column>
+            </template>
+          </column>
+        </column>
+      </column>
+
       <!-- Volumes: os dados (screens/volumes.js) -->
       <column class="content" x-data="volumesScreen" x-show="$store.app.view === 'volumes'">
         <row class="page-head">

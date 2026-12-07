@@ -14,6 +14,7 @@ use ulid::Ulid;
 
 fn to_project(p: &ProjectInfra) -> Project {
     Project {
+        infra_host: p.infra_host,
         id: p.id.clone(),
         name: p.name.clone(),
         description: p.description.clone(),
@@ -30,6 +31,7 @@ pub async fn create(db: &Db, name: String, description: Option<String>) -> Resul
     // Rede gravada na criação (ID inteiro: não colide) e lida daí em diante.
     let network_name = crate::domain::new_project_network_name(&id);
     let rec = ProjectInfra {
+        infra_host: false,
         id,
         name,
         description,

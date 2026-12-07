@@ -40,7 +40,8 @@ document.addEventListener("alpine:init", () => {
     get rows() {
       const store = this.store;
       const services = (store.snap && store.snap.services) || [];
-      const projects = (store.snap && store.snap.projects) || [];
+      // Os projetos que só hospedam itens de infra aparecem na seção Infra.
+      const projects = ((store.snap && store.snap.projects) || []).filter((project) => !project.infra_host);
       // Um ambiente aparece logo depois do projeto de origem.
       const origins = projects.filter((project) => !project.environment);
       const ordered = [];

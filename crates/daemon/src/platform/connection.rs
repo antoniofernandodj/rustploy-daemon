@@ -239,9 +239,9 @@ pub fn validate_shared_rules(
         ));
     }
     if shared {
-        if !is_sql_or_mongo(product) {
+        if crate::domain::infra_kind(product).is_none() {
             return Err(
-                "só Postgres, MySQL, MariaDB e MongoDB podem ser servidor compartilhado".into(),
+                "só bancos, RabbitMQ, Redis, RustFS e MinIO podem ser compartilhados".into(),
             );
         }
         if !matches!(source, crate::domain::ServiceSource::Compose(_)) {
@@ -360,7 +360,7 @@ mod tests {
             )
             .is_err()
         );
-        assert!(validate_shared_rules("ok", &c(YAML), Some("redis"), true).is_err());
+        assert!(validate_shared_rules("ok", &c(YAML), Some("nginx"), true).is_err());
         assert!(
             validate_shared_rules(
                 "ok",

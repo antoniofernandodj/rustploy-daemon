@@ -3275,3 +3275,58 @@ async fn links_section_lists_options_saves_and_confirms() {
     .await;
     assert_eq!(consumers, r#"["svc_worker"]"#);
 }
+
+/// Seção Infra: agrupa os itens, mostra a prévia antes de adotar, manda `deliver: true` ao dar
+/// acesso e esconde da lista de projetos o que só hospeda infra.
+#[tokio::test]
+async fn infra_screen_lists_previews_and_grants() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    page.evaluate(
+        r#"(() => {
+            const s = Alpine.store('app');
+            window.__rpc = [];
+            s.snap.projects.push({ id: 'prj_i', name: 'infra', infra_host: true, env_vars: [] });
+            const item = { service_id: 'svc_pg', project_id: 'prj_i', name: 'pg-central', product: 'postgres',
+                category: 'Database', resource_kind: 'Database', status: 'Running', project_ids: ['prj_1'],
+                resources: [{ id: 'mdb_1', name: 'gestao', project_id: 'prj_1', env_var: 'DATABASE_URL', deliver: false }] };
+            s.api.rpc = async (c) => c === 'InfraList' ? { ok: true, value: { Infra: [item] } } : { ok: false };
+            s.api.rpcChecked = async (c) => {
+                window.__rpc.push(c);
+                if (c.InfraAdoptPlan) return { ok: true, value: { InfraAdoptPlan: { service_id: 'x', changes: ['muda'], unchanged: ['id'], blockers: [] } } };
+                return { ok: true, value: {} };
+            };
+            s.toastResult = () => {};
+            s.view = 'infra';
+        })()"#,
+    )
+    .await
+    .expect("abre a Infra");
+
+    let d = "Alpine.$data(document.querySelector('[x-data=\"infraScreen\"]'))";
+    let got = eval_str(
+        &page,
+        &format!("(async () => {{ const d = {d}; await d.load(); await d.planAdopt('svc_x'); d.forms.svc_pg = {{ name: ' rdo ', projectId: 'prj_1' }}; await d.addResource(d.items[0]); return JSON.stringify({{ groups: d.groups.map(g => g.items.length), projects: d.projects.map(p => p.id), plan: !!d.adopt, create: window.__rpc.find(c => c.ManagedDatabaseCreate).ManagedDatabaseCreate, adopted: window.__rpc.some(c => c.InfraAdopt) }}); }})()"),
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&got).unwrap();
+    assert_eq!(v["groups"], serde_json::json!([1, 0, 0]));
+    assert_eq!(v["projects"], serde_json::json!(["prj_1"]));
+    assert_eq!(v["plan"], true);
+    assert_eq!(v["adopted"], false, "a prévia não adota sozinha");
+    assert_eq!(v["create"]["name"], "rdo");
+    assert_eq!(v["create"]["deliver"], true);
+    assert!(visible(&page, "[x-data=\"infraScreen\"] .env__key").await);
+    if let Ok(dir) = std::env::var("RUSTPLOY_SHOTS") {
+        page.save_screenshot(
+            chromiumoxide::page::ScreenshotParams::builder().build(),
+            std::path::Path::new(&dir).join("infra-web.png"),
+        )
+        .await
+        .expect("captura");
+    }
+    assert_eq!(errors(&page).await, Vec::<String>::new());
+}

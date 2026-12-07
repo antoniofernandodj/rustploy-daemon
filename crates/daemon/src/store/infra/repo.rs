@@ -241,6 +241,7 @@ mod tests {
         let e: Result<()> = r.update(|s| {
             for id in ["a", "b"] {
                 s.projects.push(crate::store::infra::model::ProjectInfra {
+                    infra_host: false,
                     id: id.into(),
                     name: "igual".into(),
                     description: None,

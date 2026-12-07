@@ -22,6 +22,7 @@ pub fn transform(data: DokployData, gitea_url: Option<&str>) -> (TransformedData
         project_map.insert(dp.id.clone(), new_id.clone());
 
         transformed_projects.push(Project {
+            infra_host: false,
             id: new_id,
             name: dp.name,
             description: dp.description,

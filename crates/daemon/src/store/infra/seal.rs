@@ -306,6 +306,7 @@ mod tests {
         db.infra()
             .update(|st| {
                 st.projects[0].managed_databases.push(ManagedDatabaseInfra {
+                    deliver: false,
                     id: "m1".into(),
                     server_service_id: "s1".into(),
                     name: "loja".into(),

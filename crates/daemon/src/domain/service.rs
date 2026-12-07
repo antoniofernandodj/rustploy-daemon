@@ -270,11 +270,17 @@ pub struct SharedServerConfig {
     /// compartilhado existe para ser usado). Desligada, os vínculos que já existem continuam.
     #[serde(default = "default_accept_links")]
     pub accept_links: bool,
+    /// Item da seção **Infra**: as telas o mostram lá, e não dentro do projeto que o hospeda.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub infra: bool,
 }
 
 impl Default for SharedServerConfig {
     fn default() -> Self {
-        Self { accept_links: true }
+        Self {
+            accept_links: true,
+            infra: false,
+        }
     }
 }
 

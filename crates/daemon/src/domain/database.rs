@@ -19,6 +19,9 @@ pub struct ManagedDatabase {
     pub statement_timeout_ms: Option<u32>,
     /// `postgresql://usuario:senha@<alias>:5432/database` (como o projeto a vê).
     pub connection_url: String,
+    /// A variável é entregue no deploy (não está gravada na env do projeto).
+    #[serde(default)]
+    pub deliver: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -39,6 +42,9 @@ pub struct ManagedDatabaseCreateReq {
     /// só depois de copiar os dados; antes disso a app segue no banco antigo).
     #[serde(default)]
     pub skip_env: bool,
+    /// Entrega a variável no deploy dos serviços do projeto, em vez de gravá-la na env dele.
+    #[serde(default)]
+    pub deliver: bool,
     #[serde(default)]
     pub connection_limit: Option<u32>,
     #[serde(default)]

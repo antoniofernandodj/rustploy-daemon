@@ -94,6 +94,9 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::SharedAccessList { .. }
         | Command::ManagedDatabaseList { .. }
         | Command::ManagedDatabaseListAll
+        | Command::InfraList
+        | Command::InfraAdoptPlan { .. }
+        | Command::InfraProjectEnv { .. }
         | Command::MigrationGet { .. }
         | Command::MigrationList { .. }
         | Command::GetDaemonSettings
@@ -192,6 +195,9 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::SharedAccessGrant { .. }
         | Command::SharedAccessRevoke { .. }
         | Command::ManagedDatabaseCreate(_)
+        | Command::InfraCreate(_)
+        | Command::InfraAdopt { .. }
+        | Command::InfraRelease { .. }
         | Command::ManagedDatabaseDelete { .. }
         | Command::ManagedDatabaseUpdate(_)
         | Command::MigrationStart(_)

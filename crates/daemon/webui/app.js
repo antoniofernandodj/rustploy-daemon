@@ -19,6 +19,7 @@ import "./screens/monitoring.js";
 import "./screens/ingress.js";
 import "./screens/docker.js";
 import "./screens/volumes.js";
+import "./screens/infra.js";
 import "./screens/schedules.js";
 import "./screens/settings.js";
 import "./screens/projects.js";

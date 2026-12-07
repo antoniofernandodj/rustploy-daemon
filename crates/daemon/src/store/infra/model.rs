@@ -78,6 +78,9 @@ pub struct ProviderInfra {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectInfra {
     pub id: String,
+    /// Projeto que só hospeda itens da seção Infra; as telas o escondem da lista de projetos.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub infra_host: bool,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -208,6 +211,9 @@ pub struct ManagedDatabaseInfra {
     pub name: String,
     pub password: String,
     pub env_var: String,
+    /// Entregue no deploy dos serviços do projeto (ver `features::infra::project_env`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deliver: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_limit: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -218,6 +224,9 @@ pub struct ManagedDatabaseInfra {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SharedAccessInfra {
     pub server_service_id: String,
+    /// Só em instância sem recursos (Redis): entrega a URL dela aos serviços do projeto.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deliver: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -494,6 +503,7 @@ mod tests {
 
     fn project(id: &str, name: &str) -> ProjectInfra {
         ProjectInfra {
+            infra_host: false,
             id: id.into(),
             name: name.into(),
             description: None,
@@ -570,6 +580,7 @@ mod tests {
             ..Default::default()
         };
         st.projects[0].shared_access.push(SharedAccessInfra {
+            deliver: false,
             server_service_id: "fantasma".into(),
             created_at: t("2026-01-01T00:00:00Z"),
         });
@@ -617,6 +628,7 @@ mod schema_v1_tests {
             settings: SettingsInfra::default(),
             providers: vec![],
             projects: vec![ProjectInfra {
+                infra_host: false,
                 id: "p1".into(),
                 name: "App".into(),
                 description: None,

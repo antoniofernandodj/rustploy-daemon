@@ -78,6 +78,12 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::GetBuildLogs { .. } => "GetBuildLogs",
         Command::ServiceConnectionInfo { .. } => "ServiceConnectionInfo",
         Command::SharedAccessList { .. } => "SharedAccessList",
+        Command::InfraList => "InfraList",
+        Command::InfraCreate(_) => "InfraCreate",
+        Command::InfraAdoptPlan { .. } => "InfraAdoptPlan",
+        Command::InfraAdopt { .. } => "InfraAdopt",
+        Command::InfraRelease { .. } => "InfraRelease",
+        Command::InfraProjectEnv { .. } => "InfraProjectEnv",
         Command::SharedAccessGrant { .. } => "SharedAccessGrant",
         Command::SharedAccessRevoke { .. } => "SharedAccessRevoke",
         Command::ManagedDatabaseList { .. } => "ManagedDatabaseList",
@@ -197,7 +203,13 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::MigrationGet { .. }
         | Command::MigrationList { .. }
         | Command::MigrationRollback { .. }
-        | Command::MigrationDiscard { .. } => handlers::databases::dispatch(state, cmd).await,
+        | Command::MigrationDiscard { .. }
+        | Command::InfraList
+        | Command::InfraCreate(_)
+        | Command::InfraAdoptPlan { .. }
+        | Command::InfraAdopt { .. }
+        | Command::InfraRelease { .. }
+        | Command::InfraProjectEnv { .. } => handlers::databases::dispatch(state, cmd).await,
         Command::DeployEngineStatus
         | Command::DeployStart { .. }
         | Command::DeployWithDependencies { .. }

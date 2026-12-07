@@ -21,8 +21,25 @@ pub async fn grant(db: &Db, server_id: &str, project_id: &str) -> Result<()> {
         {
             p.shared_access.push(SharedAccessInfra {
                 server_service_id: server_id.to_string(),
+                deliver: false,
                 created_at: Utc::now(),
             });
+        }
+        Ok(())
+    })
+}
+
+/// Liga a entrega da variável num acesso já concedido (instância sem recursos).
+pub async fn set_deliver(db: &Db, server_id: &str, project_id: &str) -> Result<()> {
+    db.infra().update(|st| {
+        for p in st.projects.iter_mut().filter(|p| p.id == project_id) {
+            for a in p
+                .shared_access
+                .iter_mut()
+                .filter(|a| a.server_service_id == server_id)
+            {
+                a.deliver = true;
+            }
         }
         Ok(())
     })

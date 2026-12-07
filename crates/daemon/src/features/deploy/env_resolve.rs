@@ -68,7 +68,13 @@ async fn resolve_project_env(
         }
     };
 
-    let mut env_map: HashMap<String, String> = HashMap::new();
+    // O que a Infra entrega entra primeiro: a env digitada no projeto ganha.
+    let mut env_map: HashMap<String, String> =
+        crate::features::infra::delivered(db, Some(secrets), project_id)
+            .await
+            .into_iter()
+            .map(|(key, value, _)| (key, value))
+            .collect();
     for ev in &project_env {
         let value = match &ev.value {
             EnvVarValue::Plain(v) => v.clone(),
@@ -250,6 +256,37 @@ pub(crate) async fn resolve_own(
     );
 
     Ok(env_map.into_iter().collect())
+}
+
+/// As envs **gravadas** do projeto e do serviço, sem o que a Infra entrega. É o que o próprio
+/// provedor de infra usa (e evita recursão: a entrega lê as credenciais por aqui).
+pub(crate) async fn resolve_stored(
+    db: &Db,
+    secrets: &SecretsManager,
+    svc: &Service,
+) -> Result<HashMap<String, String>> {
+    let project_env = crate::store::projects::get(db, &svc.spec.project_id)
+        .await?
+        .map(|p| p.env_vars)
+        .unwrap_or_default();
+    let mut out = HashMap::new();
+    let scopes = [
+        (&project_env, None),
+        (&svc.spec.env_vars, Some(svc.id.as_str())),
+    ];
+    for (vars, scope) in scopes {
+        for ev in vars {
+            let value = match &ev.value {
+                EnvVarValue::Plain(v) => v.clone(),
+                EnvVarValue::Secret(name) => {
+                    secret_value(secrets, &svc.spec.project_id, scope, name, &ev.key, "infra")
+                        .await?
+                }
+            };
+            out.insert(ev.key.clone(), value);
+        }
+    }
+    Ok(out)
 }
 
 /// Só as env vars do projeto — usado por jobs sem serviço gatilho
