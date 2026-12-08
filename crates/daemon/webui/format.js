@@ -1030,6 +1030,7 @@ export function jobSummaryRows(list, term, inflight) {
       project: item.project_name,
       owner: item.trigger_service_name ? `${item.project_name} / ${item.trigger_service_name}` : item.project_name,
       recurrence: recurrenceLabel(job.recurrence),
+      hasRecurrence: !!job.recurrence,
       enabled: job.enabled,
       enabledLabel: job.enabled ? t("Pausar") : t("Ativar"),
       lastRunLabel,

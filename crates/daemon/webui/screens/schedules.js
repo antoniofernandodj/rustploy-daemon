@@ -14,7 +14,8 @@ document.addEventListener("alpine:init", () => {
     timeHms,
 
     get rows() {
-      return jobSummaryRows(this.store.snap?.jobs, this.store.search, this.store.jobsInflight);
+      return jobSummaryRows(this.store.snap?.jobs, this.store.search, this.store.jobsInflight)
+        .sort((left, right) => `${left.project}\u0000${left.name}`.localeCompare(`${right.project}\u0000${right.name}`));
     },
   }));
 });

@@ -1090,3 +1090,9 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 .infra__panel { flex-shrink: 0; }
 
 .infra__group { gap: 10px; margin-bottom: 16px; flex-shrink: 0; }
+
+/* Card de job (mesmas classes do card de serviço, mais o par recorrência/próxima). */
+.job-card__description { cursor: pointer; white-space: pre-line; }
+.job-card__stats { gap: 12px; }
+.job-card__stat { flex: 1; gap: 4px; }
+.proj-bar .page-head__title-input { flex: 1; min-width: 0; }

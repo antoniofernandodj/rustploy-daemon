@@ -1477,7 +1477,18 @@ document.addEventListener("alpine:init", () => {
     },
 
     async jobDelete(jobId) {
-      if (!confirm(t("Remover este job? Ação irreversível."))) return;
+      // O daemon tira o job apagado da fila de pré-deploy sem avisar: dizer de quem.
+      const losing = (this.snap?.services || [])
+        .map((item) => item.service)
+        .filter((service) => {
+          const spec = service?.spec;
+          const queue = spec?.pre_deploy_job_ids?.length ? spec.pre_deploy_job_ids : [spec?.pre_deploy_job_id];
+          return queue.includes(jobId);
+        })
+        .map((service) => service.spec.name);
+      let question = t("Remover este job? Ação irreversível.");
+      if (losing.length) question += "\n\n" + t("Estes serviços perdem a verificação de pré-deploy: ") + losing.join(", ");
+      if (!confirm(question)) return;
       const jobDeleteResponse = await this.api.rpcChecked({ JobDelete: { id: jobId } });
       this.toastResult(jobDeleteResponse, t("job removido"));
       await this.refreshNow();

@@ -1362,4 +1362,11 @@ export default {
   "em uso por: {0}": "in use by: {0}",
   "As configurações do servidor não foram lidas. Reconecte antes de salvar.": "The server settings could not be read. Reconnect before saving.",
   "Um campo vazio apaga o valor gravado: sem e-mail, o servidor para de emitir certificados; sem domínio, o registry deixa de ser publicado.": "An empty field deletes the saved value: without an e-mail the server stops issuing certificates; without a domain the registry is no longer published.",
+  "Pausar agendamento": "Pause schedule",
+  "Retomar agendamento": "Resume schedule",
+  "Estes serviços perdem a verificação de pré-deploy: ": "These services lose the pre-deploy check: ",
+  "Rodar agora": "Run now",
+  "Cancelar execução": "Cancel run",
+  "Reconstruir (sem cache)": "Rebuild (no cache)",
+  "Variáveis e secrets": "Variables and secrets",
 };

@@ -1685,11 +1685,10 @@ async fn migrate_old_database_tab() {
         "sem erros de JS no console"
     );
 }
-/// A janela "Ações do job" (a lista de botões da linha não cabia): o estado
-/// quente/frio vem do daemon, o "⋯" abre a janela com as ações certas para o
-/// estado do job, e "Aquecer" num job já quente só avisa — sem disparar nada.
+/// O card de job: estado quente/frio do daemon, as ações certas para o estado, e
+/// "Aquecer" num job já quente só avisa.
 #[tokio::test]
-async fn job_actions_window_lists_actions_and_warm_status() {
+async fn job_card_shows_actions_and_warm_status() {
     let addr = spawn_static_server().await;
     let (browser, _handler) = launch().await;
     let page = open_page(&browser, addr).await;
@@ -1720,41 +1719,21 @@ async fn job_actions_window_lists_actions_and_warm_status() {
     .await;
     assert_eq!(seeded, "ok");
 
+    const BUTTONS: &str = "JSON.stringify([...document.querySelectorAll('.job-card button')].filter(el => el.offsetParent !== null).map(el => el.title || el.textContent.trim()))";
     assert!(
-        visible(&page, ".table__col-warm.state-cell--muted").await,
-        "a linha deveria mostrar o job frio, com o estado vindo do daemon"
+        visible(&page, ".job-card .state-cell--muted").await,
+        "o card deveria mostrar o job frio, com o estado vindo do daemon"
     );
-    assert!(
-        !visible(&page, ".job-actions").await,
-        "a janela de ações começa fechada"
-    );
-
-    eval_str(
-        &page,
-        "(() => { document.querySelector('[title=\"Job actions\"]').click(); return 'ok'; })()",
-    )
-    .await;
-    assert!(
-        visible(&page, ".job-actions").await,
-        "o ⋯ da linha deveria abrir a janela de ações"
-    );
-    let items = eval_str(
-        &page,
-        "JSON.stringify([...document.querySelectorAll('.job-actions__item')].filter(el => el.offsetParent !== null).map(el => el.textContent.trim()))",
-    )
-    .await;
     assert_eq!(
-        items, r#"["▶ Run now","◐ Warm","‖ Pause","🔑 Variables and secrets","✎ Edit","✕ Remove"]"#,
-        "job parado e sem execução: sem cancelar nem logs"
+        eval_str(&page, BUTTONS).await,
+        r#"["✎ Edit","Run now","Warm","Variables and secrets","Remove"]"#,
+        "job manual, parado e sem execução: sem pausar, cancelar nem logs"
     );
     assert!(
-        eval_str(
-            &page,
-            "document.querySelector('.job-actions__status').textContent"
-        )
-        .await
-        .contains("never warmed"),
-        "a janela mostra por que o job está frio, traduzido (o daemon manda \"nunca aquecido\")"
+        eval_str(&page, "document.querySelector('.job-card').textContent")
+            .await
+            .contains("never warmed"),
+        "o card mostra por que o job está frio, traduzido"
     );
 
     // Quente: "Aquecer" só avisa — o daemon respondeu `already_warm`, e a tela mostra o aviso.
@@ -1764,12 +1743,12 @@ async fn job_actions_window_lists_actions_and_warm_status() {
     )
     .await;
     assert!(
-        visible(&page, ".job-actions .state-cell--ok").await,
+        visible(&page, ".job-card .state-cell--ok").await,
         "a janela relê o estado do snapshot ao vivo"
     );
     eval_str(
         &page,
-        "(() => { [...document.querySelectorAll('.job-actions__item')].find(el => el.textContent.includes('Warm')).click(); return 'ok'; })()",
+        "(() => { document.querySelector('.job-card button[title=\"Warm\"]').click(); return 'ok'; })()",
     )
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1790,7 +1769,7 @@ async fn job_actions_window_lists_actions_and_warm_status() {
     // Quente: "Reconstruir (sem cache)" aparece, confirma e manda `force: true`.
     eval_str(
         &page,
-        "(() => { window.confirm = () => true; window.__commands = []; [...document.querySelectorAll('.job-actions__item')].find(el => el.textContent.includes('Rebuild')).click(); return 'ok'; })()",
+        "(() => { window.confirm = () => true; window.__commands = []; document.querySelector('.job-card button[title^=\"Rebuild\"]').click(); return 'ok'; })()",
     )
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1815,14 +1794,9 @@ async fn job_actions_window_lists_actions_and_warm_status() {
     )
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let items = eval_str(
-        &page,
-        "JSON.stringify([...document.querySelectorAll('.job-actions__item')].filter(el => el.offsetParent !== null).map(el => el.textContent.trim()))",
-    )
-    .await;
     assert_eq!(
-        items,
-        r#"["■ Cancel run","◐ Warm","↻ Rebuild (no cache)","≡ View logs","‖ Pause","🔑 Variables and secrets","✎ Edit","✕ Remove"]"#
+        eval_str(&page, BUTTONS).await,
+        r#"["✎ Edit","Cancel run","Warm","Rebuild (no cache)","View logs","Variables and secrets","Remove"]"#
     );
 
     assert_eq!(

@@ -1348,46 +1348,64 @@
           <button class="btn btn--primary" type="button" @click="store.openNewJob()" x-t>+ Novo job</button>
         </row>
 
-        <column class="panel panel--fill">
-          <row class="table__head">
-            <text class="table__head-cell table__col-svc" x-t>NOME</text>
-            <text class="table__head-cell table__col-proj" x-t>PROJETO / GATILHO</text>
-            <text class="table__head-cell table__col-state" x-t>ÚLTIMA EXECUÇÃO</text>
-            <text class="table__head-cell table__col-dur" x-t>RECORRÊNCIA</text>
-            <text class="table__head-cell table__col-dur" x-t>PRÓXIMA EXECUÇÃO</text>
-            <text class="table__head-cell table__col-warm" x-t>AQUECIMENTO</text>
-            <text class="table__head-cell table__col-act-2" x-t>AÇÕES</text>
-          </row>
-          <text class="u-muted" x-fallback="rows" style="padding:16px" x-t>Nenhum job cadastrado ainda.</text>
-          <column class="u-fill-all">
-            <column class="table__body">
-              <template x-for="row in rows" :key="row.id">
-                <column class="list-row">
-                  <row class="table__row">
-                    <column class="table__col-svc job-name">
-                      <text class="table__cell table__cell--key" x-text="row.name"></text>
-                      <text class="u-muted job-name__description" x-show="row.descriptionLine" x-text="row.descriptionLine" :title="row.description"></text>
-                    </column>
-                    <text class="table__cell table__col-proj" x-text="row.owner"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + row.lastRunKind">
-                      <text class="status-dot">●</text>
-                      <text class="state-cell__label" x-text="row.lastRunLabel"></text>
+        <text class="u-muted" x-fallback="rows" style="padding:16px" x-t>Nenhum job cadastrado ainda.</text>
+        <column class="u-fill-all">
+          <column class="grid" x-data="{ descriptionOpenJob: '' }">
+            <template x-for="row in rows" :key="row.id">
+              <column class="card job-card" :class="descriptionOpenJob === row.id && 'card--popover-open'">
+                <row class="card__head">
+                  <row class="card__name-row">
+                    <text class="card__title" x-text="row.name"></text>
+                  </row>
+                  <row class="card__badges">
+                    <row class="badge" :title="row.warmReason">
+                      <text class="status-dot" :class="'state-cell--' + row.warmKind">◐</text>
+                      <text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="row.warmLabel"></text>
                     </row>
-                    <text class="u-muted table__col-dur" x-text="row.recurrence"></text>
-                    <text class="u-muted table__col-dur" x-text="row.nextRunAt"></text>
-                    <row class="state-cell table__col-warm" :class="'state-cell--' + row.warmKind" :title="row.warmReason">
-                      <text class="status-dot">●</text>
-                      <text class="state-cell__label" x-text="row.warmLabel"></text>
-                    </row>
-                    <row class="table__col-act-2">
-                      <button class="btn btn--copy" type="button" title="Ações do job" x-t:title
-                              @click="store.openJobActions(row.id)">⋯</button>
+                    <row class="badge">
+                      <text class="status-dot" :class="'state-cell--' + row.lastRunKind">●</text>
+                      <text class="badge__label" :class="'state-cell--' + row.lastRunKind" x-text="row.lastRunLabel"></text>
                     </row>
                   </row>
-                  <hr class="rule" />
-                </column>
-              </template>
-            </column>
+                </row>
+                <text class="u-muted job-card__description" x-show="row.descriptionLine"
+                      x-text="descriptionOpenJob === row.id ? row.description : row.descriptionLine"
+                      @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
+                <text class="u-muted" x-text="row.owner"></text>
+                <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
+                <hr class="rule" />
+                <row class="job-card__stats">
+                  <column class="job-card__stat">
+                    <text class="u-label-cap" x-t>RECORRÊNCIA</text>
+                    <text class="u-muted" x-text="row.recurrence"></text>
+                  </column>
+                  <column class="job-card__stat">
+                    <text class="u-label-cap" x-t>PRÓXIMA EXECUÇÃO</text>
+                    <text class="u-muted" x-text="row.nextRunAt"></text>
+                  </column>
+                </row>
+                <button class="card__action card__action--open" type="button" @click="store.openEditJob(row.id)" x-t>✎ Editar</button>
+                <row class="card__actions">
+                  <button class="card__action card__action--icon card__action--deploy" type="button" x-show="!row.running"
+                          title="Rodar agora" x-t:title @click="store.jobRunNow(row.id)">▶</button>
+                  <button class="card__action card__action--icon card__action--danger" type="button" x-show="row.running"
+                          title="Cancelar execução" x-t:title @click="store.jobRunCancel(row.lastRunId)">■</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.hasRecurrence"
+                          :title="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"
+                          @click="store.jobToggle(row.id)" x-text="row.enabled ? '‖' : '⏵'"></button>
+                  <button class="card__action card__action--icon" type="button" :disabled="row.isWarming"
+                          title="Aquecer" x-t:title @click="store.jobWarm(row.id)">◐</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.isWarm" :disabled="row.isWarming"
+                          title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.lastRunId"
+                          title="Ver logs" x-t:title @click="store.openJobLogs(row.lastRunId)">≡</button>
+                  <button class="card__action card__action--icon" type="button"
+                          title="Variáveis e secrets" x-t:title @click="store.openJobEnv(row.id)">🔑</button>
+                  <button class="card__action card__action--icon card__action--danger" type="button"
+                          title="Remover" x-t:title @click="store.jobDelete(row.id)">✕</button>
+                </row>
+              </column>
+            </template>
           </column>
         </column>
       </column>
@@ -2772,7 +2790,10 @@
       <column class="content" x-data="projectDetail" x-show="$store.app.view === 'project'">
         <row class="proj-bar">
           <button class="btn btn--ghost" type="button" @click="store.nav('projects')" x-t>‹ Projetos</button>
-          <column class="u-grow"></column>
+          <input class="page-head__title-input" type="text" x-model="editName"
+                 placeholder="Nome do projeto" x-t:placeholder spellcheck="false"
+                 @input="titleInput()" @focus="titleFocused = true" @blur="titleBlur()"
+                 @keydown.enter.prevent="$el.blur()" />
           <row class="proj-bar__actions">
             <button class="btn btn--sm-ghost" type="button" @click="store.openServicesReorder()" x-t>Reordenar serviços</button>
             <button class="btn btn--sm-ghost" type="button" @click="store.requestProjectDeploy()" x-t>Deploy</button>
@@ -2788,10 +2809,6 @@
              0,5 s depois da última tecla — projectDetail.titleInput), como na GUI. -->
         <row class="page-head">
           <column class="page-head__titles">
-            <input class="page-head__title-input" type="text" x-model="editName"
-                   placeholder="Nome do projeto" x-t:placeholder spellcheck="false"
-                   @input="titleInput()" @focus="titleFocused = true" @blur="titleBlur()"
-                   @keydown.enter.prevent="$el.blur()" />
             <!-- textarea de ~3 linhas (rola se passar): a descrição longa não
                  cabe numa linha só. Mesmo visual sem borda do título. -->
             <textarea class="page-head__subtitle-textarea" rows="3" x-model="editDescription"
@@ -3197,25 +3214,60 @@
           <text class="u-muted" x-fallback="jobs" style="padding:12px" x-t>
             Nenhum job cadastrado ainda.
           </text>
-          <column class="kv-list">
-            <template x-for="job in jobs" :key="job.id">
-              <row class="kv-list__row">
-                <column class="job-name">
-                  <text class="env__key" x-text="job.name"></text>
-                  <text class="u-muted job-name__description" x-show="job.descriptionLine" x-text="job.descriptionLine" :title="job.description"></text>
-                </column>
-                <text class="u-muted table__col-dur" x-text="job.recurrence"></text>
-                <row class="state-cell" :class="'state-cell--' + job.lastRunKind">
-                  <text class="status-dot">●</text>
-                  <text class="state-cell__label" x-text="job.lastRunLabel"></text>
+          <column class="grid" x-data="{ descriptionOpenJob: '' }">
+            <template x-for="row in jobs" :key="row.id">
+              <column class="card job-card" :class="descriptionOpenJob === row.id && 'card--popover-open'">
+                <row class="card__head">
+                  <row class="card__name-row">
+                    <text class="card__title" x-text="row.name"></text>
+                  </row>
+                  <row class="card__badges">
+                    <row class="badge" :title="row.warmReason">
+                      <text class="status-dot" :class="'state-cell--' + row.warmKind">◐</text>
+                      <text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="row.warmLabel"></text>
+                    </row>
+                    <row class="badge">
+                      <text class="status-dot" :class="'state-cell--' + row.lastRunKind">●</text>
+                      <text class="badge__label" :class="'state-cell--' + row.lastRunKind" x-text="row.lastRunLabel"></text>
+                    </row>
+                  </row>
                 </row>
-                <text class="u-muted kv-list__val kv-list__val--compact" x-text="'→ ' + job.nextRunAt"></text>
-                <row class="state-cell" :class="'state-cell--' + job.warmKind" :title="job.warmReason">
-                  <text class="status-dot">●</text>
-                  <text class="state-cell__label" x-text="job.warmLabel"></text>
+                <text class="u-muted job-card__description" x-show="row.descriptionLine"
+                      x-text="descriptionOpenJob === row.id ? row.description : row.descriptionLine"
+                      @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
+                <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
+                <hr class="rule" />
+                <row class="job-card__stats">
+                  <column class="job-card__stat">
+                    <text class="u-label-cap" x-t>RECORRÊNCIA</text>
+                    <text class="u-muted" x-text="row.recurrence"></text>
+                  </column>
+                  <column class="job-card__stat">
+                    <text class="u-label-cap" x-t>PRÓXIMA EXECUÇÃO</text>
+                    <text class="u-muted" x-text="row.nextRunAt"></text>
+                  </column>
                 </row>
-                <button class="btn btn--copy" type="button" title="Ações do job" x-t:title @click="store.openJobActions(job.id)">⋯</button>
-              </row>
+                <button class="card__action card__action--open" type="button" @click="store.openEditJob(row.id)" x-t>✎ Editar</button>
+                <row class="card__actions">
+                  <button class="card__action card__action--icon card__action--deploy" type="button" x-show="!row.running"
+                          title="Rodar agora" x-t:title @click="store.jobRunNow(row.id)">▶</button>
+                  <button class="card__action card__action--icon card__action--danger" type="button" x-show="row.running"
+                          title="Cancelar execução" x-t:title @click="store.jobRunCancel(row.lastRunId)">■</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.hasRecurrence"
+                          :title="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"
+                          @click="store.jobToggle(row.id)" x-text="row.enabled ? '‖' : '⏵'"></button>
+                  <button class="card__action card__action--icon" type="button" :disabled="row.isWarming"
+                          title="Aquecer" x-t:title @click="store.jobWarm(row.id)">◐</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.isWarm" :disabled="row.isWarming"
+                          title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
+                  <button class="card__action card__action--icon" type="button" x-show="row.lastRunId"
+                          title="Ver logs" x-t:title @click="store.openJobLogs(row.lastRunId)">≡</button>
+                  <button class="card__action card__action--icon" type="button"
+                          title="Variáveis e secrets" x-t:title @click="store.openJobEnv(row.id)">🔑</button>
+                  <button class="card__action card__action--icon card__action--danger" type="button"
+                          title="Remover" x-t:title @click="store.jobDelete(row.id)">✕</button>
+                </row>
+              </column>
             </template>
           </column>
         </column>
