@@ -223,6 +223,26 @@ pub async fn set_description(
     get(db, id).await
 }
 
+/// Grava só o nome. Não mexe no agendamento nem no próximo disparo. `None` = o job não existe.
+pub async fn set_name(db: &Db, id: &str, name: &str) -> Result<Option<Job>> {
+    let found = db.infra().update(|st| {
+        let Some(job) = st
+            .projects
+            .iter_mut()
+            .flat_map(|p| p.jobs.iter_mut())
+            .find(|j| j.id == id)
+        else {
+            return Ok(false);
+        };
+        job.name = name.to_string();
+        Ok(true)
+    })?;
+    if !found {
+        return Ok(None);
+    }
+    get(db, id).await
+}
+
 /// Registra o disparo de um job: `last_run_at` = agora, `next_run_at` já
 /// avançado (`None` se o job não tem agendamento — só `JobRunNow`).
 pub async fn mark_fired(
@@ -381,6 +401,11 @@ mod tests {
         let cleared = set_description(&db, &job.id, None).await.unwrap().unwrap();
         assert_eq!(cleared.description, None);
         assert!(set_description(&db, "job_x", None).await.unwrap().is_none());
+        let renamed = set_name(&db, &job.id, "limpeza").await.unwrap().unwrap();
+        assert_eq!(renamed.name, "limpeza");
+        assert_eq!(renamed.compose, job.compose);
+        assert_eq!(renamed.next_run_at, job.next_run_at);
+        assert!(set_name(&db, "job_x", "a").await.unwrap().is_none());
     }
 
     #[tokio::test]

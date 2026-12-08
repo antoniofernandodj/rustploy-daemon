@@ -140,6 +140,11 @@ document.addEventListener("alpine:init", () => {
 
     // ── Jobs (one-shot) ──────────────────────────────────────────────────
     serviceWarmById: {}, // service_id -> ServiceWarmStatus (só serviços com build)
+    selectedJobId: "",
+    jobTab: "general",
+    jobRuns: [],
+    jobReturnView: "",
+    jobNameReadonly: false,
     jobsById: {}, // id -> Job cru (porta de State.jobs_by_id, precisa do
     // record completo pra reenviar em JobUpdate — só `enabled` muda)
     jobLogLines: [],
@@ -1491,6 +1496,7 @@ document.addEventListener("alpine:init", () => {
       if (!confirm(question)) return;
       const jobDeleteResponse = await this.api.rpcChecked({ JobDelete: { id: jobId } });
       this.toastResult(jobDeleteResponse, t("job removido"));
+      if (jobDeleteResponse.ok && this.view === "job" && this.selectedJobId === jobId) this.jobBack();
       await this.refreshNow();
     },
 
@@ -1536,6 +1542,48 @@ document.addEventListener("alpine:init", () => {
     },
     openJobEnv(jobId) {
       this.jobEnvJobId = jobId;
+    },
+    /** Tela de um job; "Voltar" retorna à visão de onde se veio. */
+    openJob(jobId) {
+      if (this.view !== "job") this.jobReturnView = this.view;
+      this.selectedJobId = jobId;
+      this.jobTab = "general";
+      this.jobRuns = [];
+      this.jobNameReadonly = false;
+      this.nav("job");
+    },
+    jobBack() {
+      this.nav(this.jobReturnView || "schedules");
+    },
+    async loadJobRuns(jobId) {
+      this.jobTab = "runs";
+      const response = await this.api.rpcChecked({ JobRunHistory: { job_id: jobId, limit: 30 } });
+      if (jobId === this.selectedJobId) this.jobRuns = response.value?.JobRuns || [];
+    },
+    async renameJob(jobId, value) {
+      const name = value.trim();
+      if (!name || name === this.jobsById[jobId]?.name) return;
+      const response = await this.api.rpcChecked({ JobRename: { job_id: jobId, name } });
+      // Daemon anterior ao `JobRename`: o campo vira só leitura.
+      if (!response.ok && String(response.error).includes("unknown variant")) this.jobNameReadonly = true;
+      this.toastResult(response, t("Nome do job salvo"));
+      await this.refreshNow();
+    },
+    async describeJob(jobId, value) {
+      const description = value.trim();
+      if (description === (this.jobsById[jobId]?.description || "").trim()) return;
+      const response = await this.api.rpcChecked({ JobDescriptionSet: { job_id: jobId, description } });
+      this.toastResult(response, t("Descrição salva"));
+      await this.refreshNow();
+    },
+    /** "+ Novo job" da aba Jobs do serviço: projeto e serviço gatilho já escolhidos. */
+    openNewJobForService(service) {
+      this.openNewJob();
+      this.newJobPickProject(service.spec.project_id, this.projectNameById(service.spec.project_id));
+      this.newJobPickService(service.id, service.spec.name);
+    },
+    projectNameById(projectId) {
+      return (this.snap?.projects || []).find((project) => project.id === projectId)?.name || "";
     },
     closeJobEnv() {
       this.jobEnvJobId = "";
@@ -1782,7 +1830,11 @@ document.addEventListener("alpine:init", () => {
         // Criado: segue para as variáveis e secrets do job (o `job_id` agora existe).
         const createdJobId = this.newJobEditId ? "" : saveResponse.value?.Job?.id;
         this.closeNewJob();
-        if (createdJobId) this.openJobEnv(createdJobId);
+        if (createdJobId) {
+          await this.refreshNow();
+          this.openJob(createdJobId);
+          this.openJobEnv(createdJobId);
+        }
       } else {
         this.newJobError = saveResponse.error;
       }

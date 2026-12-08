@@ -292,7 +292,7 @@ Comandos, por área (campos entre chaves):
   (`sources`: `listening`, `image`, `compose`, `product`; `internal: true` = não exponha).
 - **Jobs one-shot**: `JobListAll` · `JobList{project_id}` · `JobCreate{…}` ·
   `JobUpdate{…}` · `JobDelete{id}` ·
-  `JobDescriptionSet{job_id, description}` (só a descrição; `""` apaga; ver "Descrição do job" abaixo) · `JobRunNow{id}` · `JobRunCancel{job_run_id}` ·
+  `JobDescriptionSet{job_id, description}` (só a descrição; `""` apaga; ver "Descrição do job" abaixo) · `JobRename{job_id, name}` (só o nome) · `JobRunNow{id}` · `JobRunCancel{job_run_id}` ·
   `JobRunHistory{job_id, limit}` · `GetJobLogs{job_run_id}` ·
   `JobWarmStatus{job_id}` (o job está quente? o cache e as imagens já estão no host) ·
   `JobWarm{job_id}` (aquece sem executar; o fim chega em `Event::JobWarmChanged`)

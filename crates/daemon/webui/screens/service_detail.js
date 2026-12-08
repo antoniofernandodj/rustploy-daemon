@@ -7,6 +7,7 @@
 // módulo só formata para exibição e cuida dos formulários locais (novo env
 // var, novo domínio, form de origem).
 import {
+  jobSummaryRows,
   serviceStatusLabelKind,
   serviceWarmLabel,
   warmReasonText,
@@ -1964,6 +1965,14 @@ document.addEventListener("alpine:init", () => {
     // já em memória, mesmo padrão de `servicesFiltered` em schedules.js). Um
     // job apagado por fora mas ainda referenciado aparece com rótulo
     // "(job removido)" em vez de sumir, pra dar pra removê-lo da fila.
+    /** Jobs que têm este serviço como gatilho e não estão na fila de pré-deploy. */
+    get linkedJobs() {
+      const queued = new Set(this.preDeployQueueIds);
+      const list = (this.store.snap?.jobs || []).filter(
+        (item) => item.job.trigger_service_id === this.store.selectedServiceId && !queued.has(item.job.id),
+      );
+      return jobSummaryRows(list, "", this.store.jobsInflight);
+    },
     get preDeployChecks() {
       const byId = new Map(
         (this.store.snap?.jobs || []).map((job) => [job.job.id, job.job.name])

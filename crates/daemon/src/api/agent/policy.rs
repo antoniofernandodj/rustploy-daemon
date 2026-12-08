@@ -180,6 +180,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::StateGitDismissRemoval { .. }
         | Command::JobUpdate { .. }
         | Command::JobDescriptionSet { .. }
+        | Command::JobRename { .. }
         | Command::ServiceBackupNow { .. }
         | Command::EnvironmentPromote { .. } => Level::Operator,
         Command::ProjectCreate { .. }

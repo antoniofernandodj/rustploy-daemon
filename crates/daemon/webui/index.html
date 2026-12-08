@@ -1384,7 +1384,7 @@
                     <text class="u-muted" x-text="row.nextRunAt"></text>
                   </column>
                 </row>
-                <button class="card__action card__action--open" type="button" @click="store.openEditJob(row.id)" x-t>✎ Editar</button>
+                <button class="card__action card__action--open" type="button" @click="store.openJob(row.id)" x-t>Abrir</button>
                 <row class="card__actions">
                   <button class="card__action card__action--icon card__action--deploy" type="button" x-show="!row.running"
                           title="Rodar agora" x-t:title @click="store.jobRunNow(row.id)">▶</button>
@@ -1408,6 +1408,63 @@
             </template>
           </column>
         </column>
+      </column>
+
+      <!-- ── Tela de um job ─────────────────────────────────────────── -->
+      <column class="content" x-data="jobDetail" x-show="$store.app.view === 'job'">
+        <template x-if="$store.app.view === 'job' && job && row">
+          <column class="u-fill-all">
+            <row class="env__add">
+              <button class="btn btn--ghost btn--sm" type="button" @click="store.jobBack()" x-t>‹ Voltar</button>
+              <input class="page-head__title-input service__title" type="text" spellcheck="false" :value="job.name" :readonly="store.jobNameReadonly"
+                     @input.debounce.500ms="store.renameJob(job.id, $event.target.value)">
+            </row>
+            <row class="env__add">
+              <row class="badge"><text class="badge__label" :class="'state-cell--' + row.lastRunKind" x-text="row.lastRunLabel"></text></row>
+              <row class="badge" :title="row.warmReason"><text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="'◐ ' + row.warmLabel"></text></row>
+              <text class="u-muted u-fill" x-text="row.owner"></text>
+              <button class="btn btn--primary" type="button" x-show="!row.running" @click="store.jobRunNow(row.id)" x-t>▶ Rodar agora</button>
+              <button class="btn btn--danger" type="button" x-show="row.running" @click="store.jobRunCancel(row.lastRunId)" x-t>■ Cancelar execução</button>
+              <button class="btn btn--ghost" type="button" :disabled="row.isWarming" @click="store.jobWarm(row.id)" x-t>◐ Aquecer</button>
+              <button class="btn btn--ghost" type="button" x-show="row.isWarm" :disabled="row.isWarming" @click="store.jobRebuild(row.id)" x-t>↻ Reconstruir (sem cache)</button>
+              <button class="btn btn--ghost" type="button" x-show="row.hasRecurrence" @click="store.jobToggle(row.id)"
+                      x-text="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"></button>
+            </row>
+            <textarea class="page-head__subtitle-textarea" rows="3" :value="job.description || ''"
+                      :placeholder="$t('O que o job faz, quando rodar, o que ele apaga ou altera.')"
+                      @input.debounce.500ms="store.describeJob(job.id, $event.target.value)"></textarea>
+            <row class="tabs">
+              <button type="button" :class="store.jobTab === 'general' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.jobTab = 'general'" x-t>General</button>
+              <button type="button" class="tabs__tab" @click="store.openJobEnv(job.id)" x-t>Variáveis e secrets</button>
+              <button type="button" :class="store.jobTab === 'runs' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.loadJobRuns(job.id)" x-t>Execuções</button>
+              <button type="button" :class="store.jobTab === 'advanced' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.jobTab = 'advanced'" x-t>Advanced</button>
+            </row>
+            <column class="form-panel" x-show="store.jobTab === 'general'">
+              <text class="u-label-cap" x-t>RECORRÊNCIA</text>
+              <text class="u-muted" x-text="row.recurrence + ' · ' + row.nextRunAt"></text>
+              <text class="u-label-cap" x-t>FONTE DO COMPOSE</text>
+              <text class="u-muted" x-show="job.git_source" x-text="job.git_source ? job.git_source.url + ' @ ' + job.git_source.branch + ' · ' + job.git_source.compose_path : ''"></text>
+              <pre class="u-muted" x-show="!job.git_source" x-text="job.compose"></pre>
+              <text class="u-label-cap" x-t>SERVIÇO PRINCIPAL</text>
+              <text class="u-muted" x-text="job.main_service"></text>
+              <row class="env__add"><button class="btn btn--ghost" type="button" @click="store.openEditJob(job.id)" x-t>✎ Editar</button></row>
+            </column>
+            <column class="kv-list" x-show="store.jobTab === 'runs'">
+              <text class="u-muted" x-show="!runs.length" x-t>Este job ainda não rodou.</text>
+              <template x-for="run in runs" :key="run.id">
+                <row class="kv-list__row">
+                  <text :class="'state-cell--' + run.kind" x-text="run.label"></text>
+                  <text class="u-fill" x-text="run.startedAt + ' → ' + run.finishedAt"></text>
+                  <text class="u-muted" x-text="$t('saída ') + run.exitCode"></text>
+                  <button class="btn btn--ghost btn--sm" type="button" @click="store.openJobLogs(run.id)" x-t>≡ Ver logs</button>
+                </row>
+              </template>
+            </column>
+            <row class="env__add" x-show="store.jobTab === 'advanced'">
+              <button class="btn btn--danger" type="button" @click="store.jobDelete(job.id)" x-t>✕ Remover</button>
+            </row>
+          </column>
+        </template>
       </column>
 
       <!-- ── Modais globais de Jobs ───────────────────────────────────────
@@ -3247,7 +3304,7 @@
                     <text class="u-muted" x-text="row.nextRunAt"></text>
                   </column>
                 </row>
-                <button class="card__action card__action--open" type="button" @click="store.openEditJob(row.id)" x-t>✎ Editar</button>
+                <button class="card__action card__action--open" type="button" @click="store.openJob(row.id)" x-t>Abrir</button>
                 <row class="card__actions">
                   <button class="card__action card__action--icon card__action--deploy" type="button" x-show="!row.running"
                           title="Rodar agora" x-t:title @click="store.jobRunNow(row.id)">▶</button>
@@ -3921,6 +3978,8 @@
                       @click="store.setServiceTab('migrar')" x-t>Migrar</button>
               <button type="button" :class="store.serviceTab === 'dados' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="loadData(); store.setServiceTab('dados')" x-t>Dados</button>
+              <button type="button" :class="store.serviceTab === 'jobs' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                      @click="initAdvancedForm(); store.setServiceTab('jobs')" x-text="'Jobs (' + (preDeployChecks.length + linkedJobs.length) + ')'"></button>
               <button type="button" :class="store.serviceTab === 'healthcheck' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="initHealthcheckForm(); store.setServiceTab('healthcheck')">Healthcheck</button>
               <button type="button" :class="store.serviceTab === 'logs' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
@@ -4798,6 +4857,62 @@
             </column>
 
             <!-- Healthcheck (editável) -->
+            <column x-show="store.serviceTab === 'jobs'" class="service-jobs">
+              <row class="env__add">
+                <text class="u-fill"></text>
+                <button class="btn btn--primary" type="button" @click="store.openNewJobForService(svc)" x-t>+ Novo job</button>
+              </row>
+              <column class="form-panel">
+                <text class="u-label-cap" x-text="$t('FILA DE PRÉ-DEPLOY (') + preDeployChecks.length + ')'"></text>
+                <text class="u-muted" x-t>
+                  Roda esses Jobs em ORDEM antes do deploy (manual ou webhook),
+                  um de cada vez. Se o exit code de algum for diferente de 0, a
+                  fila para e o deploy não acontece — os checks seguintes não
+                  rodam. Cadastre jobs na tela Jobs.
+                </text>
+                <column class="kv-list">
+                  <template x-for="(preDeployCheck, index) in preDeployChecks" :key="preDeployCheck.id">
+                    <row class="kv-list__row">
+                      <button class="env__del" type="button" @click="preDeployCheckDelete(preDeployCheck.id)">✕</button>
+                      <button class="btn btn--ghost btn--sm" type="button" :disabled="index === 0" @click="preDeployCheckMove(preDeployCheck.id, -1)"><span x-icon.13="'up'"></span></button>
+                      <button class="btn btn--ghost btn--sm" type="button" :disabled="index === preDeployChecks.length - 1" @click="preDeployCheckMove(preDeployCheck.id, 1)"><span x-icon.13="'down'"></span></button>
+                      <text class="env__sep"></text>
+                      <text class="env__key" x-text="preDeployCheck.index + '.'"></text>
+                      <text class="kv-list__val kv-list__val--compact" x-text="preDeployCheck.name"></text>
+                      <button class="btn btn--ghost btn--sm" type="button" @click="store.openJob(preDeployCheck.id)" x-t>Abrir</button>
+                    </row>
+                  </template>
+                  <text class="u-muted" x-fallback="preDeployChecks" x-t>
+                    Nenhum check configurado — deploy segue direto.
+                  </text>
+                </column>
+
+                <text class="u-label-cap" x-t>ADICIONAR À FILA</text>
+                <select class="form-select" x-model="advancedPreDeployCheckAddJobId">
+                  <option value="" x-t>escolher job...</option>
+                  <template x-for="preDeployAvailableJob in preDeployAvailableJobs" :key="preDeployAvailableJob.id">
+                    <option :value="preDeployAvailableJob.id" x-text="preDeployAvailableJob.name"></option>
+                  </template>
+                </select>
+                <row class="env__add">
+                  <button class="btn btn--primary" type="button" :disabled="!advancedPreDeployCheckAddJobId" @click="preDeployCheckAdd()" x-t>Adicionar à fila</button>
+                </row>
+              </column>
+              <text class="u-label-cap" x-t>LIGADOS A ESTE SERVIÇO</text>
+              <text class="u-muted" x-show="!linkedJobs.length" x-t>Nenhum outro job usa este serviço como gatilho.</text>
+              <column class="kv-list" x-show="linkedJobs.length">
+                <template x-for="linked in linkedJobs" :key="linked.id">
+                  <row class="kv-list__row">
+                    <text class="kv-list__val kv-list__val--compact" x-text="linked.name"></text>
+                    <text class="u-muted" x-text="linked.recurrence"></text>
+                    <text :class="'state-cell--' + linked.lastRunKind" x-text="linked.lastRunLabel"></text>
+                    <button class="btn btn--ghost btn--sm" type="button" x-show="!linked.running" @click="store.jobRunNow(linked.id)" title="Rodar agora" x-t:title>▶</button>
+                    <button class="btn btn--ghost btn--sm" type="button" @click="store.openJob(linked.id)" x-t>Abrir</button>
+                  </row>
+                </template>
+              </column>
+            </column>
+
             <column class="form-panel" x-show="store.serviceTab === 'healthcheck'">
               <text class="u-label-cap">KIND</text>
               <row class="tabs">
@@ -5056,42 +5171,6 @@
                     <text class="u-muted" x-t>Desligado, este banco compartilhado recusa vínculos novos de serviços de outros projetos. Os que já existem continuam funcionando.</text>
                   </column>
                 </template>
-              </column>
-
-              <column class="form-panel">
-                <text class="u-label-cap" x-text="$t('FILA DE PRÉ-DEPLOY (') + preDeployChecks.length + ')'"></text>
-                <text class="u-muted" x-t>
-                  Roda esses Jobs em ORDEM antes do deploy (manual ou webhook),
-                  um de cada vez. Se o exit code de algum for diferente de 0, a
-                  fila para e o deploy não acontece — os checks seguintes não
-                  rodam. Cadastre jobs na tela Jobs.
-                </text>
-                <column class="kv-list">
-                  <template x-for="(preDeployCheck, index) in preDeployChecks" :key="preDeployCheck.id">
-                    <row class="kv-list__row">
-                      <button class="env__del" type="button" @click="preDeployCheckDelete(preDeployCheck.id)">✕</button>
-                      <button class="btn btn--ghost btn--sm" type="button" :disabled="index === 0" @click="preDeployCheckMove(preDeployCheck.id, -1)"><span x-icon.13="'up'"></span></button>
-                      <button class="btn btn--ghost btn--sm" type="button" :disabled="index === preDeployChecks.length - 1" @click="preDeployCheckMove(preDeployCheck.id, 1)"><span x-icon.13="'down'"></span></button>
-                      <text class="env__sep"></text>
-                      <text class="env__key" x-text="preDeployCheck.index + '.'"></text>
-                      <text class="kv-list__val kv-list__val--compact" x-text="preDeployCheck.name"></text>
-                    </row>
-                  </template>
-                  <text class="u-muted" x-fallback="preDeployChecks" x-t>
-                    Nenhum check configurado — deploy segue direto.
-                  </text>
-                </column>
-
-                <text class="u-label-cap" x-t>ADICIONAR À FILA</text>
-                <select class="form-select" x-model="advancedPreDeployCheckAddJobId">
-                  <option value="" x-t>escolher job...</option>
-                  <template x-for="preDeployAvailableJob in preDeployAvailableJobs" :key="preDeployAvailableJob.id">
-                    <option :value="preDeployAvailableJob.id" x-text="preDeployAvailableJob.name"></option>
-                  </template>
-                </select>
-                <row class="env__add">
-                  <button class="btn btn--primary" type="button" :disabled="!advancedPreDeployCheckAddJobId" @click="preDeployCheckAdd()" x-t>Adicionar à fila</button>
-                </row>
               </column>
             </column>
               </column>

@@ -1143,3 +1143,18 @@ export function deployEngineRecentRows(recent) {
     };
   });
 }
+
+/** Histórico de execuções de um job (`JobRunHistory`). */
+export function jobRunRows(runs) {
+  return (runs || []).map((run) => {
+    const [label, kind] = jobRunStateLabel(run);
+    return {
+      id: run.id,
+      label,
+      kind,
+      startedAt: dateDayMonthHourMinute(run.started_at),
+      finishedAt: run.finished_at ? dateDayMonthHourMinute(run.finished_at) : "—",
+      exitCode: run.exit_code ?? "—",
+    };
+  });
+}

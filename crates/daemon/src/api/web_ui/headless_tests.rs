@@ -1726,7 +1726,7 @@ async fn job_card_shows_actions_and_warm_status() {
     );
     assert_eq!(
         eval_str(&page, BUTTONS).await,
-        r#"["✎ Edit","Run now","Warm","Variables and secrets","Remove"]"#,
+        r#"["Open","Run now","Warm","Variables and secrets","Remove"]"#,
         "job manual, parado e sem execução: sem pausar, cancelar nem logs"
     );
     assert!(
@@ -1796,7 +1796,7 @@ async fn job_card_shows_actions_and_warm_status() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
         eval_str(&page, BUTTONS).await,
-        r#"["✎ Edit","Cancel run","Warm","Rebuild (no cache)","View logs","Variables and secrets","Remove"]"#
+        r#"["Open","Cancel run","Warm","Rebuild (no cache)","View logs","Variables and secrets","Remove"]"#
     );
 
     assert_eq!(
@@ -3336,4 +3336,60 @@ async fn infra_screen_lists_previews_and_grants() {
         .expect("captura");
     }
     assert_eq!(errors(&page).await, Vec::<String>::new());
+}
+
+/// Tela do job (renomear grava só o nome) e a aba Jobs do serviço.
+#[tokio::test]
+async fn job_screen_and_service_jobs_tab() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let opened = eval_str(
+        &page,
+        &format!(
+            r#"(async () => {{
+                const s = Alpine.store('app');
+                const snapshot = {SNAPSHOT_JS};
+                const job = {{ id: 'job_1', project_id: 'prj_1', trigger_service_id: 'svc_1', name: 'migrator',
+                    compose: 'services: {{}}', main_service: 'main', env_vars: [], env_comments: [], enabled: true,
+                    recurrence: null, last_run_at: null, next_run_at: null }};
+                snapshot.jobs = [{{ job, project_name: 'acme', trigger_service_name: 'api', last_run: null, warm: null }}];
+                s.applySnapshot(snapshot);
+                window.__commands = [];
+                s.api.rpcChecked = async (command) => {{ window.__commands.push(command); return {{ ok: true, value: {{ JobRuns: [] }} }}; }};
+                s.refreshNow = async () => {{}};
+                s.view = 'schedules';
+                s.openJob('job_1');
+                await new Promise(r => setTimeout(r, 200));
+                await s.renameJob('job_1', '  novo ');
+                await s.loadJobRuns('job_1');
+                const commands = window.__commands.map(c => Object.keys(c)[0]).join();
+                const title = document.querySelector('[x-data="jobDetail"] input').value;
+                s.jobBack();
+                return [title, commands, s.view].join('|');
+            }})()"#
+        ),
+    )
+    .await;
+    assert_eq!(opened, "migrator|JobRename,JobRunHistory|schedules");
+
+    let linked = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            s.selectedServiceId = 'svc_1';
+            await new Promise(r => setTimeout(r, 100));
+            const d = Alpine.$data(document.querySelector('[x-data="serviceDetail"]'));
+            return d.linkedJobs.map(j => j.name).join();
+        })()"#,
+    )
+    .await;
+    assert_eq!(linked, "migrator");
+    assert_eq!(
+        errors(&page).await,
+        Vec::<String>::new(),
+        "sem erros de JS no console"
+    );
 }

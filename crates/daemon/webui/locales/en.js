@@ -1369,4 +1369,12 @@ export default {
   "Cancelar execução": "Cancel run",
   "Reconstruir (sem cache)": "Rebuild (no cache)",
   "Variáveis e secrets": "Variables and secrets",
+  "Nome do job salvo": "Job name saved",
+  "O que o job faz, quando rodar, o que ele apaga ou altera.": "What the job does, when to run it, what it deletes or changes.",
+  "Execuções": "Runs",
+  "SERVIÇO PRINCIPAL": "MAIN SERVICE",
+  "Este job ainda não rodou.": "This job has not run yet.",
+  "saída ": "exit ",
+  "LIGADOS A ESTE SERVIÇO": "LINKED TO THIS SERVICE",
+  "Nenhum outro job usa este serviço como gatilho.": "No other job uses this service as trigger.",
 };

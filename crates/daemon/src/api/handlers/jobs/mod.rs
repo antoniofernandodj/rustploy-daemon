@@ -6,6 +6,7 @@ pub mod job_delete;
 mod job_description_set;
 pub mod job_list;
 pub mod job_list_all;
+mod job_rename;
 pub mod job_run_cancel;
 pub mod job_run_history;
 pub mod job_run_now;
@@ -77,6 +78,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             job_id,
             description,
         } => job_description_set::handle(state, job_id, description).await,
+        Command::JobRename { job_id, name } => job_rename::handle(state, job_id, name).await,
         Command::JobList { project_id } => job_list::handle(state, project_id).await,
         Command::JobListAll => job_list_all::handle(state).await,
         Command::JobRunNow { id } => job_run_now::handle(state, id).await,

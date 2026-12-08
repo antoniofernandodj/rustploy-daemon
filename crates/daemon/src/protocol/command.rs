@@ -763,6 +763,11 @@ pub enum Command {
         job_id: String,
         description: String,
     },
+    /// Troca só o nome do job, sem reenviar o resto nem mexer no agendamento. Resposta: `Job`.
+    JobRename {
+        job_id: String,
+        name: String,
+    },
     /// Jobs de um único projeto (aba "Jobs" do projeto).
     JobList {
         project_id: String,

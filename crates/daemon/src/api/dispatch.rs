@@ -121,6 +121,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::JobCreate { .. } => "JobCreate",
         Command::JobUpdate { .. } => "JobUpdate",
         Command::JobDescriptionSet { .. } => "JobDescriptionSet",
+        Command::JobRename { .. } => "JobRename",
         Command::JobDelete { .. } => "JobDelete",
         Command::JobList { .. } => "JobList",
         Command::JobListAll => "JobListAll",
@@ -291,6 +292,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::JobCreate { .. }
         | Command::JobUpdate { .. }
         | Command::JobDescriptionSet { .. }
+        | Command::JobRename { .. }
         | Command::JobDelete { .. }
         | Command::JobList { .. }
         | Command::JobListAll

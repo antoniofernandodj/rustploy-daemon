@@ -1096,3 +1096,6 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 .job-card__stats { gap: 12px; }
 .job-card__stat { flex: 1; gap: 4px; }
 .proj-bar .page-head__title-input { flex: 1; min-width: 0; }
+
+.service-jobs { display: flex; flex-direction: column; gap: 12px; }
+.service-jobs > * { flex-shrink: 0; }
