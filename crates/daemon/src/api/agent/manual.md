@@ -64,6 +64,12 @@ O resultado de `tools/call` vem em `result.content[0].text` (JSON em texto) e
 também já decodificado em `result.structuredContent`. Erro da ferramenta vem
 com `result.isError: true` e a causa no texto — não como erro JSON-RPC.
 
+## Antes de criar ou publicar qualquer coisa
+
+Chame `deploy_guide` e siga o roteiro. Antes de subir banco, fila ou storage, veja `InfraList` e
+`ManagedDatabaseListAll` e **recomende reaproveitar** o que existe. **Oriente, não faça sozinho**: mostre o
+plano e só crie o que a pessoa aprovar.
+
 ## 3. As ferramentas
 
 | Ferramenta | Argumentos | Para quê |
@@ -78,6 +84,7 @@ com `result.isError: true` e a causa no texto — não como erro JSON-RPC.
 | `ingress_reconcile` | `service_id` (opcional) | recalcula as rotas sem redeploy |
 | `rpc` | `command` | **qualquer** `Command` do protocolo (seção 5) |
 | `manual` | — | este texto |
+| `deploy_guide` | — | **roteiro para subir um projeto**: leia antes de criar qualquer coisa |
 
 ### `deploy` — a que você mais vai usar
 
@@ -253,7 +260,7 @@ Comandos, por área (campos entre chaves):
   `SecretGenerate{project_id, service_id?, job_id?, name, kind?, length?, on_exists?}` — **o daemon sorteia
   o valor** e grava o secret cifrado; a resposta é `SecretGenerated{name, created, length, fingerprint}`,
   **nunca** o valor. `kind`: `Password` (padrão, `A-Za-z0-9`, 32 caracteres; seguro em URL, SQL e shell),
-  `Hex` (64; segredo de JWT/HMAC) ou `Base64Url` (43; tokens). `length` em caracteres, de 16 a 512.
+  `Hex` (64; segredo de JWT/HMAC) ou `Base64Url` (43; tokens). `length` em caracteres, de 16 a 512
   `on_exists`: `Fail` (padrão: recusa com `SecretExists`), `Keep` (mantém o atual e responde
   `created: false`: o "garanta que exista") ou `Replace` (troca o valor; quem usa só recebe o novo no próximo
   **deploy**, e o banco/broker **não** é avisado). `fingerprint` = 8 hex do SHA-256 do valor guardado, para

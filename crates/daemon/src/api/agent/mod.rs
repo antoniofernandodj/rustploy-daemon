@@ -19,6 +19,8 @@ use access_key::{AccessKey, KeyFormatError};
 /// O manual do agente — fonte única do texto servido em `GET /api/agent/manual`,
 /// nas `instructions` do MCP e no recurso `rustploy://manual`.
 pub const MANUAL: &str = include_str!("manual.md");
+/// Roteiro para subir um projeto (ferramenta `deploy_guide`).
+pub const DEPLOY_GUIDE: &str = include_str!("deploy_guide.md");
 
 /// `POST /api/login`: troca o token de conexão pelo token da API.
 ///

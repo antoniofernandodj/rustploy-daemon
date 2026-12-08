@@ -10,7 +10,7 @@ use crate::platform::secrets::SecretsManager;
 use crate::store::{self, Db};
 use anyhow::{Result, anyhow, bail};
 
-fn is_item(svc: &Service) -> bool {
+pub fn is_item(svc: &Service) -> bool {
     svc.spec.shared.as_ref().is_some_and(|s| s.infra)
 }
 

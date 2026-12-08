@@ -52,6 +52,14 @@ fn no_arguments() -> Value {
 
 pub const TOOLS: &[ToolSpec] = &[
     ToolSpec {
+        name: "deploy_guide",
+        description: "LEIA ANTES de criar ou publicar qualquer coisa (projeto, serviço, banco, \
+                      fila, job): roteiro para subir um repositório com segurança — o que ler \
+                      no código, reaproveitar a infra que já existe, segredos, e lint, testes, \
+                      migrações e seed em jobs. Oriente a pessoa e só execute o que ela aprovar.",
+        input_schema: no_arguments,
+    },
+    ToolSpec {
         name: "manual",
         description: "O manual completo do agente rustploy (markdown). Leia primeiro se \
                       o seu cliente não mostrou as instruções do servidor.",
@@ -171,6 +179,7 @@ pub const TOOLS: &[ToolSpec] = &[
 pub async fn call(state: &AppState, name: &str, args: &Value) -> Result<Value, ToolError> {
     match name {
         "manual" => Ok(json!({ "manual": super::MANUAL })),
+        "deploy_guide" => Ok(json!({ "guide": super::DEPLOY_GUIDE })),
         "status" => status(state).await,
         "list_services" => {
             let lista = service_index(&snapshot(state).await?);
@@ -327,6 +336,7 @@ pub async fn rpc(state: &AppState, command: Value) -> Result<Value, ToolError> {
         }
     }
     restaurar_mascaras(state, &mut cmd).await?;
+    let nova_instancia = produto_criado(&cmd);
     let mut resposta = serde_json::to_value(
         // No heap: o future do `dispatch` é enorme (um `match` com todo
         // handler), e aninhado no da ferramenta estourava a pilha da thread
@@ -344,7 +354,57 @@ pub async fn rpc(state: &AppState, command: Value) -> Result<Value, ToolError> {
         ));
     }
     redigir_resposta(&mut resposta);
+    if let Some(produto) = nova_instancia {
+        avisar_instancia_existente(state, &produto, &mut resposta).await;
+    }
     Ok(resposta)
+}
+
+/// O motor que um comando está subindo como instância nova (banco, fila ou storage).
+fn produto_criado(cmd: &Command) -> Option<String> {
+    match cmd {
+        Command::WizardCreate(req) | Command::InfraCreate(req)
+            if matches!(req.kind.as_str(), "database" | "broker" | "storage") =>
+        {
+            Some(req.id.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Se já havia uma instância compartilhada do mesmo motor, a resposta diz qual: vale mesmo para o
+/// agente que não leu o roteiro. Não desfaz nem recusa nada.
+async fn avisar_instancia_existente(state: &AppState, produto: &str, resposta: &mut Value) {
+    let novo = resposta["Service"]["id"].as_str().unwrap_or("").to_string();
+    let Ok(servicos) = crate::store::services::list_all(&state.db).await else {
+        return;
+    };
+    let existentes: Vec<String> = servicos
+        .iter()
+        .filter(|s| s.id != novo && (s.spec.shared.is_some() || crate::features::infra::is_item(s)))
+        .filter(|s| s.spec.product.as_deref() == Some(produto))
+        .map(|s| format!("{} ({})", s.spec.name, s.id))
+        .collect();
+    if existentes.is_empty() {
+        return;
+    }
+    // Redis não tem database por projeto: o que se concede é o acesso à instância.
+    let como = if produto == "redis" {
+        "dar ao projeto o acesso a ela (SharedAccessGrant)"
+    } else {
+        "criar um recurso nela (ManagedDatabaseCreate com deliver: true)"
+    };
+    if let Some(objeto) = resposta.as_object_mut() {
+        objeto.insert(
+            "aviso".into(),
+            json!(format!(
+                "Já havia instância compartilhada de {produto}: {}. Diga isso à pessoa: em geral \
+                 é melhor {como} e, se \
+                 ela concordar, apagar a instância que acabou de ser criada.",
+                existentes.join(", ")
+            )),
+        );
+    }
 }
 
 /// O agente só vê as envs mascaradas (`redigir`), e `ServiceUpdate`/`ProjectEnvSet` substituem
@@ -952,6 +1012,35 @@ mod tests {
         assert_eq!(lista[0]["description"], "Processa a fila de e-mails.");
         assert_eq!(lista[0]["description_truncated"], true);
         assert!(lista[1].get("description").is_none());
+    }
+
+    /// Todo exemplo de comando escrito no roteiro precisa ser um `Command` de verdade.
+    #[test]
+    fn exemplos_do_roteiro_sao_comandos_validos() {
+        let exemplos: Vec<&str> = crate::api::agent::DEPLOY_GUIDE
+            .split("```json\n")
+            .skip(1)
+            .filter_map(|bloco| bloco.split("```").next())
+            .collect();
+        assert_eq!(exemplos.len(), 2);
+        for exemplo in exemplos {
+            serde_json::from_str::<Command>(exemplo).unwrap_or_else(|e| panic!("{e}: {exemplo}"));
+        }
+    }
+
+    #[test]
+    fn so_banco_fila_e_storage_contam_como_instancia_nova() {
+        let criar = |kind: &str| -> Command {
+            serde_json::from_value(json!({"WizardCreate":
+                {"kind": kind, "id": "postgres", "project_id": "p", "name": "db"}}))
+            .unwrap()
+        };
+        assert_eq!(
+            produto_criado(&criar("database")).as_deref(),
+            Some("postgres")
+        );
+        assert_eq!(produto_criado(&criar("template")), None);
+        assert_eq!(produto_criado(&Command::JobListAll), None);
     }
 
     #[test]

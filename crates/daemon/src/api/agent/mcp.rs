@@ -109,7 +109,12 @@ fn initialize(params: &Value, server: &str) -> Value {
         "instructions": format!(
             "Este servidor MCP é o daemon rustploy em **{server}**. Se houver mais de \
              um rustploy registrado, confirme que é este o que o usuário pediu antes \
-             de qualquer ação que altere algo.\n\n{MANUAL}"
+             de qualquer ação que altere algo.\n\n\
+             **Antes de criar ou publicar qualquer coisa** (projeto, serviço, banco, job), \
+             chame a ferramenta `deploy_guide` e siga o roteiro. Em resumo: leia o \
+             repositório; veja o que já existe (`InfraList`) e reaproveite o banco, fila ou \
+             storage compartilhado; gere segredos com `SecretGenerate`; e **oriente, não \
+             faça sozinho** — mostre o plano e só execute o que a pessoa aprovar.\n\n{MANUAL}"
         ),
     })
 }
