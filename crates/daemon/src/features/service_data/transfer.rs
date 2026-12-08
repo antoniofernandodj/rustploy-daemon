@@ -177,12 +177,21 @@ pub async fn export(
     let has_db = found
         .iter()
         .any(|p| matches!(p.source, Source::Database(_)));
-    let stopped_by_us = stop && was_running && !has_db;
+    // Postgres compartilhado no ar: copiado sem parar (pará-lo derrubaria os apps que o usam).
+    let mut hot = None;
+    if was_running
+        && !has_db
+        && let [part] = found.as_slice()
+        && let Source::Named(volume) = &part.source
+    {
+        hot = super::hot_postgres::plan(&state.docker, &svc, volume).await;
+    }
+    let stopped_by_us = stop && was_running && !has_db && hot.is_none();
     if stopped_by_us {
         stop_service(&state, service_id).await?;
     }
 
-    let staged = stage_all(&svc, &found, workdir.path()).await;
+    let staged = stage_all(&svc, &found, hot.as_ref(), workdir.path()).await;
 
     // Religa antes de empacotar: o serviço não precisa esperar o tar externo.
     if stopped_by_us {
@@ -223,6 +232,7 @@ pub async fn export(
 async fn stage_all(
     svc: &crate::domain::Service,
     found: &[Part],
+    hot: Option<&super::hot_postgres::HotCopy>,
     dir: &Path,
 ) -> Result<Vec<StagedPart>> {
     let mut staged = Vec::new();
@@ -236,7 +246,10 @@ async fn stage_all(
             sp.engine = Some(t.engine.kind_id().into());
             sp.version = database::version_of(svc);
         }
-        read_part(&p.source, &path).await?;
+        match hot {
+            Some(h) => super::hot_postgres::copy_to(h, &path).await?,
+            None => read_part(&p.source, &path).await?,
+        }
         staged.push(sp);
     }
     Ok(staged)

@@ -7,6 +7,7 @@
 
 pub mod compose_volumes;
 pub mod database;
+mod hot_postgres;
 pub mod pack;
 pub mod parts;
 pub mod stream;
