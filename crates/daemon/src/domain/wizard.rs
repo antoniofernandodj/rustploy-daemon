@@ -14,6 +14,9 @@ pub struct WizardCreateReq {
     /// db kind_id / broker kind_id / template id (vazio p/ application/compose).
     #[serde(default)]
     pub id: String,
+    /// Ausente ou `null` vira vazio: a Infra (`InfraCreate`) ignora o campo, e o `WizardCreate`
+    /// recusa vazio no handler.
+    #[serde(default, deserialize_with = "null_as_empty")]
     pub project_id: String,
     pub name: String,
     #[serde(default)]
@@ -39,9 +42,25 @@ pub struct WizardCreateReq {
     pub expose_external: bool,
 }
 
+fn null_as_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::WizardCreateReq;
+
+    #[test]
+    fn project_id_nulo_ou_ausente_vira_vazio() {
+        for json in [
+            r#"{"kind":"database","id":"postgres","name":"db","project_id":null}"#,
+            r#"{"kind":"database","id":"postgres","name":"db"}"#,
+        ] {
+            let req: WizardCreateReq =
+                serde_json::from_str(json).expect("a Infra não manda projeto");
+            assert!(req.project_id.is_empty());
+        }
+    }
 
     #[test]
     fn so_kind_projeto_e_nome_sao_obrigatorios() {

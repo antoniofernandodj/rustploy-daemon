@@ -27,6 +27,9 @@ pub async fn catalog(search: String) -> RpResponse {
 /// `Secret(<chave>)` e o valor passa a viver cifrado em `ServiceInfra.secrets`. Serviços que já
 /// existem não são tocados: só mudam por ação manual.
 pub async fn create(state: AppState, req: WizardCreateReq) -> RpResponse {
+    if req.project_id.is_empty() {
+        return RpResponse::err("InvalidRequest", "informe o projeto do serviço");
+    }
     let spec = match wizard::build_spec(&req) {
         Ok(spec) => spec,
         Err(e) => return RpResponse::err("WizardError", e),

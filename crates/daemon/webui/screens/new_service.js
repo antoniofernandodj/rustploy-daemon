@@ -171,7 +171,7 @@ document.addEventListener("alpine:init", () => {
       return {
         kind,
         id: selectedId,
-        project_id: this.store.selectedProjectId,
+        project_id: this.store.selectedProjectId || "",
         name: "",
         app_name: "",
         db_name: "",
