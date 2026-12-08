@@ -70,6 +70,41 @@ function environmentNoteLabel(note) {
   }
 }
 
+/** O card de serviço, o mesmo na tela de um projeto e na Infra. */
+export function serviceCardView(store, entry) {
+  const metricsById = store.metricsById || {};
+  const warmById = store.serviceWarmById || {};
+
+          const service = entry.service;
+          const [label, kind] = serviceStatusLabelKind(service.status);
+          const metricsPoint = metricsById[service.id];
+          const container = primaryContainer(service);
+          const warm = warmById[service.id];
+          const [warmLabel, warmKind] = serviceWarmLabel(warm);
+          return {
+            hasWarm: !!warm,
+            warmLabel,
+            warmKind,
+            warmReason: warmReasonText(warm?.reason),
+            id: service.id,
+            name: service.spec.name,
+            description: descriptionFirstLine(service.spec.description),
+            // Clique na linha cortada abre um popover com o texto inteiro (como o card de projeto).
+            descriptionWhole: descriptionWhole(service.spec.description),
+            descriptionTruncated: descriptionFirstLine(service.spec.description) !== descriptionWhole(service.spec.description),
+            port: service.spec.port,
+            statusLabel: label,
+            statusKind: kind,
+            cpu: metricsPoint ? `${(metricsPoint.cpu_percent || 0).toFixed(1)}%` : "—",
+            mem: metricsPoint ? formatBytes(metricsPoint.mem_used_bytes) : "—",
+            containerName: container.name,
+            containerId: container.id,
+            containerNameFull: container.nameFull,
+            containerIdFull: container.idFull,
+            containerExtra: container.extra,
+          };
+}
+
 document.addEventListener("alpine:init", () => {
   Alpine.data("projectDetail", () => ({
     get store() {
@@ -383,42 +418,9 @@ document.addEventListener("alpine:init", () => {
 
     get services() {
       const store = this.store;
-      const projectId = store.selectedProjectId;
-      const services = (store.snap && store.snap.services) || [];
-      const metricsById = store.metricsById || {};
-      const warmById = store.serviceWarmById || {};
-      return services
-        .filter((entry) => entry.service.spec.project_id === projectId)
-        .map((entry) => {
-          const service = entry.service;
-          const [label, kind] = serviceStatusLabelKind(service.status);
-          const metricsPoint = metricsById[service.id];
-          const container = primaryContainer(service);
-          const warm = warmById[service.id];
-          const [warmLabel, warmKind] = serviceWarmLabel(warm);
-          return {
-            hasWarm: !!warm,
-            warmLabel,
-            warmKind,
-            warmReason: warmReasonText(warm?.reason),
-            id: service.id,
-            name: service.spec.name,
-            description: descriptionFirstLine(service.spec.description),
-            // Clique na linha cortada abre um popover com o texto inteiro (como o card de projeto).
-            descriptionWhole: descriptionWhole(service.spec.description),
-            descriptionTruncated: descriptionFirstLine(service.spec.description) !== descriptionWhole(service.spec.description),
-            port: service.spec.port,
-            statusLabel: label,
-            statusKind: kind,
-            cpu: metricsPoint ? `${(metricsPoint.cpu_percent || 0).toFixed(1)}%` : "—",
-            mem: metricsPoint ? formatBytes(metricsPoint.mem_used_bytes) : "—",
-            containerName: container.name,
-            containerId: container.id,
-            containerNameFull: container.nameFull,
-            containerIdFull: container.idFull,
-            containerExtra: container.extra,
-          };
-        });
+      return ((store.snap && store.snap.services) || [])
+        .filter((entry) => entry.service.spec.project_id === store.selectedProjectId)
+        .map((entry) => serviceCardView(store, entry));
     },
 
     get canDelete() {

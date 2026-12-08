@@ -82,6 +82,11 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             delete_volumes,
             delete_external_volumes,
         } => {
+            if let Ok(Some(svc)) = crate::store::services::get(&state.db, &id).await
+                && let Err(e) = crate::features::infra::ensure_item_unused(&state.db, &svc).await
+            {
+                return RpResponse::err("InUse", e.to_string());
+            }
             let response = crate::features::services::delete::handle(
                 state.services_ctx(),
                 id,

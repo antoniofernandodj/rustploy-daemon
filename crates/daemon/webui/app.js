@@ -338,6 +338,7 @@ document.addEventListener("alpine:init", () => {
     serviceReleases: [], // Vec<Release> (ReleaseList): o "v12" de cada deploy que chegou a Live
     releaseDiff: null, // { release, diff } aberto na janela "Comparar"; null = fechada
     serviceTab: "general",
+    infraWizard: false,
     serviceMessage: "",
     serviceLoading: false,
     serviceLogLines: [],
@@ -767,7 +768,9 @@ document.addEventListener("alpine:init", () => {
     // ── Services ─────────────────────────────────────────────────────
 
     /** `step` opcional: "import" abre direto no passo Importar (ícone do card). */
+    /** `step` "infra": o mesmo wizard, só com banco, broker e armazenamento. */
     openNewService(step) {
+      this.infraWizard = step === "infra";
       window.dispatchEvent(new CustomEvent("newservice-reset", { detail: { step } }));
       this.showNewService = true;
     },
@@ -811,8 +814,14 @@ document.addEventListener("alpine:init", () => {
      * `req.kind`. Usado por Compose/Database/Broker/Template: o backend gera
      * o compose e as env vars corretas (mesma lógica do client iced). */
     async wizardCreate(createRequest) {
-      const wizardCreateResponse = await this.api.rpcChecked({ WizardCreate: createRequest });
+      const infra = this.infraWizard;
+      const wizardCreateResponse = await this.api.rpcChecked(infra ? { InfraCreate: createRequest } : { WizardCreate: createRequest });
       if (wizardCreateResponse.ok) {
+        const item = wizardCreateResponse.value?.Service;
+        if (infra && item) {
+          const deployResponse = await this.api.rpcChecked({ DeployStart: { service_id: item.id, spec_override: null } });
+          if (!deployResponse.ok) this.toastError(deployResponse.error);
+        }
         this.toastOk(t("serviço criado"));
         await this.refreshNow();
         this.closeNewService();

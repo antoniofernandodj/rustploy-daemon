@@ -1088,3 +1088,5 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 
 /* Infra: os painéis (novo, prévia) não encolhem com a lista abaixo. */
 .infra__panel { flex-shrink: 0; }
+
+.infra__group { gap: 10px; margin-bottom: 16px; flex-shrink: 0; }

@@ -327,6 +327,12 @@ pub async fn delete(state: AppState, id: String) -> RpResponse {
         Ok(None) => return RpResponse::err("NotFound", "database not found"),
         Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
     };
+    if let Ok(Some(svc)) = store::services::get(&state.db, &row.server_service_id).await
+        && let Err(e) =
+            crate::features::infra::ensure_not_in_use(&state.db, &svc, &row.project_id).await
+    {
+        return RpResponse::err("InUse", e.to_string());
+    }
     // Bucket: só o registro sai; o bucket e os objetos ficam no armazenamento.
     // Vhost: removido com o usuário (apaga filas e mensagens).
     if let Ok(Some(svc)) = store::services::get(&state.db, &row.server_service_id).await

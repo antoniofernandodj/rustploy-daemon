@@ -3276,8 +3276,8 @@ async fn links_section_lists_options_saves_and_confirms() {
     assert_eq!(consumers, r#"["svc_worker"]"#);
 }
 
-/// Seção Infra: agrupa os itens, mostra a prévia antes de adotar, manda `deliver: true` ao dar
-/// acesso e esconde da lista de projetos o que só hospeda infra.
+/// Seção Infra: cards só nas categorias com item, prévia antes de adotar, aba Acessos do item
+/// (excluir travado com serviço no ar, `deliver: true` ao dar acesso) e o wizard em modo infra.
 #[tokio::test]
 async fn infra_screen_lists_previews_and_grants() {
     let addr = spawn_static_server().await;
@@ -3290,10 +3290,17 @@ async fn infra_screen_lists_previews_and_grants() {
             const s = Alpine.store('app');
             window.__rpc = [];
             s.snap.projects.push({ id: 'prj_i', name: 'infra', infra_host: true, env_vars: [] });
+            const pg = JSON.parse(JSON.stringify(s.snap.services[0]));
+            pg.service.id = 'svc_pg';
+            Object.assign(pg.service.spec, { name: 'pg-central', project_id: 'prj_i', product: 'postgres',
+                shared: { accept_links: true, infra: true }, source: { Compose: { content: 'services: {}' } } });
+            s.snap.services.push(pg);
             const item = { service_id: 'svc_pg', project_id: 'prj_i', name: 'pg-central', product: 'postgres',
                 category: 'Database', resource_kind: 'Database', status: 'Running', project_ids: ['prj_1'],
+                running_by_project: { prj_1: ['api'] },
                 resources: [{ id: 'mdb_1', name: 'gestao', project_id: 'prj_1', env_var: 'DATABASE_URL', deliver: false }] };
-            s.api.rpc = async (c) => c === 'InfraList' ? { ok: true, value: { Infra: [item] } } : { ok: false };
+            s.api.rpc = async (c) => c === 'InfraList' ? { ok: true, value: { Infra: [item] } }
+                : c.ServiceGet ? { ok: true, value: { Service: pg.service } } : { ok: false };
             s.api.rpcChecked = async (c) => {
                 window.__rpc.push(c);
                 if (c.InfraAdoptPlan) return { ok: true, value: { InfraAdoptPlan: { service_id: 'x', changes: ['muda'], unchanged: ['id'], blockers: [] } } };
@@ -3309,17 +3316,43 @@ async fn infra_screen_lists_previews_and_grants() {
     let d = "Alpine.$data(document.querySelector('[x-data=\"infraScreen\"]'))";
     let got = eval_str(
         &page,
-        &format!("(async () => {{ const d = {d}; await d.load(); await d.planAdopt('svc_x'); d.forms.svc_pg = {{ name: ' rdo ', projectId: 'prj_1' }}; await d.addResource(d.items[0]); return JSON.stringify({{ groups: d.groups.map(g => g.items.length), projects: d.projects.map(p => p.id), plan: !!d.adopt, create: window.__rpc.find(c => c.ManagedDatabaseCreate).ManagedDatabaseCreate, adopted: window.__rpc.some(c => c.InfraAdopt) }}); }})()"),
+        &format!("(async () => {{ const d = {d}; await d.load(); await d.planAdopt('svc_x'); return JSON.stringify({{ groups: d.groups.map(g => [g.id, g.cards.length]), canDelete: d.canDeleteItem('svc_pg'), plan: !!d.adopt, adopted: window.__rpc.some(c => c.InfraAdopt) }}); }})()"),
     )
     .await;
     let v: serde_json::Value = serde_json::from_str(&got).unwrap();
-    assert_eq!(v["groups"], serde_json::json!([1, 0, 0]));
-    assert_eq!(v["projects"], serde_json::json!(["prj_1"]));
+    assert_eq!(
+        v["groups"],
+        serde_json::json!([["Database", 1]]),
+        "categoria vazia não aparece"
+    );
+    assert_eq!(v["canDelete"], false, "há serviço no ar usando");
     assert_eq!(v["plan"], true);
     assert_eq!(v["adopted"], false, "a prévia não adota sozinha");
+    assert!(visible(&page, "[x-data=\"infraScreen\"] .card__title").await);
+
+    page.evaluate("(async () => { const s = Alpine.store('app'); await s.openService('svc_pg'); s.setServiceTab('access'); })()")
+        .await
+        .expect("abre o item");
+    assert!(visible(&page, "[x-data=\"infraAccess\"] .env__key").await);
+    let got = eval_str(
+        &page,
+        "(async () => { const d = Alpine.$data(document.querySelector('[x-data=\"infraAccess\"]')); await d.load(); d.projectId = 'prj_1'; d.name = ' rdo '; await d.grant(); return JSON.stringify({ projects: d.projects.map(p => p.id), locked: d.rows[0].lockedBy !== '', create: window.__rpc.find(c => c.ManagedDatabaseCreate).ManagedDatabaseCreate }); })()",
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&got).unwrap();
+    assert_eq!(v["projects"], serde_json::json!(["prj_1"]));
+    assert_eq!(v["locked"], true);
     assert_eq!(v["create"]["name"], "rdo");
     assert_eq!(v["create"]["deliver"], true);
-    assert!(visible(&page, "[x-data=\"infraScreen\"] .env__key").await);
+    page.evaluate("Alpine.store('app').openNewService('infra')")
+        .await
+        .expect("wizard de infra");
+    let tipos = eval_str(
+        &page,
+        "(async () => { await new Promise(r => setTimeout(r, 300)); return String([...document.querySelectorAll('[x-data=\"newService\"] .kv-list__row')].filter(e => e.offsetParent !== null || getComputedStyle(e).display !== 'none' && e.getClientRects().length).length); })()",
+    )
+    .await;
+    assert_eq!(tipos, "3", "só banco, broker e armazenamento");
     if let Ok(dir) = std::env::var("RUSTPLOY_SHOTS") {
         page.save_screenshot(
             chromiumoxide::page::ScreenshotParams::builder().build(),

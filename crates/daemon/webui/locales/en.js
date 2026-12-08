@@ -1355,4 +1355,9 @@ export default {
   "Os serviços do projeto deixam de alcançar este item.": "The project's services can no longer reach this item.",
   "acesso revogado": "access revoked",
   "Vem da Infra: ": "From Infra: ",
+  "Nenhum item de infra ainda.": "No infra item yet.",
+  "Novo item": "New item",
+  "NOVO ITEM DE INFRA": "NEW INFRA ITEM",
+  "Acessos": "Access",
+  "em uso por: {0}": "in use by: {0}",
 };

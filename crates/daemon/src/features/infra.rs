@@ -14,11 +14,51 @@ fn is_item(svc: &Service) -> bool {
     svc.spec.shared.as_ref().is_some_and(|s| s.infra)
 }
 
+/// Serviços no ar do projeto `project_id`, fora o próprio item.
+fn running_in(all: &[Service], project_id: &str, item_id: &str) -> Vec<String> {
+    all.iter()
+        .filter(|s| s.spec.project_id == project_id && s.id != item_id)
+        .filter(|s| crate::features::service_data::is_running(&s.status))
+        .map(|s| s.spec.name.clone())
+        .collect()
+}
+
+/// Recusa excluir o que `project_id` usa do item enquanto houver serviço dele no ar. Só vale para
+/// itens da Infra; os demais compartilhamentos se comportam como antes.
+pub async fn ensure_not_in_use(db: &Db, item: &Service, project_id: &str) -> Result<()> {
+    if !is_item(item) {
+        return Ok(());
+    }
+    let names = running_in(&store::services::list_all(db).await?, project_id, &item.id);
+    if !names.is_empty() {
+        bail!(
+            "há serviço no ar usando \"{}\": {}. Pare antes de excluir",
+            item.spec.name,
+            names.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// O mesmo para o item inteiro: nenhum projeto com acesso pode ter serviço no ar.
+pub async fn ensure_item_unused(db: &Db, item: &Service) -> Result<()> {
+    if !is_item(item) {
+        return Ok(());
+    }
+    for (server, project_id) in store::shared_access::all(db).await? {
+        if server == item.id {
+            ensure_not_in_use(db, item, &project_id).await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
     let access = store::shared_access::all(db).await?;
     let mut out = Vec::new();
-    for svc in store::services::list_all(db).await? {
-        if !is_item(&svc) {
+    let all = store::services::list_all(db).await?;
+    for svc in &all {
+        if !is_item(svc) {
             continue;
         }
         let Some((category, resource_kind)) = infra_kind(svc.spec.product.as_deref()) else {
@@ -43,6 +83,12 @@ pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
             category,
             resource_kind,
             status: svc.status.to_string(),
+            running_by_project: access
+                .iter()
+                .filter(|(server, _)| *server == svc.id)
+                .map(|(_, p)| (p.clone(), running_in(&all, p, &svc.id)))
+                .filter(|(_, names)| !names.is_empty())
+                .collect(),
             resources,
             project_ids: access
                 .iter()
@@ -280,6 +326,34 @@ mod tests {
 
         release(&db, "svc_pg").await.unwrap();
         assert!(db.infra().snapshot() == before, "voltar restaura o estado");
+    }
+
+    #[tokio::test]
+    async fn nao_exclui_o_que_um_servico_no_ar_usa() {
+        let db = estado().await;
+        db.seed_service_for_test("prj_app", "svc_api");
+        let item = || async { store::services::get(&db, "svc_pg").await.unwrap().unwrap() };
+        let running = crate::domain::ServiceStatus::Running;
+        store::services::update_status(&db, "svc_api", &running, None)
+            .await
+            .unwrap();
+        // fora da Infra: como sempre foi
+        ensure_not_in_use(&db, &item().await, "prj_app")
+            .await
+            .unwrap();
+        adopt(&db, "svc_pg").await.unwrap();
+        assert!(
+            ensure_not_in_use(&db, &item().await, "prj_app")
+                .await
+                .is_err()
+        );
+        let stopped = crate::domain::ServiceStatus::Stopped;
+        store::services::update_status(&db, "svc_api", &stopped, None)
+            .await
+            .unwrap();
+        ensure_not_in_use(&db, &item().await, "prj_app")
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

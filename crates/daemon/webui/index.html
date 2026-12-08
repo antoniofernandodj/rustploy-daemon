@@ -777,31 +777,8 @@
           </select>
           <column class="u-grow"></column>
           <button class="btn btn--ghost btn--xs" type="button" @click="load()" x-t>Atualizar</button>
-          <button class="btn btn--primary btn--sm" type="button" @click="openNew()" x-t>Novo</button>
+          <button class="btn btn--primary btn--sm" type="button" @click="store.openNewService('infra')" x-t>Novo item</button>
         </row>
-        <template x-if="draft">
-          <column class="panel route-editor infra__panel">
-            <row class="route-editor__rule">
-              <select class="field__input route-editor__service" x-model="draft.category" @change="draft.engine = ''">
-                <option value="database" x-t>Banco</option>
-                <option value="broker" x-t>Broker ou cache</option>
-                <option value="storage" x-t>Armazenamento</option>
-              </select>
-              <select class="field__input route-editor__service" x-model="draft.engine">
-                <option value="" x-t>motor</option>
-                <template x-for="engine in engines" :key="engine.id">
-                  <option :value="engine.id" x-text="engine.label"></option>
-                </template>
-              </select>
-              <input class="field__input route-editor__service" type="text" x-model="draft.name" placeholder="nome" x-t:placeholder />
-            </row>
-            <row class="release-diff__actions">
-              <column class="u-grow"></column>
-              <button class="btn btn--ghost btn--sm" type="button" @click="draft = null" x-t>Cancelar</button>
-              <button class="btn btn--primary btn--sm" type="button" @click="create()" x-t>Criar</button>
-            </row>
-          </column>
-        </template>
         <template x-if="adopt">
           <column class="panel route-editor infra__panel">
             <text class="u-label-cap" x-t>O que muda</text>
@@ -816,49 +793,88 @@
             </row>
           </column>
         </template>
+        <text class="u-muted" x-show="items.length === 0" x-t>Nenhum item de infra ainda.</text>
         <column class="u-fill-all">
-          <column class="volumes-list">
-            <template x-for="group in groups" :key="group.id">
-              <column class="environments__pair">
-                <text class="u-label-cap" x-text="$t(group.label)"></text>
-                <text class="u-muted" x-show="group.items.length === 0" x-t>Nenhum item.</text>
-                <template x-for="item in group.items" :key="item.service_id">
-                  <column class="panel">
-                    <row class="environments__pair-head">
-                      <text class="env__key" x-text="item.name"></text>
-                      <text class="u-muted u-grow" x-text="item.product + ' · ' + item.status"></text>
-                      <button class="btn btn--ghost btn--xs" type="button" @click="store.openService(item.service_id)" x-t>Abrir</button>
-                      <button class="btn btn--ghost btn--xs" type="button" @click="release(item)" x-t>Tirar da Infra</button>
+          <template x-for="group in groups" :key="group.id">
+            <column class="infra__group">
+              <text class="u-label-cap" x-text="$t(group.label)"></text>
+              <column class="grid">
+                <template x-for="service in group.cards" :key="service.id">
+                  <column class="card" :class="descriptionOpenId === service.id && 'card--popover-open'">
+                <!-- Como components/service_card.component.gv: nome:porta à esquerda,
+                     selos à direita (pendente, quente/frio, status). -->
+                <row class="card__head">
+                  <row class="card__name-row">
+                    <text class="card__title" x-text="service.name"></text>
+                    <text class="card__port" x-text="':' + service.port"></text>
+                  </row>
+                  <row class="card__badges">
+                    <row class="badge" x-show="$store.app.stateGitPendingDeploy(service.id)"
+                         :title="$t('Um commit do repositório mudou este serviço. O que está rodando só acompanha no próximo deploy.')">
+                      <text class="status-dot state-cell--warn">◆</text>
+                      <text class="badge__label state-cell--warn" x-t>mudança pendente de deploy</text>
                     </row>
-                    <template x-for="resource in item.resources" :key="resource.id">
-                      <row class="environments__pair-head">
-                        <text x-text="resource.name"></text>
-                        <text class="u-muted u-grow" x-text="projectName(resource.project_id) + ' · ' + resource.env_var"></text>
-                        <button class="btn btn--danger btn--xs" type="button" @click="removeResource(item, resource)" x-t>Apagar</button>
-                      </row>
-                    </template>
-                    <template x-for="projectId in accessOnly(item)" :key="projectId">
-                      <row class="environments__pair-head">
-                        <text class="u-muted u-grow" x-text="projectName(projectId)"></text>
-                        <button class="btn btn--danger btn--xs" type="button" @click="revoke(item, projectId)" x-t>Revogar</button>
-                      </row>
-                    </template>
-                    <text class="u-muted" x-show="item.resource_kind === 'Bucket'" x-t>A chave entregue é a da instância: ela alcança todos os buckets dela.</text>
-                    <row class="route-editor__rule">
-                      <input class="field__input route-editor__service" type="text" x-show="item.resource_kind !== 'Instance'" x-model="forms[item.service_id].name" :placeholder="resourceLabel(item)" />
-                      <select class="field__input route-editor__service" x-model="forms[item.service_id].projectId">
-                        <option value="" x-t>projeto</option>
-                        <template x-for="project in projects" :key="project.id">
-                          <option :value="project.id" x-text="project.name"></option>
-                        </template>
-                      </select>
-                      <button class="btn btn--ghost btn--sm" type="button" @click="addResource(item)" x-t>Dar acesso</button>
+                    <row class="badge" x-show="service.hasWarm" :title="service.warmReason">
+                      <text class="status-dot" :class="'state-cell--' + service.warmKind">◐</text>
+                      <text class="badge__label" :class="'state-cell--' + service.warmKind" x-text="service.warmLabel"></text>
                     </row>
+                    <row class="badge">
+                      <text class="status-dot" :class="'state-cell--' + service.statusKind">●</text>
+                      <text class="badge__label" :class="'state-cell--' + service.statusKind" x-text="service.statusLabel"></text>
+                    </row>
+                  </row>
+                </row>
+                <!-- Descrição cortada: clicar abre um popover com o texto inteiro
+                     (mesmo mecanismo do cartão de projeto). Fecha no clique fora e no Esc. -->
+                <column class="description-popover__anchor" x-show="service.descriptionTruncated"
+                        @click.outside="if (descriptionOpenId === service.id) descriptionOpenId = null"
+                        @keydown.escape.window="descriptionOpenId = null">
+                  <text class="card__description card__description--truncated" x-text="service.description"
+                        @click="descriptionOpenId = descriptionOpenId === service.id ? null : service.id"></text>
+                  <column class="description-popover" x-show="descriptionOpenId === service.id" x-cloak>
+                    <text class="description-popover__text" x-text="service.descriptionWhole"></text>
                   </column>
+                </column>
+                <text class="card__description" x-show="service.description && !service.descriptionTruncated" x-text="service.description"></text>
+                <row class="card__container">
+                  <button class="btn--copy-mini" type="button" title="Copiar nome" x-t:title x-show="service.containerNameFull"
+                    @click="$store.app.copyText(service.containerNameFull, 'nome')">⧉</button>
+                  <text class="u-muted" x-text="'name: ' + service.containerName"></text>
+                </row>
+                <row class="card__container">
+                  <button class="btn--copy-mini" type="button" title="Copiar id" x-t:title x-show="service.containerIdFull"
+                    @click="$store.app.copyText(service.containerIdFull, 'id')">⧉</button>
+                  <text class="u-muted" x-text="'id: ' + service.containerId"></text>
+                  <text class="u-muted" x-show="service.containerExtra" x-text="'extra: ' + service.containerExtra"></text>
+                </row>
+                <hr class="rule" />
+                <row class="card__stats">
+                  <column class="card__stat">
+                    <text class="u-label-cap">CPU</text>
+                    <text class="card__stat-num" x-text="service.cpu"></text>
+                  </column>
+                  <column class="card__stat">
+                    <text class="u-label-cap">MEM</text>
+                    <text class="card__stat-num" x-text="service.mem"></text>
+                  </column>
+                </row>
+                <button class="card__action card__action--open" type="button" style="width:100%"
+                        @click="store.openService(service.id)" x-t>Abrir ›</button>
+                <row class="card__actions">
+                  <button class="card__action card__action--icon card__action--deploy" type="button" title="Deploy" aria-label="Deploy do serviço" x-t:aria-label
+                          @click="store.deployServiceFromList(service.id)">▶</button>
+                  <button class="card__action card__action--icon" type="button" title="Parar" x-t:title aria-label="Parar serviço" x-t:aria-label
+                          @click="store.stopService(service.id)">■</button>
+                  <button class="card__action card__action--icon card__action--icon-danger" type="button" title="Remover" x-t:title aria-label="Remover serviço" x-t:aria-label
+                          x-show="canDeleteItem(service.id)" @click="removeItem(service.id)">✕</button>
+                  <button class="card__action card__action--icon" type="button" title="Exportar serviço (arquivo para recriá-lo em outro servidor)" x-t:title
+                          aria-label="Exportar serviço" x-t:aria-label @click="store.openExportWin(service.id)">⇪</button>
+                </row>
+              </column>
                 </template>
               </column>
-            </template>
-          </column>
+            </column>
+          </template>
         </column>
       </column>
 
@@ -3205,7 +3221,7 @@
               @newservice-reset.window="reset($event)">
         <column class="modal__box" x-win="'new_service'" data-w="760" data-h="640">
         <row class="modal__head">
-          <text class="u-label-cap" x-t>NOVO SERVIÇO</text>
+          <text class="u-label-cap" x-text="$store.app.infraWizard ? $t('NOVO ITEM DE INFRA') : $t('NOVO SERVIÇO')"></text>
           <button class="btn btn--ghost" type="button" @click="cancel()" x-t>Fechar</button>
         </row>
         <column class="modal__body" style="gap:14px">
@@ -3219,7 +3235,7 @@
         <column class="form-panel" x-show="step === 'pick_type'">
           <text class="u-label-cap" x-t>ESCOLHA O TIPO DE SERVIÇO</text>
           <column class="kv-list">
-            <row class="kv-list__row">
+            <row class="kv-list__row" x-show="!$store.app.infraWizard">
               <column class="page-head__titles">
                 <text class="env__key">Application</text>
                 <text class="u-muted" x-t>Web app via Git ou imagem</text>
@@ -3247,21 +3263,21 @@
               </column>
               <button class="btn btn--primary" type="button" @click="gotoStorage()" x-t>Selecionar ›</button>
             </row>
-            <row class="kv-list__row">
+            <row class="kv-list__row" x-show="!$store.app.infraWizard">
               <column class="page-head__titles">
                 <text class="env__key">Compose</text>
                 <text class="u-muted" x-t>Stack Docker Compose</text>
               </column>
               <button class="btn btn--primary" type="button" @click="gotoCompose()" x-t>Selecionar ›</button>
             </row>
-            <row class="kv-list__row">
+            <row class="kv-list__row" x-show="!$store.app.infraWizard">
               <column class="page-head__titles">
                 <text class="env__key">Template</text>
                 <text class="u-muted" x-t>A partir de um preset</text>
               </column>
               <button class="btn btn--primary" type="button" @click="gotoTemplate()" x-t>Selecionar ›</button>
             </row>
-            <row class="kv-list__row">
+            <row class="kv-list__row" x-show="!$store.app.infraWizard">
               <column class="page-head__titles">
                 <text class="env__key" x-t>Importar</text>
                 <text class="u-muted" x-t>Recriar um serviço exportado de outro servidor</text>
@@ -3757,7 +3773,8 @@
         <row class="service__head">
           <column class="page-head__titles">
             <row class="service__title-row">
-              <button class="btn btn--ghost" type="button" @click="store.nav('project')" x-text="'‹ ' + projectName"></button>
+              <button class="btn btn--ghost" type="button" x-show="!svc?.spec.shared?.infra" @click="store.nav('project')" x-text="'‹ ' + projectName"></button>
+              <button class="btn btn--ghost" type="button" x-show="svc?.spec.shared?.infra" @click="store.nav('infra')">‹ Infra</button>
               <!-- Título = input sem borda: edita o nome no lugar, sem botão (grava
                    0,5 s depois da última tecla — serviceDetail.titleInput), como na GUI. -->
               <input class="page-head__title-input service__title" type="text" x-model="titleDraft"
@@ -3839,7 +3856,9 @@
               <button type="button" :class="store.serviceTab === 'deployments' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('deployments')">Deployments</button>
               <!-- Ordem da GUI (service.component.gv): Databases, Migrar, Dados. -->
-              <button type="button" x-show="showDatabasesTab" :class="store.serviceTab === 'databases' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+              <button type="button" x-show="svc.spec.shared?.infra" :class="store.serviceTab === 'access' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                      @click="store.setServiceTab('access')" x-t>Acessos</button>
+              <button type="button" x-show="showDatabasesTab && !svc.spec.shared?.infra" :class="store.serviceTab === 'databases' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('databases')">Databases</button>
               <button type="button" x-show="canMigrate" :class="store.serviceTab === 'migrar' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
                       @click="store.setServiceTab('migrar')" x-t>Migrar</button>
@@ -4116,6 +4135,39 @@
             </column>
 
             <!-- Connection (valores copiáveis) -->
+            <template x-if="store.serviceTab === 'access'">
+              <column class="form-panel form-panel--stack" x-data="infraAccess">
+                <text class="u-muted" x-t>Todos os serviços de um projeto com acesso recebem a variável no próximo deploy.</text>
+                <template x-if="item">
+                  <column style="gap:10px">
+                    <row class="route-editor__rule">
+                      <select class="field__input route-editor__service" x-model="projectId">
+                        <option value="" x-t>projeto</option>
+                        <template x-for="project in projects" :key="project.id">
+                          <option :value="project.id" x-text="project.name"></option>
+                        </template>
+                      </select>
+                      <input class="field__input route-editor__service" type="text" x-show="item.resource_kind !== 'Instance'" x-model="name" :placeholder="resourceLabel" />
+                      <button class="btn btn--primary btn--sm" type="button" @click="grant()" x-t>Dar acesso</button>
+                    </row>
+                    <text class="u-muted" x-show="item.resource_kind === 'Bucket'" x-t>A chave entregue é a da instância: ela alcança todos os buckets dela.</text>
+                    <template x-for="row in rows" :key="row.key">
+                      <row class="environments__pair-head">
+                        <text class="env__key" x-text="row.title"></text>
+                        <text class="u-muted u-grow" x-text="row.detail"></text>
+                        <text class="u-warn" x-show="row.lockedBy" x-text="row.lockedBy"></text>
+                        <button class="btn btn--danger btn--xs" type="button" x-show="!row.lockedBy && row.resource" @click="removeResource(row.resource)" x-t>Apagar</button>
+                        <button class="btn btn--danger btn--xs" type="button" x-show="!row.lockedBy && !row.resource" @click="revoke(row.projectId)" x-t>Revogar</button>
+                      </row>
+                    </template>
+                    <row class="release-diff__actions">
+                      <column class="u-grow"></column>
+                      <button class="btn btn--ghost btn--sm" type="button" @click="release()" x-t>Tirar da Infra</button>
+                    </row>
+                  </column>
+                </template>
+              </column>
+            </template>
             <column class="kv-list" x-show="store.serviceTab === 'connection'">
               <row class="kv-list__row">
                 <text class="kv-list__key" x-t>Container port</text>

@@ -48,6 +48,10 @@ pub struct InfraItem {
     pub resources: Vec<InfraResource>,
     /// Projetos que alcançam a instância (rede).
     pub project_ids: Vec<String>,
+    /// Por projeto com acesso, os serviços **no ar** que usam este item. Enquanto houver algum, o
+    /// recurso e o acesso desse projeto não podem ser excluídos.
+    #[serde(default)]
+    pub running_by_project: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
