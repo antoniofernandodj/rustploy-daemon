@@ -96,8 +96,9 @@
             { v: 'infra', label: 'Infra', icon: '◈' } ] } ],
         on(it) {
           const v = $store.app.view;
-          // Um item de infra usa a tela de serviço: aí quem fica destacado é Infra.
-          if (v === 'service' && $store.app.serviceDetail?.spec.shared?.infra) return it.v === 'infra';
+          // A tela do job é de quem a abriu; um item de infra usa a tela de serviço.
+          if (v === 'job') return it.v === $store.app.jobSection;
+          if (v === 'service') return it.v === $store.app.serviceSection;
           return v === it.v || (it.also || []).includes(v);
         }
       }">
@@ -1399,8 +1400,6 @@
                           title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
                   <button class="card__action card__action--icon" type="button" x-show="row.lastRunId"
                           title="Ver logs" x-t:title @click="store.openJobLogs(row.lastRunId)">≡</button>
-                  <button class="card__action card__action--icon" type="button"
-                          title="Variáveis e secrets" x-t:title @click="store.openJobEnv(row.id)">🔑</button>
                   <button class="card__action card__action--icon card__action--danger" type="button"
                           title="Remover" x-t:title @click="store.jobDelete(row.id)">✕</button>
                 </row>
@@ -1413,7 +1412,7 @@
       <!-- ── Tela de um job ─────────────────────────────────────────── -->
       <column class="content" x-data="jobDetail" x-show="$store.app.view === 'job'">
         <template x-if="$store.app.view === 'job' && job && row">
-          <column class="u-fill-all">
+          <column class="job-screen">
             <row class="env__add">
               <button class="btn btn--ghost btn--sm" type="button" @click="store.jobBack()" x-t>‹ Voltar</button>
               <input class="page-head__title-input service__title" type="text" spellcheck="false" :value="job.name" :readonly="store.jobNameReadonly"
@@ -1435,161 +1434,120 @@
                       @input.debounce.500ms="store.describeJob(job.id, $event.target.value)"></textarea>
             <row class="tabs">
               <button type="button" :class="store.jobTab === 'general' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.jobTab = 'general'" x-t>General</button>
-              <button type="button" class="tabs__tab" @click="store.openJobEnv(job.id)" x-t>Variáveis e secrets</button>
+              <button type="button" :class="store.jobTab === 'env' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.jobTab = 'env'" x-t>Variáveis e secrets</button>
               <button type="button" :class="store.jobTab === 'runs' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.loadJobRuns(job.id)" x-t>Execuções</button>
               <button type="button" :class="store.jobTab === 'advanced' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.jobTab = 'advanced'" x-t>Advanced</button>
             </row>
-            <column class="form-panel" x-show="store.jobTab === 'general'">
-              <text class="u-label-cap" x-t>RECORRÊNCIA</text>
-              <text class="u-muted" x-text="row.recurrence + ' · ' + row.nextRunAt"></text>
-              <text class="u-label-cap" x-t>FONTE DO COMPOSE</text>
-              <text class="u-muted" x-show="job.git_source" x-text="job.git_source ? job.git_source.url + ' @ ' + job.git_source.branch + ' · ' + job.git_source.compose_path : ''"></text>
-              <pre class="u-muted" x-show="!job.git_source" x-text="job.compose"></pre>
-              <text class="u-label-cap" x-t>SERVIÇO PRINCIPAL</text>
-              <text class="u-muted" x-text="job.main_service"></text>
-              <row class="env__add"><button class="btn btn--ghost" type="button" @click="store.openEditJob(job.id)" x-t>✎ Editar</button></row>
-            </column>
-            <column class="kv-list" x-show="store.jobTab === 'runs'">
-              <text class="u-muted" x-show="!runs.length" x-t>Este job ainda não rodou.</text>
-              <template x-for="run in runs" :key="run.id">
-                <row class="kv-list__row">
-                  <text :class="'state-cell--' + run.kind" x-text="run.label"></text>
-                  <text class="u-fill" x-text="run.startedAt + ' → ' + run.finishedAt"></text>
-                  <text class="u-muted" x-text="$t('saída ') + run.exitCode"></text>
-                  <button class="btn btn--ghost btn--sm" type="button" @click="store.openJobLogs(run.id)" x-t>≡ Ver logs</button>
-                </row>
+            <column class="form-panel job-config" x-show="store.jobTab === 'general'">
+              <text class="u-muted" x-show="row.hasRecurrence" x-text="row.nextRunAt"></text>
+              <text class="u-label-cap" style="margin-top:14px" x-t>FONTE DO COMPOSE</text>
+              <row class="tabs">
+                <button type="button" :class="$store.app.newJobSourceTab === 'compose' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                        @click="$store.app.newJobSetSourceTab('compose')">Compose</button>
+                <button type="button" :class="$store.app.newJobSourceTab === 'git' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                        @click="$store.app.newJobSetSourceTab('git')">Git</button>
+              </row>
+
+              <template x-if="$store.app.newJobSourceTab === 'compose'">
+                <column>
+                  <text class="u-label-cap" style="margin-top:14px">DOCKER COMPOSE (YAML)</text>
+                  <textarea class="env__editor" x-model="$store.app.newJobCompose"></textarea>
+                </column>
               </template>
-            </column>
-            <row class="env__add" x-show="store.jobTab === 'advanced'">
-              <button class="btn btn--danger" type="button" @click="store.jobDelete(job.id)" x-t>✕ Remover</button>
-            </row>
-          </column>
-        </template>
-      </column>
 
-      <!-- ── Modais globais de Jobs ───────────────────────────────────────
-           Fora do escopo de qualquer tela: tanto a tela "Jobs" quanto a aba
-           "Jobs" do projeto (screens/project_detail.js) abrem o MESMO
-           wizard/modal — por isso o estado mora no store (app.js), não num
-           x-data local, e a marcação só referencia $store.app.*. -->
+              <!-- Aba Git: mesmo picker conta→repo→branch da aba Git de
+                   serviço; o repo escolhido precisa já ter um
+                   docker-compose.yml no caminho informado — o job clona e
+                   roda esse arquivo a cada execução, em vez do colado acima. -->
+              <template x-if="$store.app.newJobSourceTab === 'git'">
+                <column style="margin-top:10px; gap:10px">
+                  <text class="u-muted" x-t>
+                    Selecione a conta conectada, o repositório e a branch. O
+                    repo precisa já ter um docker-compose.yml no caminho
+                    informado.
+                  </text>
+                  <text class="u-muted" x-show="$store.app.newJobGitMessage" x-text="$store.app.newJobGitMessage"></text>
 
-      <!-- Janela "Ações do job": todas as ações de uma linha de job, nas duas
-           entradas (tela "Jobs" e aba "Jobs" do projeto). O estado
-           quente/frio vem do `JobWarmStatus` do daemon, nunca deduzido aqui. -->
-      <!-- Modal "reordenar serviços": arraste (ou ↑/↓) e Reordenar grava a ordem no
-           project.yml; Cancelar descarta. -->
-      <column class="modal__backdrop" x-show="$store.app.servicesReorder">
-        <column class="modal__box" x-win="'services_reorder'" data-w="420" data-h="480">
-          <row class="modal__head">
-            <text class="u-label-cap" x-t>Reordenar serviços</text>
-          </row>
-          <column class="modal__body">
-            <text class="u-muted" x-t>Arraste para mudar a ordem em que os cards aparecem.</text>
-            <template x-for="(reorderRow, reorderIndex) in $store.app.servicesReorderRows" :key="reorderRow.id">
-              <row class="list-row" draggable="true"
-                   :class="{ drop_over: $store.app.servicesReorderOverId === reorderRow.id && $store.app.servicesReorderDragId !== reorderRow.id, dragging: $store.app.servicesReorderDragId === reorderRow.id }"
-                   @dragstart="$store.app.servicesReorderDragId = reorderRow.id; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', reorderRow.id)"
-                   @dragover.prevent="$store.app.servicesReorderOverId = reorderRow.id"
-                   @dragleave="$store.app.servicesReorderOverId === reorderRow.id && ($store.app.servicesReorderOverId = null)"
-                   @dragend="$store.app.servicesReorderDragId = null; $store.app.servicesReorderOverId = null"
-                   @drop.prevent="$store.app.servicesReorderMove($store.app.servicesReorderDragId, reorderRow.id); $store.app.servicesReorderDragId = null; $store.app.servicesReorderOverId = null">
-                <text class="env__drag-handle">⠿</text>
-                <text class="u-grow" x-text="reorderRow.name"></text>
-                <button class="env__del" type="button" :disabled="reorderIndex === 0" @click="$store.app.servicesReorderStep(reorderRow.id, -1)">↑</button>
-                <button class="env__del" type="button" :disabled="reorderIndex === $store.app.servicesReorderRows.length - 1" @click="$store.app.servicesReorderStep(reorderRow.id, 1)">↓</button>
+                  <text class="u-label-cap" x-t>CONTA GIT</text>
+                  <select class="field__input" x-model="$store.app.newJobGitProviderId"
+                          @change="$store.app.newJobGitProviderPick($event.target.value)">
+                    <option value="" x-t>selecione a conta</option>
+                    <template x-for="newJobGitProvider in $store.app.newJobGitProviders" :key="newJobGitProvider.id">
+                      <option :value="newJobGitProvider.id" x-text="newJobGitProvider.name"></option>
+                    </template>
+                  </select>
+                  <text class="u-muted" x-t>Conecte contas em Settings → Git.</text>
+
+                  <text class="u-label-cap" x-t>REPOSITÓRIO</text>
+                  <select class="field__input" x-model="$store.app.newJobGitRepoFullName"
+                          @change="$store.app.newJobGitRepoPick($event.target.value)">
+                    <option value="" x-t>selecione o repositório</option>
+                    <template x-for="newJobGitRepo in $store.app.newJobGitRepos" :key="newJobGitRepo.full_name">
+                      <option :value="newJobGitRepo.full_name" x-text="newJobGitRepo.full_name"></option>
+                    </template>
+                  </select>
+
+                  <text class="u-label-cap">BRANCH</text>
+                  <select class="field__input" x-model="$store.app.newJobGitBranch">
+                    <option value="" x-t>selecione a branch</option>
+                    <template x-for="branch in $store.app.newJobGitBranches" :key="branch.name">
+                      <option :value="branch.name" x-text="branch.name"></option>
+                    </template>
+                  </select>
+
+                  <text class="u-label-cap" x-t>CAMINHO DO COMPOSE NO REPO</text>
+                  <input class="field__input" type="text" x-model="$store.app.newJobComposePath" placeholder="docker-compose.yml" />
+                </column>
+              </template>
+
+              <text class="u-label-cap" style="margin-top:14px">MAIN SERVICE</text>
+              <input class="field__input" type="text" x-model="$store.app.newJobMainService" placeholder="job" />
+
+              <text class="u-label-cap" style="margin-top:14px" x-t>RECORRÊNCIA</text>
+              <row class="tabs">
+                <button type="button" :class="$store.app.newJobKind === 'manual' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="$store.app.newJobKind = 'manual'">Manual</button>
+                <button type="button" :class="$store.app.newJobKind === 'interval' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="$store.app.newJobKind = 'interval'" x-t>Intervalo</button>
+                <button type="button" :class="$store.app.newJobKind === 'daily' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="$store.app.newJobKind = 'daily'" x-t>Diário</button>
+                <button type="button" :class="$store.app.newJobKind === 'weekly' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="$store.app.newJobKind = 'weekly'" x-t>Semanal</button>
               </row>
-            </template>
-            <row class="dialog__actions">
-              <button class="btn btn--primary" type="button" @click="$store.app.saveServicesReorder()" x-t>Reordenar</button>
-              <button class="btn btn--ghost" type="button" @click="$store.app.closeServicesReorder()" x-t>Cancelar</button>
-            </row>
-          </column>
-        </column>
-      </column>
-
-      <!-- Modal "plano de deploy": ordem em que o lote entra na fila.
-           Serviço com dependências: Confirmar / Só o serviço / Rejeitar.
-           Projeto: Aceitar / Rejeitar. -->
-      <column class="modal__backdrop" x-show="$store.app.deployPlan">
-        <column class="modal__box" x-win="'deploy_plan'" data-w="420" data-h="420">
-          <row class="modal__head">
-            <text class="u-label-cap" x-text="$store.app.deployPlan?.kind === 'project' ? $t('Deploy do projeto') : $t('Deploy com dependências')"></text>
-          </row>
-          <column class="modal__body">
-            <text class="u-muted" x-t>Ordem em que entram na fila:</text>
-            <template x-for="(planItem, planIndex) in ($store.app.deployPlan?.items || [])" :key="planItem.service_id">
-              <text x-text="$store.app.deployPlanLine(planItem, planIndex)"></text>
-            </template>
-            <row class="dialog__actions">
-              <button class="btn btn--primary" type="button" @click="$store.app.confirmDeployPlan()"
-                      x-text="$store.app.deployPlan?.kind === 'project' ? $t('Aceitar') : $t('Confirmar')"></button>
-              <button class="btn btn--ghost" type="button" x-show="$store.app.deployPlan?.kind === 'service'"
-                      @click="$store.app.deployPlanOnlyService()" x-t>Só o serviço</button>
-              <button class="btn btn--ghost" type="button" @click="$store.app.closeDeployPlan()" x-t>Rejeitar</button>
-            </row>
-          </column>
-        </column>
-      </column>
-
-      <column class="modal__backdrop" x-show="$store.app.jobActionsJobId !== ''">
-        <column class="modal__box" x-win="'job_actions'" data-w="380" data-h="460">
-          <row class="modal__head">
-            <text class="u-label-cap" x-text="$store.app.jobActionsRow ? $store.app.jobActionsRow.name : 'JOB'"></text>
-            <button class="btn btn--ghost" type="button" @click="$store.app.closeJobActions()" x-t>Fechar</button>
-          </row>
-          <column class="modal__body job-actions" x-show="$store.app.jobActionsRow">
-            <text class="job-actions__description" x-show="$store.app.jobActionsRow?.description"
-                  x-text="$store.app.jobActionsRow?.description"></text>
-            <column class="job-actions__status">
-              <row class="state-cell" :class="'state-cell--' + $store.app.jobActionsRow?.warmKind">
-                <text class="status-dot">●</text>
-                <text class="state-cell__label" x-text="$store.app.jobActionsRow?.warmLabel"></text>
+              <row class="healthcheck__grid" style="margin-top:8px" x-show="$store.app.newJobKind === 'interval'">
+                <column class="healthcheck__field">
+                  <text class="u-label-cap" x-t>A CADA (HORAS)</text>
+                  <input class="field__input" type="number" min="1" max="168" x-model="$store.app.newJobHours" />
+                </column>
               </row>
-              <text class="u-muted" x-show="$store.app.jobActionsRow?.warmReason"
-                    x-text="$store.app.jobActionsRow?.warmReason"></text>
-              <text class="u-muted" x-show="$store.app.jobActionsRow?.isWarm"
-                    x-text="$t('aquecido em ') + $store.app.jobActionsRow?.warmedAtLabel"></text>
+              <row class="healthcheck__grid" style="margin-top:8px" x-show="$store.app.newJobKind === 'daily' || $store.app.newJobKind === 'weekly'">
+                <!-- O dia era um campo de texto livre cujo rótulo explicava a
+                     codificação ("0=seg…6=dom") — pior que o da GUI, que ao menos
+                     tinha os sete botões. Virou <select>, o equivalente HTML do
+                     <radiogroup> que a GUI passou a usar. -->
+                <column class="healthcheck__field" x-show="$store.app.newJobKind === 'weekly'">
+                  <text class="u-label-cap" x-t>DIA DA SEMANA</text>
+                  <select class="field__input" x-model="$store.app.newJobWeekday">
+                    <option value="0" x-t>Seg</option>
+                    <option value="1" x-t>Ter</option>
+                    <option value="2" x-t>Qua</option>
+                    <option value="3" x-t>Qui</option>
+                    <option value="4" x-t>Sex</option>
+                    <option value="5" x-t>Sáb</option>
+                    <option value="6" x-t>Dom</option>
+                  </select>
+                </column>
+                <!-- HORA e MINUTO eram dois campos de texto livre; `type="time"`
+                     é a contraparte nativa do <timeedit> que a GUI passou a usar,
+                     e guarda a mesma chave única "HH:MM" (newJobTime). -->
+                <column class="healthcheck__field">
+                  <text class="u-label-cap" x-t>HORÁRIO</text>
+                  <input class="field__input" type="time" x-model="$store.app.newJobTime" />
+                </column>
+              </row>
+              <text class="u-error" x-show="$store.app.newJobError" x-text="$store.app.newJobError"></text>
+              <row class="env__add">
+                <button class="btn btn--primary" type="button" @click="store.saveJobConfig(job.id)" :disabled="store.newJobSubmitting" x-t>Salvar</button>
+              </row>
             </column>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    x-show="!$store.app.jobActionsRow?.running"
-                    @click="$store.app.jobRunNow($store.app.jobActionsRow.id); $store.app.closeJobActions()" x-t>▶ Rodar agora</button>
-            <button class="btn btn--ghost job-actions__item job-actions__item--danger" type="button"
-                    x-show="$store.app.jobActionsRow?.running"
-                    @click="$store.app.jobRunCancel($store.app.jobActionsRow.lastRunId); $store.app.closeJobActions()" x-t>■ Cancelar execução</button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    :disabled="$store.app.jobActionsRow?.isWarming"
-                    @click="$store.app.jobWarm($store.app.jobActionsRow.id)" x-t>◐ Aquecer</button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    x-show="$store.app.jobActionsRow?.isWarm"
-                    :disabled="$store.app.jobActionsRow?.isWarming"
-                    title="Refaz o build do zero e rebaixa as imagens base" x-t:title
-                    @click="$store.app.jobRebuild($store.app.jobActionsRow.id)" x-t>↻ Reconstruir (sem cache)</button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    x-show="$store.app.jobActionsRow?.lastRunId"
-                    @click="$store.app.openJobLogs($store.app.jobActionsRow.lastRunId); $store.app.closeJobActions()" x-t>≡ Ver logs</button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    @click="$store.app.jobToggle($store.app.jobActionsRow.id); $store.app.closeJobActions()"
-                    x-text="$store.app.jobActionsRow?.enabled ? $t('‖ Pausar') : $t('▶ Ativar')"></button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    @click="$store.app.openJobEnv($store.app.jobActionsRow.id); $store.app.closeJobActions()" x-t>🔑 Variáveis e secrets</button>
-            <button class="btn btn--ghost job-actions__item" type="button"
-                    @click="$store.app.openEditJob($store.app.jobActionsRow.id); $store.app.closeJobActions()" x-t>✎ Editar</button>
-            <button class="btn btn--ghost job-actions__item job-actions__item--danger" type="button"
-                    @click="$store.app.jobDelete($store.app.jobActionsRow.id); $store.app.closeJobActions()" x-t>✕ Remover</button>
-          </column>
-        </column>
-      </column>
-
-      <!-- Janela "Variáveis do job": envs + secrets de UM job (screens/job_env.js), com os mesmos
-           botões e espaçamento da aba Environment do serviço e das variáveis do projeto. -->
-      <column class="modal__backdrop" x-data="jobEnv" x-show="$store.app.jobEnvJobId !== ''">
-        <column class="modal__box" x-win="'job_env'" data-w="760" data-h="640">
-          <row class="modal__head">
-            <text class="u-label-cap" x-text="job ? ($t('VARIÁVEIS DO JOB') + ' · ' + job.name) : $t('VARIÁVEIS DO JOB')"></text>
-            <button class="btn btn--ghost" type="button" @click="$store.app.closeJobEnv()" x-t>Fechar</button>
-          </row>
-          <column class="modal__body" x-show="job">
-            <column class="env">
+            <column class="job-env" x-data="jobEnv" x-show="store.jobTab === 'env'">
+              <column class="env">
               <row class="env__head">
                 <text class="u-muted-grow" x-text="envCount + $t(' variável(eis)')"></text>
                 <button class="btn btn--export" type="button" @click="openEnvText()" x-show="!envTextOpen">.env</button>
@@ -1707,9 +1665,94 @@
                 </column>
               </template>
             </column>
+            </column>
+            <column class="kv-list" x-show="store.jobTab === 'runs'">
+              <text class="u-muted" x-show="!runs.length" x-t>Este job ainda não rodou.</text>
+              <template x-for="run in runs" :key="run.id">
+                <row class="kv-list__row">
+                  <text :class="'state-cell--' + run.kind" x-text="run.label"></text>
+                  <text class="u-fill" x-text="run.startedAt + ' → ' + run.finishedAt"></text>
+                  <text class="u-muted" x-text="$t('saída ') + run.exitCode"></text>
+                  <button class="btn btn--ghost btn--sm" type="button" @click="store.openJobLogs(run.id)" x-t>≡ Ver logs</button>
+                </row>
+              </template>
+            </column>
+            <row class="env__add" x-show="store.jobTab === 'advanced'">
+              <button class="btn btn--danger" type="button" @click="store.jobDelete(job.id)" x-t>✕ Remover</button>
+            </row>
+          </column>
+        </template>
+      </column>
+
+      <!-- ── Modais globais de Jobs ───────────────────────────────────────
+           Fora do escopo de qualquer tela: tanto a tela "Jobs" quanto a aba
+           "Jobs" do projeto (screens/project_detail.js) abrem o MESMO
+           wizard/modal — por isso o estado mora no store (app.js), não num
+           x-data local, e a marcação só referencia $store.app.*. -->
+
+      <!-- Janela "Ações do job": todas as ações de uma linha de job, nas duas
+           entradas (tela "Jobs" e aba "Jobs" do projeto). O estado
+           quente/frio vem do `JobWarmStatus` do daemon, nunca deduzido aqui. -->
+      <!-- Modal "reordenar serviços": arraste (ou ↑/↓) e Reordenar grava a ordem no
+           project.yml; Cancelar descarta. -->
+      <column class="modal__backdrop" x-show="$store.app.servicesReorder">
+        <column class="modal__box" x-win="'services_reorder'" data-w="420" data-h="480">
+          <row class="modal__head">
+            <text class="u-label-cap" x-t>Reordenar serviços</text>
+          </row>
+          <column class="modal__body">
+            <text class="u-muted" x-t>Arraste para mudar a ordem em que os cards aparecem.</text>
+            <template x-for="(reorderRow, reorderIndex) in $store.app.servicesReorderRows" :key="reorderRow.id">
+              <row class="list-row" draggable="true"
+                   :class="{ drop_over: $store.app.servicesReorderOverId === reorderRow.id && $store.app.servicesReorderDragId !== reorderRow.id, dragging: $store.app.servicesReorderDragId === reorderRow.id }"
+                   @dragstart="$store.app.servicesReorderDragId = reorderRow.id; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', reorderRow.id)"
+                   @dragover.prevent="$store.app.servicesReorderOverId = reorderRow.id"
+                   @dragleave="$store.app.servicesReorderOverId === reorderRow.id && ($store.app.servicesReorderOverId = null)"
+                   @dragend="$store.app.servicesReorderDragId = null; $store.app.servicesReorderOverId = null"
+                   @drop.prevent="$store.app.servicesReorderMove($store.app.servicesReorderDragId, reorderRow.id); $store.app.servicesReorderDragId = null; $store.app.servicesReorderOverId = null">
+                <text class="env__drag-handle">⠿</text>
+                <text class="u-grow" x-text="reorderRow.name"></text>
+                <button class="env__del" type="button" :disabled="reorderIndex === 0" @click="$store.app.servicesReorderStep(reorderRow.id, -1)">↑</button>
+                <button class="env__del" type="button" :disabled="reorderIndex === $store.app.servicesReorderRows.length - 1" @click="$store.app.servicesReorderStep(reorderRow.id, 1)">↓</button>
+              </row>
+            </template>
+            <row class="dialog__actions">
+              <button class="btn btn--primary" type="button" @click="$store.app.saveServicesReorder()" x-t>Reordenar</button>
+              <button class="btn btn--ghost" type="button" @click="$store.app.closeServicesReorder()" x-t>Cancelar</button>
+            </row>
           </column>
         </column>
       </column>
+
+      <!-- Modal "plano de deploy": ordem em que o lote entra na fila.
+           Serviço com dependências: Confirmar / Só o serviço / Rejeitar.
+           Projeto: Aceitar / Rejeitar. -->
+      <column class="modal__backdrop" x-show="$store.app.deployPlan">
+        <column class="modal__box" x-win="'deploy_plan'" data-w="420" data-h="420">
+          <row class="modal__head">
+            <text class="u-label-cap" x-text="$store.app.deployPlan?.kind === 'project' ? $t('Deploy do projeto') : $t('Deploy com dependências')"></text>
+          </row>
+          <column class="modal__body">
+            <text class="u-muted" x-t>Ordem em que entram na fila:</text>
+            <template x-for="(planItem, planIndex) in ($store.app.deployPlan?.items || [])" :key="planItem.service_id">
+              <text x-text="$store.app.deployPlanLine(planItem, planIndex)"></text>
+            </template>
+            <row class="dialog__actions">
+              <button class="btn btn--primary" type="button" @click="$store.app.confirmDeployPlan()"
+                      x-text="$store.app.deployPlan?.kind === 'project' ? $t('Aceitar') : $t('Confirmar')"></button>
+              <button class="btn btn--ghost" type="button" x-show="$store.app.deployPlan?.kind === 'service'"
+                      @click="$store.app.deployPlanOnlyService()" x-t>Só o serviço</button>
+              <button class="btn btn--ghost" type="button" @click="$store.app.closeDeployPlan()" x-t>Rejeitar</button>
+            </row>
+          </column>
+        </column>
+      </column>
+
+
+
+      <!-- Janela "Variáveis do job": envs + secrets de UM job (screens/job_env.js), com os mesmos
+           botões e espaçamento da aba Environment do serviço e das variáveis do projeto. -->
+
 
       <!-- Modal "novo job": wizard de 3 passos (projeto → serviço → form),
            equivalente ao new_job_window do cliente iced. Projetos/serviços
@@ -1718,10 +1761,10 @@
       <column class="modal__backdrop" x-show="$store.app.showNewJob">
         <column class="modal__box" x-win="'new_job'" data-w="760" data-h="640">
           <row class="modal__head">
-            <text class="u-label-cap" x-text="$store.app.newJobEditId ? $t('EDITAR JOB') : $t('NOVO JOB')"></text>
+            <text class="u-label-cap" x-text="$t('NOVO JOB')"></text>
             <row style="gap:8px">
               <button class="btn btn--ghost" type="button"
-                      x-show="$store.app.newJobStep !== 'pick_project' && !$store.app.newJobEditId"
+                      x-show="$store.app.newJobStep !== 'pick_project'"
                       @click="$store.app.newJobBack()" x-t>‹ Voltar</button>
               <button class="btn btn--ghost" type="button" @click="$store.app.closeNewJob()" x-t>Fechar</button>
             </row>
@@ -1829,17 +1872,7 @@
                    projeto + serviço gatilho). Formato .env colado, mesmo
                    parser de projeto/serviço (parseDotenv). -->
               <text class="u-label-cap" style="margin-top:14px" x-t>VARIÁVEIS E SECRETS</text>
-              <template x-if="$store.app.newJobEditId">
-                <column style="gap:8px">
-                  <text class="u-muted" x-t>Gerencie as variáveis e os secrets (cifrados) deste job, com os mesmos botões de um serviço.</text>
-                  <row class="env__add">
-                    <button class="btn btn--ghost" type="button" @click="$store.app.openJobEnv($store.app.newJobEditId)" x-t>🔑 Variáveis e secrets</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="!$store.app.newJobEditId">
-                <text class="u-muted" x-t>Depois de criar o job, abre-se a janela para adicionar as variáveis e os secrets dele, com os mesmos botões de um serviço.</text>
-              </template>
+              <text class="u-muted" x-t>Depois de criar o job, as variáveis e os secrets ficam na aba Variáveis da tela dele.</text>
 
               <text class="u-label-cap" style="margin-top:14px" x-t>RECORRÊNCIA</text>
               <row class="tabs">
@@ -1883,7 +1916,7 @@
               <text class="u-error" x-show="$store.app.newJobError" x-text="$store.app.newJobError" style="margin-top:8px"></text>
               <row class="env__add" style="margin-top:14px">
                 <button class="btn btn--primary" type="button" @click="$store.app.newJobCreate()" :disabled="$store.app.newJobSubmitting"
-                        x-text="$store.app.newJobSubmitting ? ($store.app.newJobEditId ? $t('Salvando…') : $t('Criando…')) : ($store.app.newJobEditId ? $t('Salvar') : $t('Criar job'))"></button>
+                        x-text="$store.app.newJobSubmitting ? $t('Criando…') : $t('Criar job')"></button>
               </row>
             </column>
           </column>
@@ -3319,8 +3352,6 @@
                           title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
                   <button class="card__action card__action--icon" type="button" x-show="row.lastRunId"
                           title="Ver logs" x-t:title @click="store.openJobLogs(row.lastRunId)">≡</button>
-                  <button class="card__action card__action--icon" type="button"
-                          title="Variáveis e secrets" x-t:title @click="store.openJobEnv(row.id)">🔑</button>
                   <button class="card__action card__action--icon card__action--danger" type="button"
                           title="Remover" x-t:title @click="store.jobDelete(row.id)">✕</button>
                 </row>

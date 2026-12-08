@@ -667,7 +667,7 @@ async fn project_title_and_env_secret_reference() {
     assert_eq!(r["dirty"], false, "gravado, o rascunho some");
 }
 
-/// Janela "Variáveis do job" (screens/job_env.js): a mesma linha editável do projeto e do serviço
+/// Aba "Variáveis e secrets" da tela do job (screens/job_env.js): a mesma linha editável do projeto e do serviço
 /// (env_rows.js). A lista do "usar secret" traz os secrets do job, os do serviço gatilho e os do
 /// projeto, sem repetir nome; o OK confirma e grava com o `job_id`.
 #[tokio::test]
@@ -692,11 +692,14 @@ async fn job_env_editable_row() {
             s.refreshNow = async () => {};
             s.jobsById = { job_1: { id: 'job_1', project_id: 'prj_1', name: 'backup', trigger_service_id: 'svc_1',
                 env_vars: [{ key: 'A', value: { Plain: '1' } }], env_comments: [] } };
-            s.openJobEnv('job_1');
+            s.snap = Object.assign({}, s.snap, { jobs: [{ job: s.jobsById.job_1, project_name: 'acme',
+                trigger_service_name: 'api', last_run: null, warm: null }] });
+            s.openJob('job_1');
+            s.jobTab = 'env';
         })()"#,
     )
     .await
-    .expect("abre a janela do job");
+    .expect("abre a aba de variáveis do job");
 
     assert!(
         visible(&page, "[x-data=\"jobEnv\"] input.env__key").await,
@@ -1726,7 +1729,7 @@ async fn job_card_shows_actions_and_warm_status() {
     );
     assert_eq!(
         eval_str(&page, BUTTONS).await,
-        r#"["Open","Run now","Warm","Variables and secrets","Remove"]"#,
+        r#"["Open","Run now","Warm","Remove"]"#,
         "job manual, parado e sem execução: sem pausar, cancelar nem logs"
     );
     assert!(
@@ -1796,7 +1799,7 @@ async fn job_card_shows_actions_and_warm_status() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
         eval_str(&page, BUTTONS).await,
-        r#"["Open","Cancel run","Warm","Rebuild (no cache)","View logs","Variables and secrets","Remove"]"#
+        r#"["Open","Cancel run","Warm","Rebuild (no cache)","View logs","Remove"]"#
     );
 
     assert_eq!(
@@ -3363,17 +3366,23 @@ async fn job_screen_and_service_jobs_tab() {
                 s.view = 'schedules';
                 s.openJob('job_1');
                 await new Promise(r => setTimeout(r, 200));
+                window.__section = s.jobSection;
+                s.jobTab = 'general';
+                const main = document.querySelector('.job-config input[placeholder="job"]').value;
                 await s.renameJob('job_1', '  novo ');
                 await s.loadJobRuns('job_1');
                 const commands = window.__commands.map(c => Object.keys(c)[0]).join();
                 const title = document.querySelector('[x-data="jobDetail"] input').value;
                 s.jobBack();
-                return [title, commands, s.view].join('|');
+                return [title, main, window.__section, commands, s.view].join('|');
             }})()"#
         ),
     )
     .await;
-    assert_eq!(opened, "migrator|JobRename,JobRunHistory|schedules");
+    assert_eq!(
+        opened,
+        "migrator|main|schedules|JobRename,JobRunHistory|schedules"
+    );
 
     let linked = eval_str(
         &page,

@@ -144,6 +144,17 @@ document.addEventListener("alpine:init", () => {
     jobTab: "general",
     jobRuns: [],
     jobReturnView: "",
+    jobSection: "",
+    async saveJobConfig(jobId) {
+      const job = this.jobsById[jobId];
+      if (!job) return;
+      // Nome e descrição são gravados no cabeçalho: vão como estão agora.
+      this.newJobEditId = jobId;
+      this.newJobName = job.name;
+      this.newJobDescription = job.description || "";
+      this.newJobEnabled = !!job.enabled;
+      await this.newJobCreate();
+    },
     jobNameReadonly: false,
     jobsById: {}, // id -> Job cru (porta de State.jobs_by_id, precisa do
     // record completo pra reenviar em JobUpdate — só `enabled` muda)
@@ -162,7 +173,6 @@ document.addEventListener("alpine:init", () => {
     showNewJob: false,
     // Janela "Ações do job" (wm.js): todas as ações de uma linha de job num só
     // lugar, porque a lista de botões não cabia na linha. "" = fechada.
-    jobActionsJobId: "",
     jobEnvJobId: "", // janela "Variáveis do job" (screens/job_env.js): id do job aberto, "" = fechada
     /** Plano de deploy em lote aguardando decisão: { kind: "service"|"project", id, fromDetail, items } ou null. */
     deployPlan: null,
@@ -178,7 +188,7 @@ document.addEventListener("alpine:init", () => {
     exportWin: null, // janela "Exportar serviço" (screens/service_bundle.js): null | { serviceId }
     logWin: false, // janela de logs ao vivo do serviço aberto (wm.js)
     newJobStep: "pick_project", // "pick_project" | "pick_service" | "form"
-    // Modo edição: aberto por openEditJob(id) em vez do fluxo normal — pula
+    // Modo edição: preenchido por loadJobForm(id) em vez do fluxo normal — pula
     // pro passo "form" (project_id/trigger_service_id não são editáveis via
     // JobUpdate, então não há passos 1/2). `null` = criando um job novo.
     newJobEditId: null,
@@ -1534,23 +1544,28 @@ document.addEventListener("alpine:init", () => {
       await this.refreshNow();
     },
 
-    openJobActions(jobId) {
-      this.jobActionsJobId = jobId;
-    },
-    closeJobActions() {
-      this.jobActionsJobId = "";
-    },
-    openJobEnv(jobId) {
-      this.jobEnvJobId = jobId;
+    /** Item da barra lateral de quem é o serviço aberto: decidido pelo snapshot, já no clique. */
+    get serviceSection() {
+      const entry = (this.snap?.services || []).find((item) => item.service.id === this.selectedServiceId);
+      const spec = entry?.service?.spec || this.serviceDetail?.spec;
+      const hosted = (this.snap?.projects || []).some((project) => project.id === spec?.project_id && project.infra_host);
+      return hosted || spec?.shared?.infra ? "infra" : "projects";
     },
     /** Tela de um job; "Voltar" retorna à visão de onde se veio. */
     openJob(jobId) {
-      if (this.view !== "job") this.jobReturnView = this.view;
+      if (this.view !== "job") {
+        this.jobReturnView = this.view;
+        if (this.view === "project") this.jobSection = "projects";
+        else if (this.view === "service") this.jobSection = this.serviceSection;
+        else this.jobSection = "schedules";
+      }
       this.selectedJobId = jobId;
       this.jobTab = "general";
       this.jobRuns = [];
       this.jobNameReadonly = false;
+      this.jobEnvJobId = jobId;
       this.nav("job");
+      this.loadJobForm(jobId);
     },
     jobBack() {
       this.nav(this.jobReturnView || "schedules");
@@ -1584,17 +1599,6 @@ document.addEventListener("alpine:init", () => {
     },
     projectNameById(projectId) {
       return (this.snap?.projects || []).find((project) => project.id === projectId)?.name || "";
-    },
-    closeJobEnv() {
-      this.jobEnvJobId = "";
-    },
-    /** A linha do job aberto em "Ações do job", sempre a do snapshot atual (o
-     * estado quente/frio muda sem a janela fechar). */
-    get jobActionsRow() {
-      if (!this.jobActionsJobId) return null;
-      return (
-        jobSummaryRows(this.snap?.jobs, "", this.jobsInflight).find((row) => row.id === this.jobActionsJobId) || null
-      );
     },
 
     /** `payload` = { project_id, trigger_service_id, name, compose,
@@ -1649,6 +1653,8 @@ document.addEventListener("alpine:init", () => {
     },
     closeNewJob() {
       this.showNewJob = false;
+      // A tela do job usa o mesmo formulário: devolve a ele o job aberto.
+      if (this.view === "job") this.loadJobForm(this.selectedJobId);
     },
     newJobPickProject(projectId, name) {
       this.newJobProjectId = projectId;
@@ -1776,6 +1782,11 @@ document.addEventListener("alpine:init", () => {
           credentials: null,
           compose_path: composePath,
         };
+        const saved = this.newJobEditId ? this.jobsById[this.newJobEditId]?.git_source : null;
+        if (saved && saved.url === gitSource.url) {
+          gitSource.username = saved.username ?? null;
+          gitSource.credentials = saved.credentials ?? null;
+        }
       } else {
         compose = this.newJobCompose;
         if (!compose.trim()) {
@@ -1827,34 +1838,26 @@ document.addEventListener("alpine:init", () => {
       this.newJobSubmitting = false;
       if (saveResponse.ok) {
         this.toastOk(this.newJobEditId ? t("job atualizado") : t("job criado"));
-        // Criado: segue para as variáveis e secrets do job (o `job_id` agora existe).
+        // Criado: abre a tela do job (as variáveis e os secrets ficam nela).
         const createdJobId = this.newJobEditId ? "" : saveResponse.value?.Job?.id;
         this.closeNewJob();
         if (createdJobId) {
           await this.refreshNow();
           this.openJob(createdJobId);
-          this.openJobEnv(createdJobId);
         }
       } else {
         this.newJobError = saveResponse.error;
       }
     },
 
-    /** Abre o mesmo modal do wizard, mas em modo edição: pula pro passo
-     * "form" já preenchido com o job existente (project_id/trigger_service_id
-     * não são editáveis via JobUpdate, então não há passos 1/2 aqui). Só
-     * webui — sem a limitação de janela isolada do cliente iced, então
-     * resolve a conta/repo/branch do git_source direto, sem pré-fetch. */
-    async openEditJob(jobId) {
+    /** Preenche o formulário da aba Geral da tela do job. */
+    async loadJobForm(jobId) {
       const job = this.jobsById[jobId];
-      if (!job) {
-        this.toastWarn(t("job não encontrado no snapshot atual"));
-        return;
-      }
-      this.showNewJob = true;
+      if (!job) return;
+      this.openNewJob();
+      this.showNewJob = false;
       this.newJobEditId = jobId;
       this.newJobStep = "form";
-      this.newJobError = "";
       this.newJobName = job.name || "";
       this.newJobDescription = job.description || "";
       this.newJobMainService = job.main_service || "";

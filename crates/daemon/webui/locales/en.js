@@ -1377,4 +1377,5 @@ export default {
   "saída ": "exit ",
   "LIGADOS A ESTE SERVIÇO": "LINKED TO THIS SERVICE",
   "Nenhum outro job usa este serviço como gatilho.": "No other job uses this service as trigger.",
+  "Depois de criar o job, as variáveis e os secrets ficam na aba Variáveis da tela dele.": "After creating the job, its variables and secrets are on the Variables tab of its screen.",
 };

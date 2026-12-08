@@ -1,4 +1,4 @@
-// screens/job_env.js — janela "Variáveis do job": as envs e os secrets de UM job, com os mesmos
+// screens/job_env.js — aba "Variáveis e secrets" da tela do job: as envs e os secrets de UM job, com os mesmos
 // botões da aba Environment do serviço e das variáveis do projeto (linha editável no lugar com
 // "usar secret", cifrar, voltar para claro, subir para o projeto, ver/copiar o valor, editor `.env`).
 //
@@ -58,7 +58,7 @@ document.addEventListener("alpine:init", () => {
 
     init() {
       this.$watch(
-        () => this.store.jobEnvJobId,
+        () => this.store.view === "job" && this.store.jobEnvJobId,
         () => {
           this.revealedSecrets = {};
           this.envDrafts = {};
@@ -66,6 +66,7 @@ document.addEventListener("alpine:init", () => {
           this.loadSecrets();
         }
       );
+      this.loadSecrets();
     },
 
     get job() {

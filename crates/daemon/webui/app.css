@@ -1099,3 +1099,7 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 
 .service-jobs { display: flex; flex-direction: column; gap: 12px; }
 .service-jobs > * { flex-shrink: 0; }
+/* tela do job: nada se espreme; quem rola é o .content */
+.job-screen { gap: 14px; }
+.job-screen > * { flex-shrink: 0; }
+.job-config { max-width: 100%; }
