@@ -259,6 +259,8 @@ document.addEventListener("alpine:init", () => {
     serverSettingsPublicBase: "",
     serverSettingsEmail: "",
     serverSettingsRegistryDomain: "",
+    // Como o daemon os tem; null = não lidos (aí o Salvar não envia nada).
+    savedDaemonSettings: null,
     settingsMessage: "",
     // Aba Atualizações (Command::CheckUpdate); mesmos nomes da GUI (handlers/settings.luau).
     updateCurrentVersion: "",
@@ -1894,12 +1896,17 @@ document.addEventListener("alpine:init", () => {
     // o usuário está digitando nos formulários).
 
     async loadSettings() {
+      this.savedDaemonSettings = null;
       const getDaemonSettingsResponse = await this.api.rpc("GetDaemonSettings");
       if (getDaemonSettingsResponse.ok && getDaemonSettingsResponse.value?.DaemonSettings) {
         const settings = getDaemonSettingsResponse.value.DaemonSettings;
         this.serverSettingsPublicBase = settings.public_base_url || "";
         this.serverSettingsEmail = settings.acme_email || "";
         this.serverSettingsRegistryDomain = settings.registry_domain || "";
+        this.savedDaemonSettings = {
+          email: this.serverSettingsEmail,
+          registryDomain: this.serverSettingsRegistryDomain,
+        };
       }
       // Montada da sessão (origem + token que acabaram de funcionar), igual à
       // GUI — não do `public_base_url` do daemon, que pode não ser o endereço
@@ -2482,6 +2489,16 @@ document.addEventListener("alpine:init", () => {
     async settingsSave() {
       const email = this.serverSettingsEmail.trim();
       const registryDomain = this.serverSettingsRegistryDomain.trim();
+      const saved = this.savedDaemonSettings;
+      if (!saved) {
+        this.settingsMessage = t("As configurações do servidor não foram lidas. Reconecte antes de salvar.");
+        return;
+      }
+      // Campo vazio apaga o valor no daemon (desliga o ACME ou despublica o registry).
+      const clears = (!email && saved.email) || (!registryDomain && saved.registryDomain);
+      if (clears && !confirm(t("Um campo vazio apaga o valor gravado: sem e-mail, o servidor para de emitir certificados; sem domínio, o registry deixa de ser publicado."))) {
+        return;
+      }
       this.settingsMessage = t("salvando…");
       const setDaemonSettingsResponse = await this.api.rpcChecked({
         SetDaemonSettings: {
@@ -2490,6 +2507,7 @@ document.addEventListener("alpine:init", () => {
         },
       });
       this.settingsMessage = "";
+      if (setDaemonSettingsResponse.ok) this.savedDaemonSettings = { email, registryDomain };
       this.toastResult(setDaemonSettingsResponse, t("configurações salvas"));
     },
 

@@ -41,4 +41,6 @@ export default {
   "secret ·": "secret ·",
   "DEPLOYMENT OPS": "OPERAÇÕES DE DEPLOY",
   "MANAGEMENT": "GERENCIAMENTO",
+  "As configurações do servidor não foram lidas. Reconecte antes de salvar.": "As configurações do servidor não foram lidas. Reconecte antes de salvar.",
+  "Um campo vazio apaga o valor gravado: sem e-mail, o servidor para de emitir certificados; sem domínio, o registry deixa de ser publicado.": "Um campo vazio apaga o valor gravado: sem e-mail, o servidor para de emitir certificados; sem domínio, o registry deixa de ser publicado.",
 };

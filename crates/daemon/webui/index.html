@@ -96,7 +96,7 @@
             { v: 'infra', label: 'Infra', icon: '◈' } ] } ],
         on(it) {
           const v = $store.app.view;
-          // Um item de infra usa a tela de serviço: aí quem fica destacado é "Infra".
+          // Um item de infra usa a tela de serviço: aí quem fica destacado é Infra.
           if (v === 'service' && $store.app.serviceDetail?.spec.shared?.infra) return it.v === 'infra';
           return v === it.v || (it.also || []).includes(v);
         }
