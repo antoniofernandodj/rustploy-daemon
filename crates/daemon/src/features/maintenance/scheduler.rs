@@ -2,7 +2,7 @@
 //! mesmo idioma de `jobs::scheduler::scheduler_loop`, mas sem tabela própria:
 //! a config é um singleton em `daemon_settings`, então cada tick só carrega
 //! um JSON e compara `next_run_at` (persistido, nunca recalculado a partir
-//! de "agora" — ver `DockerCleanupConfig::recompute_next_run`) contra `now`.
+//! de "agora" — ver `RuntimeCleanupConfig::recompute_next_run`) contra `now`.
 
 use crate::features::maintenance::MaintenanceContext;
 use chrono::Utc;

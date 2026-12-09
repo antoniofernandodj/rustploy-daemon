@@ -362,7 +362,12 @@ async fn handle(
                 .uri()
                 .query()
                 .is_some_and(|q| q.split('&').any(|kv| kv == "patch=1"));
-            events(state, patch)
+            // `?names=runtime`: o cliente conhece os nomes novos; sem isso vão os antigos.
+            let runtime_names = req
+                .uri()
+                .query()
+                .is_some_and(|q| q.split('&').any(|kv| kv == "names=runtime"));
+            events(state, patch, runtime_names)
         }
         (&Method::GET, "/api/health") => text(StatusCode::OK, "ok"),
         // SSE dedicado de logs de runtime de um serviço: `/api/services/<id>/logs`.
@@ -690,6 +695,9 @@ async fn rpc(req: Request<Incoming>, state: AppState, caller: Caller) -> Respons
     if let Some(msg) = partial_update_refusal(&body, &state).await {
         return text(StatusCode::BAD_REQUEST, msg);
     }
+    // Cliente de antes do nome "Runtime": a resposta volta com o nome que ele conhece.
+    let legacy_names =
+        serde_json::from_slice(&body).is_ok_and(|v| crate::protocol::legacy::is_legacy_command(&v));
     let cmd: Command = match serde_json::from_slice(&body) {
         Ok(c) => c,
         Err(e) => return text(StatusCode::BAD_REQUEST, format!("comando inválido: {e}")),
@@ -704,12 +712,22 @@ async fn rpc(req: Request<Incoming>, state: AppState, caller: Caller) -> Respons
                 .scope(Some(nivel), agent::tools::rpc(&state, comando))
                 .await;
             match resultado {
+                Ok(valor) if legacy_names => {
+                    let valor = crate::protocol::legacy::legacy_response(valor);
+                    return json_value(StatusCode::OK, &valor);
+                }
                 Ok(valor) => return json_value(StatusCode::OK, &valor),
                 Err(e) => crate::protocol::Response::err(e.code, e.message),
             }
         }
     };
-    match serde_json::to_vec(&resp) {
+    let encoded = if legacy_names {
+        serde_json::to_value(&resp)
+            .and_then(|v| serde_json::to_vec(&crate::protocol::legacy::legacy_response(v)))
+    } else {
+        serde_json::to_vec(&resp)
+    };
+    match encoded {
         Ok(bytes) => json_response(bytes, accept_gzip),
         Err(e) => text(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -721,7 +739,7 @@ async fn rpc(req: Request<Incoming>, state: AppState, caller: Caller) -> Respons
 /// `GET /api/events`: SSE stream. A producer task feeds an mpsc channel with the
 /// periodic snapshot and every live bus event; the response body streams those
 /// frames out until the client disconnects (which closes the channel).
-fn events(state: AppState, patch: bool) -> Response<ApiBody> {
+fn events(state: AppState, patch: bool, runtime_names: bool) -> Response<ApiBody> {
     let (tx, rx) = tokio::sync::mpsc::channel::<Bytes>(64);
 
     tokio::spawn(async move {
@@ -807,7 +825,21 @@ fn events(state: AppState, patch: bool) -> Response<ApiBody> {
         }
     });
 
-    sse_response(rx)
+    sse_response(if runtime_names { rx } else { legacy_frames(rx) })
+}
+
+/// Repassa os quadros com as chaves antigas, para o cliente que não pediu os nomes novos.
+fn legacy_frames(mut rx: tokio::sync::mpsc::Receiver<Bytes>) -> tokio::sync::mpsc::Receiver<Bytes> {
+    let (tx, legacy_rx) = tokio::sync::mpsc::channel::<Bytes>(64);
+    tokio::spawn(async move {
+        while let Some(frame) = rx.recv().await {
+            let frame = crate::protocol::legacy::legacy_sse(&String::from_utf8_lossy(&frame));
+            if tx.send(Bytes::from(frame)).await.is_err() {
+                break;
+            }
+        }
+    });
+    legacy_rx
 }
 
 /// `GET /api/services/{id}/logs`: SSE dedicado aos logs de container de UM

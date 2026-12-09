@@ -6,7 +6,7 @@
 //! "Quente" é um registro (`WarmRecord`, em `daemon_settings`) conferido contra
 //! o estado real do Docker: as imagens de registry precisam existir
 //! (`inspect_image`) e o cache de build não pode ter sido limpo depois do
-//! aquecimento (`docker_prune::last_build_cache_prune`). O registro nasce num
+//! aquecimento (`runtime_prune::last_build_cache_prune`). O registro nasce num
 //! aquecimento explícito e também de uma execução bem-sucedida, que baixa e
 //! compila tudo do mesmo jeito.
 
@@ -15,7 +15,7 @@ use crate::engine::compose::{self, ComposeImages};
 use crate::engine::networks;
 use crate::features::deploy::queue::{QueueTaskFn, QueueTaskInfo};
 use crate::features::jobs::JobsContext;
-use crate::features::maintenance::prune::{self as docker_prune, BuildCachePrune};
+use crate::features::maintenance::prune::{self as runtime_prune, BuildCachePrune};
 use crate::protocol::Event;
 use crate::store::{self, Db, daemon_settings};
 use anyhow::{Result, anyhow};
@@ -172,7 +172,7 @@ pub async fn status(state: &JobsContext, job: &Job) -> JobWarmStatus {
             }
         }
     }
-    let prune = docker_prune::last_build_cache_prune(&state.db).await;
+    let prune = runtime_prune::last_build_cache_prune(&state.db).await;
 
     match judge(
         job,

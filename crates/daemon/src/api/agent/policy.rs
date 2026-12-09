@@ -109,13 +109,13 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::JobRunHistory { .. }
         | Command::GetJobLogs { .. }
         | Command::JobWarmStatus { .. }
-        | Command::DockerCleanupConfigGet
+        | Command::RuntimeCleanupConfigGet
         | Command::WarmAfterCleanupTargets
         | Command::ServiceWarmStatusList
-        | Command::DockerImages
-        | Command::DockerVolumes
-        | Command::DockerNetworks
-        | Command::DockerContainers
+        | Command::RuntimeImages
+        | Command::RuntimeVolumes
+        | Command::RuntimeNetworks
+        | Command::RuntimeContainers
         | Command::IngressRoutes
         | Command::EnvBackupList
         | Command::GitProviderList
@@ -219,8 +219,8 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::PruneImages { .. }
         | Command::PruneBuildCache
         | Command::PruneNetworks
-        | Command::DockerCleanupConfigSet { .. }
-        | Command::DockerCleanupRunNow
+        | Command::RuntimeCleanupConfigSet { .. }
+        | Command::RuntimeCleanupRunNow
         | Command::RemoveContainer { .. }
         | Command::RemoveImage { .. }
         | Command::RemoveVolume { .. }

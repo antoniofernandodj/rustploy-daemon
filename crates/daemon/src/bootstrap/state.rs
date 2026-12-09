@@ -1,7 +1,7 @@
 //! Estado compartilhado do daemon (`AppState`) e os caches do inventário Docker.
 
 use crate::{
-    engine::{DockerClient, inventory_cache::DockerCache},
+    engine::{DockerClient, inventory_cache::RuntimeCache},
     features::databases::MigrationContext,
     features::deploy::{ActiveDeploys, DeployContext},
     features::iac::IacContext,
@@ -53,8 +53,8 @@ pub struct AppState {
     /// Fila global de deploys (um por vez). `deploy_start` enfileira aqui e o
     /// worker (`crate::features::deploy::queue::run_worker`) puxa serialmente.
     pub deploy_queue: Arc<crate::features::deploy::queue::DeployQueue>,
-    /// TTL cache for the slow host-wide Docker inventory (see [`DockerCache`]).
-    pub docker_cache: Arc<DockerCache>,
+    /// TTL cache for the slow host-wide Docker inventory (see [`RuntimeCache`]).
+    pub docker_cache: Arc<RuntimeCache>,
     /// Storage do registry OCI embutido — o MESMO (mesma `commit_lock`) que o
     /// listener HTTP do registry usa, para o handler `RegistryGc`. `None`
     /// quando `[registry]` está desabilitado na config.
@@ -111,7 +111,7 @@ impl AppState {
             warming_jobs: Arc::new(Mutex::new(std::collections::HashSet::new())),
             warming_services: Arc::new(Mutex::new(std::collections::HashSet::new())),
             deploy_queue: crate::features::deploy::queue::DeployQueue::new(),
-            docker_cache: Arc::new(DockerCache::new()),
+            docker_cache: Arc::new(RuntimeCache::new()),
             registry_storage,
             registry_internal_token,
             update_checker: Arc::new(crate::features::update::UpdateChecker::new(update)),

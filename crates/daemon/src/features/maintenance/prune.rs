@@ -1,5 +1,5 @@
 //! Limpeza de containers, volumes, imagens, build cache e redes do Docker: o miolo que o botão manual
-//! (`api::handlers::docker_prune`) e a limpeza automática (`scheduler`/`run`) compartilham.
+//! (`api::handlers::runtime_prune`) e a limpeza automática (`scheduler`/`run`) compartilham.
 
 use crate::features::maintenance::MaintenanceContext;
 use crate::store::{Db, daemon_settings};
@@ -17,7 +17,7 @@ const BUILD_CACHE_PRUNE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Resultado tipado de uma limpeza — o denominador comum entre o botão manual
 /// (embrulhado em `Response::PruneResult` pelo handler) e a limpeza automática (a limpeza automática, que chama
-/// `*_core` diretamente e embrulha em `crate::domain::DockerCleanupResourceResult`).
+/// `*_core` diretamente e embrulha em `crate::domain::RuntimeCleanupResourceResult`).
 pub struct PruneStat {
     pub count: u32,
     pub reclaimed_bytes: u64,
@@ -299,7 +299,7 @@ async fn record_build_cache_prune(db: &Db, older_than_hours: u32) {
     if let Err(e) =
         daemon_settings::set(db, daemon_settings::KEY_BUILD_CACHE_LAST_PRUNE, &json).await
     {
-        tracing::warn!(error = %e, "docker_prune: falha ao registrar a limpeza do cache de build");
+        tracing::warn!(error = %e, "runtime_prune: falha ao registrar a limpeza do cache de build");
     }
 }
 

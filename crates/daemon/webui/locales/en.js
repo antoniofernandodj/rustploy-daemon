@@ -1263,7 +1263,7 @@ export default {
   "órfão: {0}": "orphan: {0}",
   "Só órfãos": "Orphans only",
   "Apagar também os volumes deste serviço (os dados)?": "Also delete this service's volumes (the data)?",
-  "OK = os dados são apagados, sem volta. Cancelar = os volumes ficam no servidor e aparecem como órfãos na tela Docker → Volumes.": "OK = the data is deleted, for good. Cancel = the volumes stay on the server and show up as orphans on the Docker → Volumes screen.",
+  "OK = os dados são apagados, sem volta. Cancelar = os volumes ficam no servidor e aparecem como órfãos na tela Runtime → Volumes.": "OK = the data is deleted, for good. Cancel = the volumes stay on the server and show up as orphans on the Runtime → Volumes screen.",
   "Um serviço Compose declara os volumes no próprio arquivo.": "A Compose service declares its volumes in its own file.",
   "Nenhum volume montado.": "No volume mounted.",
   "só leitura": "read-only",

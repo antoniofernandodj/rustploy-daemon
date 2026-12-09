@@ -96,7 +96,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
                 },
             )
             .await;
-            // A lista de volumes (tela Docker) muda: o volume ficou órfão ou saiu.
+            // A lista de volumes (tela Runtime) muda: o volume ficou órfão ou saiu.
             state.docker_cache.df.invalidate().await;
             response
         }

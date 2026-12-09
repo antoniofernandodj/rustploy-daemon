@@ -297,6 +297,16 @@ pub(crate) fn normalize_command(command: Value) -> Value {
 /// Executa um `Command` (em JSON) e converte `Response::Err` em falha.
 pub async fn rpc(state: &AppState, command: Value) -> Result<Value, ToolError> {
     let command = normalize_command(command);
+    let legacy_names = crate::protocol::legacy::is_legacy_command(&command);
+    let response = rpc_current(state, command).await?;
+    Ok(if legacy_names {
+        crate::protocol::legacy::legacy_response(response)
+    } else {
+        response
+    })
+}
+
+async fn rpc_current(state: &AppState, command: Value) -> Result<Value, ToolError> {
     let mut cmd: Command = serde_json::from_value(command)
         .map_err(|e| ToolError::bad_request(format!("Command inválido: {e}")))?;
     // Atualizar derruba a API e troca o binário: é decisão de uma pessoa, na UI. O agente só

@@ -7,7 +7,7 @@ use crate::domain::*;
 /// currently used by any service the daemon manages — the Docker tab lists
 /// every image on the host, not just rustploy's own.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DockerImageInfo {
+pub struct RuntimeImageInfo {
     pub id: String,
     /// Repo:tag references; empty when the image is untagged (`<none>`, a
     /// dangling layer left behind by a superseded build).
@@ -31,7 +31,7 @@ pub struct DockerImageInfo {
 /// volumes here are either created by the user directly or implicitly by an
 /// image's own `VOLUME` directive).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DockerVolumeInfo {
+pub struct RuntimeVolumeInfo {
     pub name: String,
     pub driver: String,
     pub mountpoint: String,
@@ -97,7 +97,7 @@ pub struct VolumeInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DockerContainerInfo {
+pub struct RuntimeContainerInfo {
     /// Full container id (for removal).
     pub id: String,
     /// Primary name, sem a barra inicial que o Docker prefixa.
@@ -121,7 +121,7 @@ pub struct DockerContainerInfo {
 
 /// One Docker network.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DockerNetworkInfo {
+pub struct RuntimeNetworkInfo {
     pub id: String,
     pub name: String,
     pub driver: String,
@@ -156,13 +156,13 @@ fn default_cleanup_retention_hours() -> u32 {
 /// do daemon (não uma lista de itens), guardada como um único JSON em
 /// `daemon_settings` (`KEY_DOCKER_CLEANUP_CONFIG`) — sem tabela própria.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DockerCleanupConfig {
+pub struct RuntimeCleanupConfig {
     pub enabled: bool,
     pub recurrence: Recurrence,
     pub containers: bool,
     pub images: bool,
     /// Sem isto, só remove imagens "dangling" (sem tag) — mesma semântica do
-    /// parâmetro `all` de `docker_prune::prune_images`.
+    /// parâmetro `all` de `runtime_prune::prune_images`.
     pub images_all: bool,
     pub volumes: bool,
     /// Volumes de fora dos serviços gerenciados pelo rustploy (que só usam
@@ -189,7 +189,7 @@ pub struct DockerCleanupConfig {
     pub warm_after_cleanup: bool,
     /// Quem aquecer depois da limpeza, quando alguém escolheu: id de serviço (`svc_…`) ou de job
     /// (`job_…`) → aquecer? Sem escolha vale o padrão de [`WarmAfterCleanupTarget::default_warm`].
-    /// Só o `WarmAfterCleanupChoiceSet` grava aqui; o `DockerCleanupConfigSet` mantém o gravado (um
+    /// Só o `WarmAfterCleanupChoiceSet` grava aqui; o `RuntimeCleanupConfigSet` mantém o gravado (um
     /// cliente que não conhece o campo não apaga as escolhas). Ver `maintenance::warm_targets`.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub warm_after_cleanup_choices: std::collections::BTreeMap<String, bool>,
@@ -203,13 +203,13 @@ pub struct DockerCleanupConfig {
     /// a cada tick do scheduler — ver `recompute_next_run`): igual ao
     /// `Job.next_run_at`, é o que faz "nunca rodou ainda" convergir pro
     /// próximo horário da recorrência em vez de rodar assim que é ativado.
-    /// Sempre recalculado no servidor em `DockerCleanupConfigSet` — o que o
+    /// Sempre recalculado no servidor em `RuntimeCleanupConfigSet` — o que o
     /// cliente mandar aqui é ignorado.
     #[serde(default)]
     pub next_run_at: Option<DateTime<Utc>>,
 }
 
-impl Default for DockerCleanupConfig {
+impl Default for RuntimeCleanupConfig {
     fn default() -> Self {
         Self {
             enabled: false,
@@ -267,7 +267,7 @@ pub struct WarmAfterCleanupTargets {
     pub targets: Vec<WarmAfterCleanupTarget>,
 }
 
-impl DockerCleanupConfig {
+impl RuntimeCleanupConfig {
     pub fn any_resource_enabled(&self) -> bool {
         self.containers || self.images || self.volumes || self.networks || self.build_cache
     }
@@ -286,10 +286,10 @@ impl DockerCleanupConfig {
 }
 
 /// Resultado da limpeza de UM recurso, dentro de uma execução — usado tanto
-/// no resumo persistido (`DockerCleanupLastRun`) quanto no
-/// `Event::DockerCleanupCompleted`.
+/// no resumo persistido (`RuntimeCleanupLastRun`) quanto no
+/// `Event::RuntimeCleanupCompleted`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DockerCleanupResourceResult {
+pub struct RuntimeCleanupResourceResult {
     /// "containers" | "images" | "volumes" | "networks" | "build_cache".
     pub resource: String,
     pub count: u32,
@@ -303,7 +303,7 @@ pub struct DockerCleanupResourceResult {
 /// em `daemon_settings`), pra tela mostrar "última limpeza: ..." sem
 /// depender de ainda estar conectada ao SSE quando ela rodou.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DockerCleanupLastRun {
+pub struct RuntimeCleanupLastRun {
     pub at: DateTime<Utc>,
-    pub results: Vec<DockerCleanupResourceResult>,
+    pub results: Vec<RuntimeCleanupResourceResult>,
 }

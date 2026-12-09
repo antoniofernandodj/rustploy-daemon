@@ -1,11 +1,11 @@
 //! Execução de uma limpeza (agendada ou "Executar agora"): roda os recursos
-//! marcados em `DockerCleanupConfig` chamando as MESMAS funções `*_core` que
+//! marcados em `RuntimeCleanupConfig` chamando as MESMAS funções `*_core` que
 //! os botões manuais da aba Docker usam, agrega o resultado, publica
-//! `Event::DockerCleanupCompleted` e persiste `last_run_at`/`next_run_at` +
+//! `Event::RuntimeCleanupCompleted` e persiste `last_run_at`/`next_run_at` +
 //! um resumo, pra tela mostrar "última limpeza" sem depender do SSE.
 
-use super::prune::{self as docker_prune, PruneStat};
-use crate::domain::{DockerCleanupConfig, DockerCleanupLastRun, DockerCleanupResourceResult};
+use super::prune::{self as runtime_prune, PruneStat};
+use crate::domain::{RuntimeCleanupConfig, RuntimeCleanupLastRun, RuntimeCleanupResourceResult};
 use crate::features::maintenance::MaintenanceContext;
 use crate::protocol::Event;
 use crate::store::daemon_settings;
@@ -23,9 +23,9 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(900);
 /// ela nunca apaga cache no meio de um build. A vaga solta ao fim.
 pub async fn run_holding_slot(
     state: &MaintenanceContext,
-    config: DockerCleanupConfig,
+    config: RuntimeCleanupConfig,
     permit: OwnedSemaphorePermit,
-) -> DockerCleanupConfig {
+) -> RuntimeCleanupConfig {
     let fallback = config.clone();
     let outcome = tokio::time::timeout(RUN_TIMEOUT, run(state, config)).await;
     drop(permit);
@@ -44,8 +44,8 @@ pub async fn run_holding_slot(
 
 async fn finish_timed_out(
     state: &MaintenanceContext,
-    mut config: DockerCleanupConfig,
-) -> DockerCleanupConfig {
+    mut config: RuntimeCleanupConfig,
+) -> RuntimeCleanupConfig {
     let message = format!(
         "a limpeza passou de {}s e foi interrompida",
         RUN_TIMEOUT.as_secs()
@@ -57,9 +57,9 @@ async fn finish_timed_out(
     if let Err(e) = save_config(state, &config).await {
         warn!(error = %e, "maintenance: falha ao persistir config após timeout");
     }
-    state.bus.publish(Event::DockerCleanupCompleted {
+    state.bus.publish(Event::RuntimeCleanupCompleted {
         at: now,
-        results: vec![DockerCleanupResourceResult {
+        results: vec![RuntimeCleanupResourceResult {
             resource: "cleanup".to_string(),
             count: 0,
             reclaimed_bytes: 0,
@@ -73,20 +73,20 @@ async fn finish_timed_out(
 /// depois imagens, depois volumes/redes que só ficam "sem uso" após isso.
 pub async fn run(
     state: &MaintenanceContext,
-    mut config: DockerCleanupConfig,
-) -> DockerCleanupConfig {
+    mut config: RuntimeCleanupConfig,
+) -> RuntimeCleanupConfig {
     let mut results = Vec::new();
 
     if config.containers {
         results.push(record(
             "containers",
-            docker_prune::prune_containers_core(state).await,
+            runtime_prune::prune_containers_core(state).await,
         ));
     }
     if config.images {
         results.push(record(
             "images",
-            docker_prune::prune_images_core(
+            runtime_prune::prune_images_core(
                 state,
                 config.images_all,
                 config.images_older_than_hours,
@@ -97,19 +97,19 @@ pub async fn run(
     if config.volumes {
         results.push(record(
             "volumes",
-            docker_prune::prune_volumes_core(state, config.volumes_all).await,
+            runtime_prune::prune_volumes_core(state, config.volumes_all).await,
         ));
     }
     if config.networks {
         results.push(record(
             "networks",
-            docker_prune::prune_networks_core(state).await,
+            runtime_prune::prune_networks_core(state).await,
         ));
     }
     if config.build_cache {
         results.push(record(
             "build_cache",
-            docker_prune::prune_build_cache_core(state, config.build_cache_older_than_hours).await,
+            runtime_prune::prune_build_cache_core(state, config.build_cache_older_than_hours).await,
         ));
     }
 
@@ -121,7 +121,7 @@ pub async fn run(
         warn!(error = %e, "maintenance: falha ao persistir config após execução");
     }
 
-    let last_run = DockerCleanupLastRun {
+    let last_run = RuntimeCleanupLastRun {
         at: now,
         results: results.clone(),
     };
@@ -139,14 +139,14 @@ pub async fn run(
     info!(count = results.len(), "maintenance: limpeza concluída");
     state
         .bus
-        .publish(Event::DockerCleanupCompleted { at: now, results });
+        .publish(Event::RuntimeCleanupCompleted { at: now, results });
 
     config
 }
 
-fn record(resource: &str, result: Result<PruneStat, String>) -> DockerCleanupResourceResult {
+fn record(resource: &str, result: Result<PruneStat, String>) -> RuntimeCleanupResourceResult {
     match result {
-        Ok(s) => DockerCleanupResourceResult {
+        Ok(s) => RuntimeCleanupResourceResult {
             resource: resource.to_string(),
             count: s.count,
             reclaimed_bytes: s.reclaimed_bytes,
@@ -154,7 +154,7 @@ fn record(resource: &str, result: Result<PruneStat, String>) -> DockerCleanupRes
         },
         Err(e) => {
             warn!(resource, error = %e, "maintenance: falha ao limpar recurso");
-            DockerCleanupResourceResult {
+            RuntimeCleanupResourceResult {
                 resource: resource.to_string(),
                 count: 0,
                 reclaimed_bytes: 0,
@@ -166,21 +166,23 @@ fn record(resource: &str, result: Result<PruneStat, String>) -> DockerCleanupRes
 
 pub(crate) async fn save_config(
     state: &MaintenanceContext,
-    config: &DockerCleanupConfig,
+    config: &RuntimeCleanupConfig,
 ) -> anyhow::Result<()> {
     let json = serde_json::to_string(config)?;
     daemon_settings::set(&state.db, daemon_settings::KEY_DOCKER_CLEANUP_CONFIG, &json).await
 }
 
-pub(crate) async fn load_config(state: &MaintenanceContext) -> anyhow::Result<DockerCleanupConfig> {
+pub(crate) async fn load_config(
+    state: &MaintenanceContext,
+) -> anyhow::Result<RuntimeCleanupConfig> {
     let raw = daemon_settings::get(&state.db, daemon_settings::KEY_DOCKER_CLEANUP_CONFIG).await?;
     Ok(match raw {
         Some(json) => serde_json::from_str(&json).unwrap_or_default(),
-        None => DockerCleanupConfig::default(),
+        None => RuntimeCleanupConfig::default(),
     })
 }
 
-pub(crate) async fn load_last_run(state: &MaintenanceContext) -> Option<DockerCleanupLastRun> {
+pub(crate) async fn load_last_run(state: &MaintenanceContext) -> Option<RuntimeCleanupLastRun> {
     let raw = daemon_settings::get(&state.db, daemon_settings::KEY_DOCKER_CLEANUP_LAST_RUN)
         .await
         .ok()

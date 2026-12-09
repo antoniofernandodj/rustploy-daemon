@@ -136,17 +136,17 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::PruneImages { .. } => "PruneImages",
         Command::PruneBuildCache => "PruneBuildCache",
         Command::PruneNetworks => "PruneNetworks",
-        Command::DockerCleanupConfigGet => "DockerCleanupConfigGet",
-        Command::DockerCleanupConfigSet { .. } => "DockerCleanupConfigSet",
-        Command::DockerCleanupRunNow => "DockerCleanupRunNow",
+        Command::RuntimeCleanupConfigGet => "RuntimeCleanupConfigGet",
+        Command::RuntimeCleanupConfigSet { .. } => "RuntimeCleanupConfigSet",
+        Command::RuntimeCleanupRunNow => "RuntimeCleanupRunNow",
         Command::WarmAfterCleanupTargets => "WarmAfterCleanupTargets",
         Command::WarmAfterCleanupChoiceSet { .. } => "WarmAfterCleanupChoiceSet",
         Command::ServiceWarmStatusList => "ServiceWarmStatusList",
         Command::ServiceWarm { .. } => "ServiceWarm",
-        Command::DockerImages => "DockerImages",
-        Command::DockerVolumes => "DockerVolumes",
-        Command::DockerNetworks => "DockerNetworks",
-        Command::DockerContainers => "DockerContainers",
+        Command::RuntimeImages => "RuntimeImages",
+        Command::RuntimeVolumes => "RuntimeVolumes",
+        Command::RuntimeNetworks => "RuntimeNetworks",
+        Command::RuntimeContainers => "RuntimeContainers",
         Command::StopContainer { .. } => "StopContainer",
         Command::RemoveContainer { .. } => "RemoveContainer",
         Command::RemoveImage { .. } => "RemoveImage",
@@ -234,17 +234,17 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::PruneImages { .. }
         | Command::PruneBuildCache
         | Command::PruneNetworks
-        | Command::DockerCleanupConfigGet
-        | Command::DockerCleanupConfigSet { .. }
-        | Command::DockerCleanupRunNow
+        | Command::RuntimeCleanupConfigGet
+        | Command::RuntimeCleanupConfigSet { .. }
+        | Command::RuntimeCleanupRunNow
         | Command::WarmAfterCleanupTargets
         | Command::WarmAfterCleanupChoiceSet { .. }
         | Command::ServiceWarmStatusList
         | Command::ServiceWarm { .. }
-        | Command::DockerImages
-        | Command::DockerVolumes
-        | Command::DockerNetworks
-        | Command::DockerContainers
+        | Command::RuntimeImages
+        | Command::RuntimeVolumes
+        | Command::RuntimeNetworks
+        | Command::RuntimeContainers
         | Command::StopContainer { .. }
         | Command::RemoveContainer { .. }
         | Command::RemoveImage { .. }
@@ -252,7 +252,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::ComposeInsertExternalVolume { .. }
         | Command::RemoveVolume { .. }
         | Command::RemoveNetwork { .. }
-        | Command::StopAllManaged => handlers::docker::dispatch(state, cmd).await,
+        | Command::StopAllManaged => handlers::runtime::dispatch(state, cmd).await,
         Command::GitProviderList
         | Command::GitProviderCreate { .. }
         | Command::GitProviderDelete { .. }

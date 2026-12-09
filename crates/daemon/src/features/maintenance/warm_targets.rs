@@ -2,14 +2,14 @@
 //! escolha de cada um. Fonte única da verdade (`Command::WarmAfterCleanupTargets`):
 //! as telas só exibem e mandam a escolha, nunca calculam o padrão.
 //!
-//! A escolha explícita mora em `DockerCleanupConfig::warm_after_cleanup_choices`.
+//! A escolha explícita mora em `RuntimeCleanupConfig::warm_after_cleanup_choices`.
 //! Sem ela vale o padrão: todo serviço com build aquece (o comportamento de antes da
 //! lista) e um job aquece só se for pré-deploy de algum serviço, porque é ele que
 //! segura o deploy enquanto constrói a própria imagem.
 
 use super::MaintenanceContext;
 use crate::domain::{
-    DockerCleanupConfig, Job, Project, Service, WarmAfterCleanupTarget, WarmAfterCleanupTargets,
+    Job, Project, RuntimeCleanupConfig, Service, WarmAfterCleanupTarget, WarmAfterCleanupTargets,
     WarmTargetKind,
 };
 use crate::store;
@@ -63,7 +63,7 @@ pub async fn set_choice(
 
 /// A decisão, sem banco nem Docker.
 pub fn build(
-    config: &DockerCleanupConfig,
+    config: &RuntimeCleanupConfig,
     services: &[Service],
     jobs: &[Job],
     projects: &[Project],
@@ -233,7 +233,12 @@ mod tests {
     #[test]
     fn by_default_services_with_a_build_and_pre_deploy_jobs_warm() {
         let (services, jobs, projects) = fixture();
-        let targets = build(&DockerCleanupConfig::default(), &services, &jobs, &projects);
+        let targets = build(
+            &RuntimeCleanupConfig::default(),
+            &services,
+            &jobs,
+            &projects,
+        );
         // Sem build (imagem pronta) não entra; serviço antes de job; jobs por nome.
         assert_eq!(
             ids_and_warm(&targets),
@@ -249,7 +254,7 @@ mod tests {
     #[test]
     fn an_explicit_choice_wins_over_the_default() {
         let (services, jobs, projects) = fixture();
-        let mut config = DockerCleanupConfig::default();
+        let mut config = RuntimeCleanupConfig::default();
         config
             .warm_after_cleanup_choices
             .insert("svc_api".into(), false);
@@ -269,12 +274,12 @@ mod tests {
 
     #[test]
     fn a_config_saved_before_the_choices_still_loads() {
-        let mut json = serde_json::to_value(DockerCleanupConfig::default()).unwrap();
+        let mut json = serde_json::to_value(RuntimeCleanupConfig::default()).unwrap();
         assert!(json.get("warm_after_cleanup_choices").is_none());
         json.as_object_mut()
             .unwrap()
             .remove("warm_after_cleanup_choices");
-        let loaded: DockerCleanupConfig = serde_json::from_value(json).unwrap();
+        let loaded: RuntimeCleanupConfig = serde_json::from_value(json).unwrap();
         assert!(loaded.warm_after_cleanup_choices.is_empty());
     }
 }

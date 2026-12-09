@@ -336,12 +336,12 @@ Comandos, por área (campos entre chaves):
   (MinIO: `${MINIO_ROOT_USER}` / `${MINIO_ROOT_PASSWORD}`), `main_service` = `bucket`. `HTTP 200` = existe (repetir é
   seguro). **Não use `aws-cli`** com o nome interno: o botocore rejeita hostname com `_` (`Invalid endpoint:
   http://rp_s3:9000`) — o `curl --aws-sigv4` aceita. Não use `minio/mc`: a imagem não é mais puxável.
-- **Docker**: `DockerContainers` · `DockerImages` · `DockerVolumes` (cada volume traz o dono — `service_id`, `service`, `project` —, `orphan_of` quando o serviço dono foi apagado e o volume ficou, e `has_backup_policy`) ·
-  `DockerNetworks` · `StopContainer{id}` (só container **órfão**: o de um serviço se para pelo serviço) · `RemoveContainer{id}` · `RemoveImage{id}` ·
+- **Docker**: `RuntimeContainers` · `RuntimeImages` · `RuntimeVolumes` (cada volume traz o dono — `service_id`, `service`, `project` —, `orphan_of` quando o serviço dono foi apagado e o volume ficou, e `has_backup_policy`) ·
+  `RuntimeNetworks` · `StopContainer{id}` (só container **órfão**: o de um serviço se para pelo serviço) · `RemoveContainer{id}` · `RemoveImage{id}` ·
   `RemoveVolume{name}` · `VolumeList` (a tela Volumes: dono, órfão, backup e `mounts` — quem monta e onde, `borrowed` = externo num Compose) · `ComposeInsertExternalVolume{content, volume_name}` (devolve o texto do Compose com o bloco `external` do volume e a `key` a montar; não grava) · `RemoveNetwork{id}` · `StopAllManaged` ·
   `PruneContainers` · `PruneImages{all}` · `PruneVolumes{all}` ·
-  `PruneBuildCache` · `PruneNetworks` · `DockerCleanupConfigGet` ·
-  `DockerCleanupConfigSet{config}` · `DockerCleanupRunNow`
+  `PruneBuildCache` · `PruneNetworks` · `RuntimeCleanupConfigGet` ·
+  `RuntimeCleanupConfigSet{config}` · `RuntimeCleanupRunNow`
 - **Ingress**: `IngressRoutes` · `IngressReconcile{service_id?}`
 - **Registry embutido**: `RegistryStatus` · `RegistryRepoList` ·
   `RegistryTagList{repo}` · `RegistryTagDelete{repo, tag}` ·
@@ -406,7 +406,7 @@ Comandos, por área (campos entre chaves):
   `project_name`, `kind` (`Service`/`Job`), `warm` e o `default_warm`; mais `cleanup_enabled` e
   `warm_after_cleanup`, sem os quais nada é aquecido) · `WarmAfterCleanupChoiceSet{id, warm}` (escolhe um
   item; responde a lista atualizada). Padrão sem escolha: serviço com build aquece; job, só se for
-  pré-deploy de algum serviço. O `DockerCleanupConfigSet` não mexe nas escolhas.
+  pré-deploy de algum serviço. O `RuntimeCleanupConfigSet` não mexe nas escolhas.
 
 Quando não souber a forma de um tipo (`ServiceSpec`, `JobCreate`…), leia um
 existente primeiro (`ServiceGet`, `JobListAll`) e use-o de molde.

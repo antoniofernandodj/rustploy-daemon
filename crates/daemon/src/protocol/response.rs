@@ -136,20 +136,20 @@ pub enum Response {
         count: u32,
         reclaimed_bytes: u64,
     },
-    /// Resposta de `DockerCleanupConfigGet`/`Set` — `last_run` é `None`
+    /// Resposta de `RuntimeCleanupConfigGet`/`Set` — `last_run` é `None`
     /// enquanto a limpeza automática nunca rodou.
-    DockerCleanupConfig {
-        config: DockerCleanupConfig,
-        last_run: Option<DockerCleanupLastRun>,
+    RuntimeCleanupConfig {
+        config: RuntimeCleanupConfig,
+        last_run: Option<RuntimeCleanupLastRun>,
     },
     EnvBackupSnapshots(Vec<String>),
 
     // Docker inventory
-    DockerImages(Vec<DockerImageInfo>),
-    DockerVolumes(Vec<DockerVolumeInfo>),
-    DockerNetworks(Vec<DockerNetworkInfo>),
-    /// Todo container do host (rodando + parado), resposta de `DockerContainers`.
-    DockerContainers(Vec<DockerContainerInfo>),
+    RuntimeImages(Vec<RuntimeImageInfo>),
+    RuntimeVolumes(Vec<RuntimeVolumeInfo>),
+    RuntimeNetworks(Vec<RuntimeNetworkInfo>),
+    /// Todo container do host (rodando + parado), resposta de `RuntimeContainers`.
+    RuntimeContainers(Vec<RuntimeContainerInfo>),
     /// Count of rustploy-managed containers stopped (resposta de `StopAllManaged`).
     StopAllResult {
         count: u32,

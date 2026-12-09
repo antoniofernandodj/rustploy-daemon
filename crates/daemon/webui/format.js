@@ -91,7 +91,7 @@ function matchesTerm(term, fields) {
 /* ── Ponte entre o <input type="time"> e o protocolo ────────────────────────
  * Porta de format/time.luau::hm_join/hm_split. O input nativo guarda o horário
  * numa string única "HH:MM"; o daemon sempre falou em `{hour, minute}`
- * separados (Recurrence::Daily/Weekly, DockerCleanupConfig). A tradução mora
+ * separados (Recurrence::Daily/Weekly, RuntimeCleanupConfig). A tradução mora
  * aqui para que o contrato HTTP não mude por causa de uma troca de widget. */
 
 /** (hour, minute) -> "HH:MM", saturando na faixa válida. */
@@ -759,8 +759,8 @@ export function deployEngineQueuedRows(queued) {
 }
 
 // ── Docker (host-wide: containers/imagens/volumes/networks) ──────────────
-// Porta de format/dashboard.luau::docker_containers/docker_images/docker_volumes/
-// docker_networks — mesmas fórmulas, sem a truncagem por coluna (decisão já
+// Porta de format/dashboard.luau::runtime_containers/runtime_images/runtime_volumes/
+// runtime_networks — mesmas fórmulas, sem a truncagem por coluna (decisão já
 // tomada na Fase 5: o CSS cuida do overflow na web).
 
 /** Containers do host (rodando + parados). `canRemove` só nos parados (o
@@ -768,7 +768,7 @@ export function deployEngineQueuedRows(queued) {
  * quando atribuído, senão "rustploy" (managed) ou "—". Um container cujo serviço
  * sumiu do estado por um commit externo ("removido no git") é um **órfão**: `owner`
  * diz isso, e `canStop` oferece parar (depois, Remover) enquanto ele ainda roda. */
-export function dockerContainerRows(list, term) {
+export function runtimeContainerRows(list, term) {
   const searchTerm = (term || "").toLowerCase();
   const sorted = [...(list || [])].sort((left, right) => (left.name || "").localeCompare(right.name || ""));
   const rows = [];
@@ -817,7 +817,7 @@ function containerStopped(state) {
   return lowered !== "running" && lowered !== "restarting" && lowered !== "paused";
 }
 
-export function dockerImageRows(list, term) {
+export function runtimeImageRows(list, term) {
   const searchTerm = (term || "").toLowerCase();
   const sorted = [...(list || [])].sort((left, right) => (left.tags || []).join(",").localeCompare((right.tags || []).join(",")));
   const rows = [];
@@ -843,7 +843,7 @@ export function dockerImageRows(list, term) {
   return rows;
 }
 
-export function dockerVolumeRows(list, term) {
+export function runtimeVolumeRows(list, term) {
   const searchTerm = (term || "").toLowerCase();
   const sorted = [...(list || [])].sort((left, right) => (left.name || "").localeCompare(right.name || ""));
   const rows = [];
@@ -868,7 +868,7 @@ export function dockerVolumeRows(list, term) {
   return rows;
 }
 
-export function dockerNetworkRows(list, term) {
+export function runtimeNetworkRows(list, term) {
   const searchTerm = (term || "").toLowerCase();
   const sorted = [...(list || [])].sort((left, right) => (left.name || "").localeCompare(right.name || ""));
   const rows = [];
@@ -1089,7 +1089,7 @@ export function gitProviderRows(list) {
 }
 
 // ── Limpeza automática de Docker (Settings → Manutenção) ──────────────────
-// Porta de format/docker_cleanup.luau — ver docs/arquivo/plano-limpeza-automatica-docker.md.
+// Porta de format/runtime_cleanup.luau — ver docs/arquivo/plano-limpeza-automatica-docker.md.
 
 const DOCKER_CLEANUP_LABELS = {
   containers: "containers",
@@ -1099,13 +1099,13 @@ const DOCKER_CLEANUP_LABELS = {
   build_cache: t("cache de build"),
 };
 
-export function dockerCleanupResourceLabel(name) {
+export function runtimeCleanupResourceLabel(name) {
   return DOCKER_CLEANUP_LABELS[name] || name;
 }
 
-/** `lr`: `DockerCleanupLastRun?` (`{ at, results: [{ resource, count,
+/** `lr`: `RuntimeCleanupLastRun?` (`{ at, results: [{ resource, count,
  * reclaimed_bytes, error }] }`). `null`/`undefined` = nunca rodou. */
-export function dockerCleanupLastRunSummary(lastRun) {
+export function runtimeCleanupLastRunSummary(lastRun) {
   if (!lastRun) return t("ainda não rodou");
   let totalBytes = 0;
   let anyError = false;
@@ -1113,9 +1113,9 @@ export function dockerCleanupLastRunSummary(lastRun) {
     totalBytes += result.reclaimed_bytes || 0;
     if (result.error != null) {
       anyError = true;
-      return t`${dockerCleanupResourceLabel(result.resource)}: erro`;
+      return t`${runtimeCleanupResourceLabel(result.resource)}: erro`;
     }
-    return `${dockerCleanupResourceLabel(result.resource)} ${result.count || 0}`;
+    return `${runtimeCleanupResourceLabel(result.resource)} ${result.count || 0}`;
   });
   const head = t`${dateDayMonthHourMinuteSecond(lastRun.at)} · ${formatBytes(totalBytes)} liberados`;
   if (parts.length === 0) return head;

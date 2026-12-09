@@ -70,11 +70,11 @@ pub enum Event {
     /// `DeployEngineStatus` ao recebê-lo. Anexado no fim do enum de propósito.
     DeployQueueChanged,
     /// Uma limpeza automática (ou "Executar agora") terminou — disparada pelo
-    /// `maintenance::scheduler_loop` ou por `Command::DockerCleanupRunNow`.
+    /// `maintenance::scheduler_loop` ou por `Command::RuntimeCleanupRunNow`.
     /// Não é por-serviço, então cai no braço "sempre true" de `matches`.
-    DockerCleanupCompleted {
+    RuntimeCleanupCompleted {
         at: chrono::DateTime<chrono::Utc>,
-        results: Vec<DockerCleanupResourceResult>,
+        results: Vec<RuntimeCleanupResourceResult>,
     },
     /// Um aquecimento de job começou (`warming: true`) ou terminou
     /// (`warming: false`, com `success` e, na falha, `error`).
@@ -128,7 +128,7 @@ impl Event {
             | Event::JobLogLine { .. }
             | Event::JobRunStateChanged { .. }
             | Event::DeployQueueChanged
-            | Event::DockerCleanupCompleted { .. }
+            | Event::RuntimeCleanupCompleted { .. }
             | Event::JobWarmChanged { .. }
             | Event::ServiceWarmChanged { .. }
             | Event::RegistryPush { .. } => true,

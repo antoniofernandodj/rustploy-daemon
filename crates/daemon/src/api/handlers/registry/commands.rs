@@ -1,4 +1,4 @@
-//! Sub-aba Docker > Registry: navegação (repositórios/tags), delete e GC do
+//! Sub-aba Runtime > Registry: navegação (repositórios/tags), delete e GC do
 //! registry OCI embutido (`crate::features::registry`). Criar conteúdo só acontece via
 //! `docker push` externo, fora deste protocolo. Delete é só de metadados; o
 //! disco é liberado pelo GC (`RegistryGc` — botão na UI + job diário).

@@ -89,7 +89,7 @@
             { v: 'monitoring',    label: 'Monitoring',    icon: '◔' },
             { v: 'schedules',     label: 'Jobs',          icon: '◫' },
             { v: 'ingress',       label: 'Ingress',       icon: '↦' },
-            { v: 'docker',        label: 'Runtime',       icon: '◉' },
+            { v: 'runtime',        label: 'Runtime',       icon: '◉' },
             { v: 'volumes',       label: 'Volumes',       icon: '▤' } ] },
           { title: 'MANAGEMENT', items: [
             { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] },
@@ -943,7 +943,7 @@
         </column>
       </column>
 
-      <column class="content" x-data="docker" x-show="$store.app.view === 'docker'">
+      <column class="content" x-data="runtime" x-show="$store.app.view === 'runtime'">
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title">Runtime</text>
@@ -952,42 +952,42 @@
           <row class="page-head__stats page-head__stats--hide-md">
             <column class="stat-card">
               <text class="u-label-cap">CONTAINERS</text>
-              <text class="stat-card__num stat-card__num--ok" x-text="store.snap?.docker_containers?.length || 0"></text>
+              <text class="stat-card__num stat-card__num--ok" x-text="store.snap?.runtime_containers?.length || 0"></text>
             </column>
             <column class="stat-card">
               <text class="u-label-cap" x-t>IMAGENS</text>
-              <text class="stat-card__num" x-text="store.snap?.docker_images?.length || 0"></text>
+              <text class="stat-card__num" x-text="store.snap?.runtime_images?.length || 0"></text>
             </column>
             <column class="stat-card">
               <text class="u-label-cap">VOLUMES</text>
-              <text class="stat-card__num" x-text="store.snap?.docker_volumes?.length || 0"></text>
+              <text class="stat-card__num" x-text="store.snap?.runtime_volumes?.length || 0"></text>
             </column>
             <column class="stat-card">
               <text class="u-label-cap">NETWORKS</text>
-              <text class="stat-card__num stat-card__num--ok" x-text="store.snap?.docker_networks?.length || 0"></text>
+              <text class="stat-card__num stat-card__num--ok" x-text="store.snap?.runtime_networks?.length || 0"></text>
             </column>
           </row>
         </row>
 
         <row class="tabs">
-          <button type="button" :class="store.dockerTab === 'containers' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.dockerSetTab('containers')">Containers</button>
-          <button type="button" :class="store.dockerTab === 'images' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.dockerSetTab('images')" x-t>Images</button>
-          <button type="button" :class="store.dockerTab === 'volumes' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.dockerSetTab('volumes')">Volumes</button>
-          <button type="button" :class="store.dockerTab === 'networks' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.dockerSetTab('networks')">Networks</button>
-          <button type="button" :class="store.dockerTab === 'registry' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                  @click="store.dockerSetTab('registry')">Registry</button>
+          <button type="button" :class="store.runtimeTab === 'containers' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                  @click="store.runtimeSetTab('containers')">Containers</button>
+          <button type="button" :class="store.runtimeTab === 'images' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                  @click="store.runtimeSetTab('images')" x-t>Images</button>
+          <button type="button" :class="store.runtimeTab === 'volumes' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                  @click="store.runtimeSetTab('volumes')">Volumes</button>
+          <button type="button" :class="store.runtimeTab === 'networks' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                  @click="store.runtimeSetTab('networks')">Networks</button>
+          <button type="button" :class="store.runtimeTab === 'registry' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                  @click="store.runtimeSetTab('registry')">Registry</button>
         </row>
         <hr class="rule" />
 
         <!-- Containers -->
-        <column class="panel panel--fill" x-show="store.dockerTab === 'containers'">
+        <column class="panel panel--fill" x-show="store.runtimeTab === 'containers'">
           <row class="env__head">
             <text class="u-muted-grow" x-text="containers.length + ' container(s)'"></text>
-            <button class="btn btn--danger" type="button" @click="store.dockerPruneContainers()" x-t>Limpar parados</button>
+            <button class="btn btn--danger" type="button" @click="store.runtimePruneContainers()" x-t>Limpar parados</button>
           </row>
           <row class="table__head">
             <text class="table__head-cell table__col-svc" x-t>NOME</text>
@@ -1010,9 +1010,9 @@
                     </row>
                     <row class="table__col-act">
                       <button class="btn btn--row-remove" type="button" x-show="container.canStop"
-                              @click="store.dockerStopContainer(container.idFull)" x-t>Parar</button>
+                              @click="store.runtimeStopContainer(container.idFull)" x-t>Parar</button>
                       <button class="btn btn--row-remove" type="button" x-show="container.canRemove"
-                              @click="store.dockerRemoveContainer(container.idFull)" x-t>Remover</button>
+                              @click="store.runtimeRemoveContainer(container.idFull)" x-t>Remover</button>
                     </row>
                   </row>
                   <hr class="rule" />
@@ -1024,7 +1024,7 @@
         </column>
 
         <!-- Images -->
-        <column class="panel panel--fill" x-show="store.dockerTab === 'images'">
+        <column class="panel panel--fill" x-show="store.runtimeTab === 'images'">
           <row class="env__head">
             <text class="u-muted-grow" x-text="images.length + $t(' imagem(ns)')"></text>
             <label class="check-row">
@@ -1033,7 +1033,7 @@
             <label class="check-row">
               <input type="checkbox" x-model="store.pruneAllImages" /><span x-t>-a (limpar tudo, não só dangling)</span>
             </label>
-            <button class="btn btn--danger" type="button" @click="store.dockerPruneImages()" x-t>Limpar sem uso</button>
+            <button class="btn btn--danger" type="button" @click="store.runtimePruneImages()" x-t>Limpar sem uso</button>
           </row>
           <row class="table__head">
             <text class="table__head-cell table__col-svc">TAGS</text>
@@ -1058,7 +1058,7 @@
                     </row>
                     <row class="table__col-act">
                       <button class="btn btn--row-remove" type="button" x-show="!image.inUse"
-                              @click="store.dockerRemoveImage(image.idFull)" x-t>Remover</button>
+                              @click="store.runtimeRemoveImage(image.idFull)" x-t>Remover</button>
                     </row>
                   </row>
                   <hr class="rule" />
@@ -1070,7 +1070,7 @@
         </column>
 
         <!-- Volumes -->
-        <column class="panel panel--fill" x-show="store.dockerTab === 'volumes'">
+        <column class="panel panel--fill" x-show="store.runtimeTab === 'volumes'">
           <row class="env__head">
             <text class="u-muted-grow" x-text="volumes.length + ' volume(s)'"></text>
             <label class="check-row">
@@ -1082,7 +1082,7 @@
             <label class="check-row">
               <input type="checkbox" x-model="store.pruneAllVolumes" /><span x-t>-a (limpar tudo, não só anônimos)</span>
             </label>
-            <button class="btn btn--danger" type="button" @click="store.dockerPruneVolumes()" x-t>Limpar sem uso</button>
+            <button class="btn btn--danger" type="button" @click="store.runtimePruneVolumes()" x-t>Limpar sem uso</button>
           </row>
           <row class="table__head">
             <text class="table__head-cell table__col-svc" x-t>NOME</text>
@@ -1105,7 +1105,7 @@
                     </row>
                     <row class="table__col-act">
                       <button class="btn btn--row-remove" type="button" x-show="!volume.inUse"
-                              @click="store.dockerRemoveVolume(volume.nameFull)" x-t>Remover</button>
+                              @click="store.runtimeRemoveVolume(volume.nameFull)" x-t>Remover</button>
                     </row>
                   </row>
                   <hr class="rule" />
@@ -1117,13 +1117,13 @@
         </column>
 
         <!-- Networks -->
-        <column class="panel panel--fill" x-show="store.dockerTab === 'networks'">
+        <column class="panel panel--fill" x-show="store.runtimeTab === 'networks'">
           <row class="env__head">
             <text class="u-muted-grow" x-text="networks.length + ' network(s)'"></text>
             <label class="check-row">
               <input type="checkbox" x-model="store.onlyUsedNetworks" /><span x-t>Somente em uso</span>
             </label>
-            <button class="btn btn--danger" type="button" @click="store.dockerPruneNetworks()" x-t>Limpar sem uso</button>
+            <button class="btn btn--danger" type="button" @click="store.runtimePruneNetworks()" x-t>Limpar sem uso</button>
           </row>
           <row class="table__head">
             <text class="table__head-cell table__col-svc" x-t>NOME</text>
@@ -1148,7 +1148,7 @@
                     </row>
                     <row class="table__col-act">
                       <button class="btn btn--row-remove" type="button" x-show="!network.inUse"
-                              @click="store.dockerRemoveNetwork(network.idFull)" x-t>Remover</button>
+                              @click="store.runtimeRemoveNetwork(network.idFull)" x-t>Remover</button>
                     </row>
                   </row>
                   <hr class="rule" />
@@ -1160,7 +1160,7 @@
         </column>
 
         <!-- Registry -->
-        <column class="panel panel--fill" x-show="store.dockerTab === 'registry'">
+        <column class="panel panel--fill" x-show="store.runtimeTab === 'registry'">
           <row class="env__head">
             <text class="u-muted-grow"
                   x-text="'Registry ' + registryStatusLabel + ' · ' + repos.length + ' repositório(s)'"></text>
@@ -2381,7 +2381,7 @@
                 <column class="field">
                   <text class="u-label-cap" x-t>LIMPEZA AUTOMÁTICA</text>
                   <label class="toggle">
-                    <input type="checkbox" x-model="store.dockerCleanupEnabled" /><span class="toggle__track"></span><span x-t>Ativar limpeza automática</span>
+                    <input type="checkbox" x-model="store.runtimeCleanupEnabled" /><span class="toggle__track"></span><span x-t>Ativar limpeza automática</span>
                   </label>
                   <text class="field-description" x-t>
                     Roda sozinha, no horário abaixo, os recursos marcados nesta tela.
@@ -2393,40 +2393,40 @@
                 <column class="field">
                   <text class="u-label-cap" x-t>FREQUÊNCIA</text>
                   <row class="tabs">
-                    <button type="button" :class="store.dockerCleanupKind === 'interval' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                            @click="store.dockerCleanupKind = 'interval'" x-t>A cada N horas</button>
-                    <button type="button" :class="store.dockerCleanupKind === 'daily' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                            @click="store.dockerCleanupKind = 'daily'" x-t>Todo dia</button>
-                    <button type="button" :class="store.dockerCleanupKind === 'weekly' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
-                            @click="store.dockerCleanupKind = 'weekly'" x-t>Toda semana</button>
+                    <button type="button" :class="store.runtimeCleanupKind === 'interval' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.runtimeCleanupKind = 'interval'" x-t>A cada N horas</button>
+                    <button type="button" :class="store.runtimeCleanupKind === 'daily' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.runtimeCleanupKind = 'daily'" x-t>Todo dia</button>
+                    <button type="button" :class="store.runtimeCleanupKind === 'weekly' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'"
+                            @click="store.runtimeCleanupKind = 'weekly'" x-t>Toda semana</button>
                   </row>
                 </column>
 
-                <column class="field" x-show="store.dockerCleanupKind === 'interval'">
+                <column class="field" x-show="store.runtimeCleanupKind === 'interval'">
                   <text class="u-label-cap" x-t>A CADA (HORAS)</text>
-                  <input class="field__input field__spin" type="number" min="1" max="168" x-model="store.dockerCleanupHours" placeholder="6" />
+                  <input class="field__input field__spin" type="number" min="1" max="168" x-model="store.runtimeCleanupHours" placeholder="6" />
                 </column>
 
-                <row class="tabs" x-show="store.dockerCleanupKind === 'weekly'">
-                  <button type="button" :class="store.dockerCleanupWeekday === '0' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '0'" x-t>Seg</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '1' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '1'" x-t>Ter</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '2' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '2'" x-t>Qua</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '3' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '3'" x-t>Qui</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '4' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '4'" x-t>Sex</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '5' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '5'" x-t>Sáb</button>
-                  <button type="button" :class="store.dockerCleanupWeekday === '6' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.dockerCleanupWeekday = '6'" x-t>Dom</button>
+                <row class="tabs" x-show="store.runtimeCleanupKind === 'weekly'">
+                  <button type="button" :class="store.runtimeCleanupWeekday === '0' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '0'" x-t>Seg</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '1' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '1'" x-t>Ter</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '2' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '2'" x-t>Qua</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '3' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '3'" x-t>Qui</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '4' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '4'" x-t>Sex</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '5' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '5'" x-t>Sáb</button>
+                  <button type="button" :class="store.runtimeCleanupWeekday === '6' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="store.runtimeCleanupWeekday = '6'" x-t>Dom</button>
                 </row>
 
                 <!-- Mesma troca da tela de jobs: os dois campos de texto livre
                      viraram um <input type="time">, com a chave única "HH:MM". -->
                 <column class="field">
-                  <template x-if="store.dockerCleanupKind !== 'interval'">
+                  <template x-if="store.runtimeCleanupKind !== 'interval'">
                     <column class="field">
                       <text class="u-label-cap" x-t>HORÁRIO</text>
-                      <input class="field__input field__spin" type="time" x-model="store.dockerCleanupTime" />
+                      <input class="field__input field__spin" type="time" x-model="store.runtimeCleanupTime" />
                     </column>
                   </template>
-                  <text class="field-description" x-text="$t('Próxima execução agendada: ') + store.dockerCleanupNextRunLabel"></text>
+                  <text class="field-description" x-text="$t('Próxima execução agendada: ') + store.runtimeCleanupNextRunLabel"></text>
                 </column>
               </column>
 
@@ -2435,37 +2435,37 @@
                 <text class="u-label-cap" x-t>O QUE LIMPAR</text>
 
                 <label class="check-row">
-                  <input type="checkbox" x-model="store.dockerCleanupContainers" /><span x-t>Containers parados</span>
+                  <input type="checkbox" x-model="store.runtimeCleanupContainers" /><span x-t>Containers parados</span>
                 </label>
 
                 <column class="option-group">
                   <label class="check-row">
-                    <input type="checkbox" x-model="store.dockerCleanupImages" /><span x-t>Imagens sem uso</span>
+                    <input type="checkbox" x-model="store.runtimeCleanupImages" /><span x-t>Imagens sem uso</span>
                   </label>
-                  <column class="option-nested" x-show="store.dockerCleanupImages">
+                  <column class="option-nested" x-show="store.runtimeCleanupImages">
                     <label class="check-row">
-                      <input type="checkbox" x-model="store.dockerCleanupImagesAll" /><span x-t>incluir todas as não usadas (não só as sem tag)</span>
+                      <input type="checkbox" x-model="store.runtimeCleanupImagesAll" /><span x-t>incluir todas as não usadas (não só as sem tag)</span>
                     </label>
                     <column class="field">
                       <text class="u-label-cap" x-t>SÓ IMAGENS CRIADAS HÁ MAIS DE (HORAS)</text>
-                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupImagesOlderThanHours" placeholder="168" />
+                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.runtimeCleanupImagesOlderThanHours" placeholder="168" />
                       <text class="field-description" x-t>0 não filtra por idade. O runtime olha a data de criação da imagem, não a do último uso: as imagens base antigas continuam elegíveis.</text>
                     </column>
                   </column>
                 </column>
 
                 <label class="check-row">
-                  <input type="checkbox" x-model="store.dockerCleanupNetworks" /><span x-t>Redes sem uso</span>
+                  <input type="checkbox" x-model="store.runtimeCleanupNetworks" /><span x-t>Redes sem uso</span>
                 </label>
 
                 <column class="option-group">
                   <label class="check-row">
-                    <input type="checkbox" x-model="store.dockerCleanupBuildCache" /><span x-t>Cache de build</span>
+                    <input type="checkbox" x-model="store.runtimeCleanupBuildCache" /><span x-t>Cache de build</span>
                   </label>
-                  <column class="option-nested" x-show="store.dockerCleanupBuildCache">
+                  <column class="option-nested" x-show="store.runtimeCleanupBuildCache">
                     <column class="field">
                       <text class="u-label-cap" x-t>MANTER O CACHE USADO NAS ÚLTIMAS (HORAS)</text>
-                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.dockerCleanupBuildCacheOlderThanHours" placeholder="168" />
+                      <input class="field__input field__spin" type="number" min="0" max="8760" x-model="store.runtimeCleanupBuildCacheOlderThanHours" placeholder="168" />
                       <text class="field-description" x-t>0 remove todo o cache sem uso. Com um prazo, o cache de um job ou deploy recente sobrevive e o próximo build não recomeça do zero.</text>
                     </column>
                   </column>
@@ -2473,7 +2473,7 @@
 
                 <column class="option-group">
                   <label class="check-row">
-                    <input type="checkbox" x-model="store.dockerCleanupWarmAfter" /><span x-t>Aquecer os builds depois da limpeza</span>
+                    <input type="checkbox" x-model="store.runtimeCleanupWarmAfter" /><span x-t>Aquecer os builds depois da limpeza</span>
                   </label>
                   <column class="option-nested">
                     <text class="u-muted" x-t>
@@ -2483,14 +2483,14 @@
                     <text class="u-muted" x-t>
                       Por padrão, todo serviço com repositório Git ou zip e todo job de pré-deploy. As escolhas valem ao salvar.
                     </text>
-                    <column class="warm-targets" :class="{ 'warm-targets--disabled': !store.dockerCleanupWarmAfter }">
+                    <column class="warm-targets" :class="{ 'warm-targets--disabled': !store.runtimeCleanupWarmAfter }">
                       <text class="u-muted" x-show="store.warmTargets && !store.warmTargetGroups.length" x-t>Nenhum serviço com build nem job para aquecer.</text>
                       <template x-for="group in store.warmTargetGroups" :key="group.projectId">
                         <column class="warm-targets__group">
                           <text class="u-label-cap" x-text="group.projectName"></text>
                           <template x-for="target in group.targets" :key="target.id">
                             <label class="check-row">
-                              <input type="checkbox" x-model="target.warm" :disabled="!store.dockerCleanupWarmAfter" />
+                              <input type="checkbox" x-model="target.warm" :disabled="!store.runtimeCleanupWarmAfter" />
                               <span x-text="target.kind === 'Job' ? $t('Job:') + ' ' + target.name : target.name"></span>
                               <text class="u-muted" x-show="target.pre_deploy" x-t>(pré-deploy)</text>
                             </label>
@@ -2515,11 +2515,11 @@
                 </column>
                 <column class="option-group">
                   <label class="check-row">
-                    <input type="checkbox" x-model="store.dockerCleanupVolumes" /><span x-t>Volumes sem uso</span>
+                    <input type="checkbox" x-model="store.runtimeCleanupVolumes" /><span x-t>Volumes sem uso</span>
                   </label>
-                  <column class="option-nested" x-show="store.dockerCleanupVolumes">
+                  <column class="option-nested" x-show="store.runtimeCleanupVolumes">
                     <label class="check-row">
-                      <input type="checkbox" x-model="store.dockerCleanupVolumesAll" /><span x-t>incluir todos os sem uso (não só os anônimos)</span>
+                      <input type="checkbox" x-model="store.runtimeCleanupVolumesAll" /><span x-t>incluir todos os sem uso (não só os anônimos)</span>
                     </label>
                   </column>
                 </column>
@@ -2528,14 +2528,14 @@
               <!-- Salvar / última execução -->
               <column class="form-panel form-panel--grouped">
                 <row class="form-panel__actions">
-                  <button class="btn btn--primary" type="button" @click="store.dockerCleanupSave()" x-t>Salvar</button>
-                  <button class="btn btn--ghost" type="button" x-show="!store.dockerCleanupRunning" @click="store.dockerCleanupRunNow()" x-t>Executar agora</button>
-                  <button class="btn btn--ghost" type="button" x-show="store.dockerCleanupRunning" disabled x-t>Executando…</button>
-                  <text class="u-muted" x-text="store.dockerCleanupMessage"></text>
+                  <button class="btn btn--primary" type="button" @click="store.runtimeCleanupSave()" x-t>Salvar</button>
+                  <button class="btn btn--ghost" type="button" x-show="!store.runtimeCleanupRunning" @click="store.runtimeCleanupRunNow()" x-t>Executar agora</button>
+                  <button class="btn btn--ghost" type="button" x-show="store.runtimeCleanupRunning" disabled x-t>Executando…</button>
+                  <text class="u-muted" x-text="store.runtimeCleanupMessage"></text>
                 </row>
                 <column class="field">
                   <text class="u-label-cap" x-t>ÚLTIMA EXECUÇÃO</text>
-                  <text class="u-muted" x-text="store.dockerCleanupLastRunText"></text>
+                  <text class="u-muted" x-text="store.runtimeCleanupLastRunText"></text>
                 </column>
               </column>
               </column>

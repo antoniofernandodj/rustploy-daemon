@@ -204,28 +204,28 @@ mod job_tests {
     use super::*;
 
     #[test]
-    fn docker_cleanup_config_saved_before_warm_after_cleanup_warms_by_default() {
-        let mut json = serde_json::to_value(DockerCleanupConfig::default()).unwrap();
+    fn runtime_cleanup_config_saved_before_warm_after_cleanup_warms_by_default() {
+        let mut json = serde_json::to_value(RuntimeCleanupConfig::default()).unwrap();
         json.as_object_mut().unwrap().remove("warm_after_cleanup");
 
-        let loaded: DockerCleanupConfig = serde_json::from_value(json).unwrap();
+        let loaded: RuntimeCleanupConfig = serde_json::from_value(json).unwrap();
 
         assert!(loaded.warm_after_cleanup);
     }
 
     #[test]
-    fn docker_cleanup_config_saved_before_retention_fields_keeps_its_values() {
-        let config = DockerCleanupConfig {
+    fn runtime_cleanup_config_saved_before_retention_fields_keeps_its_values() {
+        let config = RuntimeCleanupConfig {
             enabled: true,
             build_cache: true,
-            ..DockerCleanupConfig::default()
+            ..RuntimeCleanupConfig::default()
         };
         let mut json = serde_json::to_value(&config).unwrap();
         let object = json.as_object_mut().unwrap();
         object.remove("build_cache_older_than_hours");
         object.remove("images_older_than_hours");
 
-        let loaded: DockerCleanupConfig = serde_json::from_value(json).unwrap();
+        let loaded: RuntimeCleanupConfig = serde_json::from_value(json).unwrap();
 
         assert!(
             loaded.enabled && loaded.build_cache,

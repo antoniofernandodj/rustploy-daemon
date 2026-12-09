@@ -148,7 +148,7 @@ pub enum Command {
         description: String,
     },
     /// Apaga o serviço. `delete_volumes`: apaga também os volumes nomeados dele (os **dados**); sem
-    /// isso eles ficam no servidor e aparecem como **órfãos** na lista de volumes (`DockerVolumes`),
+    /// isso eles ficam no servidor e aparecem como **órfãos** na lista de volumes (`RuntimeVolumes`),
     /// com o nome do serviço de onde vieram.
     ServiceDelete {
         id: String,
@@ -512,7 +512,7 @@ pub enum Command {
         what: String,
         allowed: bool,
     },
-    /// Para um container (`id` completo, vindo de `DockerContainers`). **Recusa** container que ainda
+    /// Para um container (`id` completo, vindo de `RuntimeContainers`). **Recusa** container que ainda
     /// pertence a um serviço do estado: esses se param pelo serviço. Serve ao container órfão
     /// ("removido no git"): parar aqui e depois `RemoveContainer`.
     StopContainer {
@@ -844,11 +844,14 @@ pub enum Command {
     // docs/arquivo/plano-limpeza-automatica-docker.md. `RunNow` dispara o mesmo
     // caminho de código do scheduler, fora do horário agendado (botão
     // "Executar agora" da tela).
-    DockerCleanupConfigGet,
-    DockerCleanupConfigSet {
-        config: DockerCleanupConfig,
+    #[serde(alias = "DockerCleanupConfigGet")]
+    RuntimeCleanupConfigGet,
+    #[serde(alias = "DockerCleanupConfigSet")]
+    RuntimeCleanupConfigSet {
+        config: RuntimeCleanupConfig,
     },
-    DockerCleanupRunNow,
+    #[serde(alias = "DockerCleanupRunNow")]
+    RuntimeCleanupRunNow,
     /// Os serviços (com build) e jobs que a limpeza pode aquecer em seguida, com a escolha de cada
     /// um. Resposta: `WarmAfterCleanupTargets`.
     WarmAfterCleanupTargets,
@@ -860,12 +863,16 @@ pub enum Command {
     },
 
     // Docker inventory (every image/volume/network on the host, not just
-    // rustploy-managed ones — see `crate::domain::DockerImageInfo` etc.)
-    DockerImages,
-    DockerVolumes,
-    DockerNetworks,
+    // rustploy-managed ones — see `crate::domain::RuntimeImageInfo` etc.)
+    #[serde(alias = "DockerImages")]
+    RuntimeImages,
+    #[serde(alias = "DockerVolumes")]
+    RuntimeVolumes,
+    #[serde(alias = "DockerNetworks")]
+    RuntimeNetworks,
     /// Todo container do host (rodando + parado), para a sub-aba Containers.
-    DockerContainers,
+    #[serde(alias = "DockerContainers")]
+    RuntimeContainers,
 
     // Remoção INDIVIDUAL de um recurso Docker (o par por-item dos `Prune*`).
     // O Docker recusa remover recursos em uso (sem force) — o erro é propagado.
@@ -1009,7 +1016,7 @@ pub enum Command {
     /// mudança na hora, sem esperar o próximo tick. Resposta: `Snapshot(String)`.
     Snapshot,
 
-    // Registry OCI embutido — sub-aba Docker > Registry (somente leitura +
+    // Registry OCI embutido — sub-aba Runtime > Registry (somente leitura +
     // delete; criar conteúdo só acontece via `docker push` externo).
     RegistryStatus,
     RegistryRepoList,
@@ -1354,7 +1361,7 @@ mod resolve_tests {
         assert!(matches!(c, Command::StopContainer { .. }));
         // inventário gravado por uma versão anterior (sem `removed_in_git`) segue legível
         let antigo = r#"{"id":"a","name":"n","image":"i","state":"running","status":"Up","managed":true,"project":null,"service":null}"#;
-        let ci: DockerContainerInfo = serde_json::from_str(antigo).unwrap();
+        let ci: RuntimeContainerInfo = serde_json::from_str(antigo).unwrap();
         assert_eq!(ci.removed_in_git, None);
     }
 }

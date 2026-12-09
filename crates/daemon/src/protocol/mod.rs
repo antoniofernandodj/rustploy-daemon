@@ -2,6 +2,7 @@
 
 mod command;
 mod event;
+pub mod legacy;
 mod logs;
 mod response;
 

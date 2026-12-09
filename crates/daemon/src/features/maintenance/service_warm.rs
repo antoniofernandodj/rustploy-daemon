@@ -1,7 +1,7 @@
 //! Aquecimento de serviços: deixar no host o cache de build da imagem de um
 //! serviço com fonte Git ou zip, para o próximo deploy não baixar a imagem base
 //! nem reinstalar dependências do zero. É o que a limpeza automática faz
-//! logo depois de apagar o cache (`DockerCleanupConfig::warm_after_cleanup`):
+//! logo depois de apagar o cache (`RuntimeCleanupConfig::warm_after_cleanup`):
 //! sem isso, o primeiro deploy depois da limpeza paga o build inteiro.
 //!
 //! Mesma ideia do aquecimento de jobs (`jobs::warm`): "quente" é um registro
@@ -11,7 +11,7 @@
 //! bem-sucedido, que constrói a mesma coisa.
 
 use super::MaintenanceContext;
-use super::prune::{self as docker_prune, BuildCachePrune};
+use super::prune::{self as runtime_prune, BuildCachePrune};
 use crate::domain::{Service, ServiceSource, ServiceWarmStatus, WarmTargetKind};
 use crate::engine::images;
 use crate::features::deploy::git;
@@ -169,7 +169,7 @@ pub async fn status(state: &MaintenanceContext, svc: &Service) -> Option<Service
             .is_ok(),
         None => false,
     };
-    let prune = docker_prune::last_build_cache_prune(&state.db).await;
+    let prune = runtime_prune::last_build_cache_prune(&state.db).await;
 
     Some(
         match judge(

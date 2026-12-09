@@ -1,8 +1,8 @@
-//! `Command::DockerCleanupConfig*` e `DockerCleanupRunNow`: config e disparo
+//! `Command::RuntimeCleanupConfig*` e `RuntimeCleanupRunNow`: config e disparo
 //! manual da limpeza automática do Docker (`maintenance/`).
 
 use crate::bootstrap::state::AppState;
-use crate::domain::DockerCleanupConfig;
+use crate::domain::RuntimeCleanupConfig;
 use crate::features::maintenance;
 use crate::protocol::Response as RpResponse;
 use chrono::Utc;
@@ -13,10 +13,10 @@ pub async fn get_config(state: AppState) -> RpResponse {
         Err(e) => return RpResponse::err("DatabaseError", e.to_string()),
     };
     let last_run = maintenance::run::load_last_run(&state.maintenance_ctx()).await;
-    RpResponse::DockerCleanupConfig { config, last_run }
+    RpResponse::RuntimeCleanupConfig { config, last_run }
 }
 
-pub async fn set_config(state: AppState, mut config: DockerCleanupConfig) -> RpResponse {
+pub async fn set_config(state: AppState, mut config: RuntimeCleanupConfig) -> RpResponse {
     // As escolhas de quem aquecer têm comando próprio (`WarmAfterCleanupChoiceSet`): aqui vale o
     // gravado, para um cliente que não conhece o campo não apagá-las ao salvar a tela.
     match maintenance::run::load_config(&state.maintenance_ctx()).await {
@@ -25,20 +25,20 @@ pub async fn set_config(state: AppState, mut config: DockerCleanupConfig) -> RpR
     }
     // Recalculado no servidor (não confia no que o cliente mandou) — é o que
     // faz o scheduler saber quando é a próxima janela, sem recalcular a
-    // partir de "agora" a cada tick (ver `DockerCleanupConfig::recompute_next_run`).
+    // partir de "agora" a cada tick (ver `RuntimeCleanupConfig::recompute_next_run`).
     config.recompute_next_run(Utc::now());
     if let Err(e) = maintenance::run::save_config(&state.maintenance_ctx(), &config).await {
         return RpResponse::err("DatabaseError", e.to_string());
     }
     let last_run = maintenance::run::load_last_run(&state.maintenance_ctx()).await;
-    RpResponse::DockerCleanupConfig { config, last_run }
+    RpResponse::RuntimeCleanupConfig { config, last_run }
 }
 
 /// Dispara a limpeza fora do horário agendado (botão "Executar agora"), com
 /// os recursos marcados atualmente — independente do interruptor geral
 /// `enabled` (é um botão de teste, não liga o agendamento). Roda em
 /// background, igual `Command::JobRunNow`: a tela acompanha o resultado pelo
-/// `Event::DockerCleanupCompleted`, não pela resposta deste RPC. Espera a
+/// `Event::RuntimeCleanupCompleted`, não pela resposta deste RPC. Espera a
 /// vez na fila de deploy, como a limpeza agendada.
 pub async fn run_now(state: AppState) -> RpResponse {
     let config = match maintenance::run::load_config(&state.maintenance_ctx()).await {

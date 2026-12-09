@@ -1,14 +1,14 @@
-// screens/docker.js — tela "Docker": containers/imagens/volumes/networks do
+// screens/runtime.js — tela "Docker": containers/imagens/volumes/networks do
 // host inteiro (não só recursos geridos pelo rustploy) + sub-aba Registry.
 // Porta da seção `equals="docker"` de home.gv. Mutações vivem no store
 // (app.js); este módulo só formata pra exibição e guarda o estado local do
 // modal "novo token de registry" (equivalente ao `new_registry_token_window`
 // do cliente iced — aqui vira modal inline, sem motor de janela separado).
 import {
-  dockerContainerRows,
-  dockerImageRows,
-  dockerVolumeRows,
-  dockerNetworkRows,
+  runtimeContainerRows,
+  runtimeImageRows,
+  runtimeVolumeRows,
+  runtimeNetworkRows,
   registryRepoRows,
   registryTagRows,
   registryTokenRows,
@@ -16,25 +16,25 @@ import {
 import { t } from "../i18n.js";
 
 document.addEventListener("alpine:init", () => {
-  Alpine.data("docker", () => ({
+  Alpine.data("runtime", () => ({
     get store() {
       return Alpine.store("app");
     },
 
     get containers() {
-      return dockerContainerRows(this.store.snap?.docker_containers, this.store.search);
+      return runtimeContainerRows(this.store.snap?.runtime_containers, this.store.search);
     },
     get images() {
-      const rows = dockerImageRows(this.store.snap?.docker_images, this.store.search);
+      const rows = runtimeImageRows(this.store.snap?.runtime_images, this.store.search);
       return this.store.onlyUsedImages ? rows.filter((row) => row.inUse) : rows;
     },
     get volumes() {
-      const rows = dockerVolumeRows(this.store.snap?.docker_volumes, this.store.search);
+      const rows = runtimeVolumeRows(this.store.snap?.runtime_volumes, this.store.search);
       const used = this.store.onlyUsedVolumes ? rows.filter((row) => row.inUse) : rows;
       return this.store.onlyOrphanVolumes ? used.filter((row) => row.isOrphan) : used;
     },
     get networks() {
-      const rows = dockerNetworkRows(this.store.snap?.docker_networks, this.store.search);
+      const rows = runtimeNetworkRows(this.store.snap?.runtime_networks, this.store.search);
       return this.store.onlyUsedNetworks ? rows.filter((row) => row.inUse) : rows;
     },
     get repos() {

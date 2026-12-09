@@ -1,10 +1,10 @@
-//! Docker-wide inventory for the Docker tab: every image/volume/network on
+//! Docker-wide inventory for the Runtime tab: every image/volume/network on
 //! the host (not just rustploy-managed resources), plus a robust "stop
 //! everything rustploy manages" command.
 
 use crate::bootstrap::state::AppState;
 use crate::domain::{
-    DockerContainerInfo, DockerImageInfo, DockerNetworkInfo, DockerVolumeInfo, ServiceSource,
+    RuntimeContainerInfo, RuntimeImageInfo, RuntimeNetworkInfo, RuntimeVolumeInfo, ServiceSource,
     ServiceStatus,
 };
 use crate::protocol::Response as RpResponse;
@@ -254,7 +254,7 @@ pub async fn list_images(state: AppState) -> RpResponse {
         .get_or_refresh(|| compute_df_inventory(&state))
         .await
     {
-        Ok((images, _)) => RpResponse::DockerImages(images),
+        Ok((images, _)) => RpResponse::RuntimeImages(images),
         Err(e) => RpResponse::err("RuntimeError", e),
     }
 }
@@ -270,7 +270,7 @@ pub async fn list_volumes(state: AppState) -> RpResponse {
         .get_or_refresh(|| compute_df_inventory(&state))
         .await
     {
-        Ok((_, volumes)) => RpResponse::DockerVolumes(volumes),
+        Ok((_, volumes)) => RpResponse::RuntimeVolumes(volumes),
         Err(e) => RpResponse::err("RuntimeError", e),
     }
 }
@@ -280,7 +280,7 @@ pub async fn list_volumes(state: AppState) -> RpResponse {
 /// miss-path of [`list_images`]/[`list_volumes`].
 async fn compute_df_inventory(
     state: &AppState,
-) -> Result<(Vec<DockerImageInfo>, Vec<DockerVolumeInfo>), String> {
+) -> Result<(Vec<RuntimeImageInfo>, Vec<RuntimeVolumeInfo>), String> {
     let df = state.docker.inner.df().await.map_err(|e| e.to_string())?;
     let idx = ServiceIndex::build(state).await;
     // O `df` do Podman devolve UMA entrada por tag da mesma imagem (mesmo `id`
@@ -299,11 +299,11 @@ async fn compute_df_inventory(
             None => images.push(img),
         }
     }
-    let images: Vec<DockerImageInfo> = images
+    let images: Vec<RuntimeImageInfo> = images
         .into_iter()
         .map(|img| {
             let (project, service) = idx.image_owner(&img.repo_tags);
-            DockerImageInfo {
+            RuntimeImageInfo {
                 id: img.id,
                 tags: img.repo_tags,
                 size_bytes: img.size.max(0) as u64,
@@ -330,7 +330,7 @@ async fn compute_df_inventory(
         .into_iter()
         .map(|volume| (volume.name, volume.labels))
         .collect();
-    let volumes: Vec<DockerVolumeInfo> = df
+    let volumes: Vec<RuntimeVolumeInfo> = df
         .volumes
         .unwrap_or_default()
         .into_iter()
@@ -359,7 +359,7 @@ async fn compute_df_inventory(
             } else {
                 None
             };
-            DockerVolumeInfo {
+            RuntimeVolumeInfo {
                 has_backup_policy: owner
                     .as_ref()
                     .is_some_and(|service_id| idx.with_backup.contains(service_id)),
@@ -391,14 +391,14 @@ pub async fn list_networks(state: AppState) -> RpResponse {
         .get_or_refresh(|| compute_networks(&state))
         .await
     {
-        Ok(infos) => RpResponse::DockerNetworks(infos),
+        Ok(infos) => RpResponse::RuntimeNetworks(infos),
         Err(e) => RpResponse::err("RuntimeError", e),
     }
 }
 
 /// The cache miss-path of [`list_networks`]: lists networks and cross-references
 /// container attachments to compute each network's in-use count.
-async fn compute_networks(state: &AppState) -> Result<Vec<DockerNetworkInfo>, String> {
+async fn compute_networks(state: &AppState) -> Result<Vec<RuntimeNetworkInfo>, String> {
     use bollard::{container::ListContainersOptions, network::ListNetworksOptions};
 
     let networks = state
@@ -436,7 +436,7 @@ async fn compute_networks(state: &AppState) -> Result<Vec<DockerNetworkInfo>, St
         .map(|n| {
             let name = n.name.unwrap_or_default();
             let container_count = attached.get(&name).copied().unwrap_or(0);
-            DockerNetworkInfo {
+            RuntimeNetworkInfo {
                 id: n.id.unwrap_or_default(),
                 project: idx.network_project(&name),
                 name,
@@ -449,7 +449,7 @@ async fn compute_networks(state: &AppState) -> Result<Vec<DockerNetworkInfo>, St
         .collect())
 }
 
-/// Lists every container on the host (running + stopped) for the Docker tab's
+/// Lists every container on the host (running + stopped) for the Runtime tab's
 /// Containers sub-tab. Host-wide, não só rustploy: `managed`/`project`/`service`
 /// são atribuição best-effort pelo label `rustploy.service_id` (exato, quando
 /// presente). Não é cacheado — estado de container muda a cada start/stop.
@@ -469,7 +469,7 @@ pub async fn list_containers(state: AppState) -> RpResponse {
     };
     let idx = ServiceIndex::build(&state).await;
     let orphans = OrphanIndex::build(&state).await;
-    let infos: Vec<DockerContainerInfo> = containers
+    let infos: Vec<RuntimeContainerInfo> = containers
         .into_iter()
         .map(|c| {
             let name = c
@@ -489,7 +489,7 @@ pub async fn list_containers(state: AppState) -> RpResponse {
                 .map(|(p, s)| (Some(p.clone()), Some(s.clone())))
                 .unwrap_or((None, None));
             let removed_in_git = orphans.lookup(&labels);
-            DockerContainerInfo {
+            RuntimeContainerInfo {
                 id: c.id.unwrap_or_default(),
                 name,
                 image: c.image.unwrap_or_default(),
@@ -502,7 +502,7 @@ pub async fn list_containers(state: AppState) -> RpResponse {
             }
         })
         .collect();
-    RpResponse::DockerContainers(infos)
+    RpResponse::RuntimeContainers(infos)
 }
 
 /// Stops every rustploy-managed service, regardless of what the DB's status

@@ -571,7 +571,7 @@ document.addEventListener("alpine:init", () => {
     },
     /** Os volumes sem dono (os órfãos primeiro) para o "volume existente". */
     get volumeOptions() {
-      return ((this.store.snap && this.store.snap.docker_volumes) || [])
+      return ((this.store.snap && this.store.snap.runtime_volumes) || [])
         // Sem dono, e não anônimo (nome de 64 hex: o motor criou para um VOLUME da imagem).
         .filter((volume) => !volume.service && !/^[0-9a-f]{64}$/.test(volume.name))
         .map((volume) => ({

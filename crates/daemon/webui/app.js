@@ -17,7 +17,7 @@ import "./screens/running.js";
 import "./screens/deploy_engine.js";
 import "./screens/monitoring.js";
 import "./screens/ingress.js";
-import "./screens/docker.js";
+import "./screens/runtime.js";
 import "./screens/volumes.js";
 import "./screens/infra.js";
 import "./screens/schedules.js";
@@ -47,7 +47,7 @@ import {
   dateDayMonthHourMinute,
   dateTimeFull,
   logExecutionRows,
-  dockerCleanupLastRunSummary,
+  runtimeCleanupLastRunSummary,
   shortReason,
   deployStateTerminal,
   hourMinuteJoin,
@@ -125,8 +125,8 @@ document.addEventListener("alpine:init", () => {
     hostDisk: "—",
     hostLoad: "—",
 
-    // ── Docker / Registry (aba Docker) ──────────────────────────────────
-    dockerTab: "containers",
+    // ── Runtime / Registry (aba Runtime) ──────────────────────────────────
+    runtimeTab: "containers",
     onlyUsedImages: false,
     onlyUsedVolumes: false,
     onlyOrphanVolumes: false,
@@ -302,34 +302,34 @@ document.addEventListener("alpine:init", () => {
 
     // Settings → Manutenção (limpeza automática de Docker) — ver
     // docs/arquivo/plano-limpeza-automatica-docker.md. Porta de handlers/settings.luau
-    // (dc_*). `dockerCleanupLastRunAtRaw` é um campo "mudo" (não exibido, só round-trip):
+    // (dc_*). `runtimeCleanupLastRunAtRaw` é um campo "mudo" (não exibido, só round-trip):
     // preserva o `last_run_at` real entre saves pra um agendamento
     // IntervalHours não reiniciar a contagem toda vez que o usuário salva.
-    dockerCleanupEnabled: false,
-    dockerCleanupKind: "daily", // "interval" | "daily" | "weekly"
-    dockerCleanupHours: "6",
-    dockerCleanupTime: "03:00",
-    dockerCleanupWeekday: "0",
-    dockerCleanupContainers: false,
-    dockerCleanupImages: false,
-    dockerCleanupImagesAll: false,
-    dockerCleanupVolumes: false,
-    dockerCleanupVolumesAll: false,
-    dockerCleanupNetworks: false,
-    dockerCleanupBuildCache: false,
-    dockerCleanupBuildCacheOlderThanHours: "168",
-    dockerCleanupImagesOlderThanHours: "168",
-    dockerCleanupWarmAfter: true,
+    runtimeCleanupEnabled: false,
+    runtimeCleanupKind: "daily", // "interval" | "daily" | "weekly"
+    runtimeCleanupHours: "6",
+    runtimeCleanupTime: "03:00",
+    runtimeCleanupWeekday: "0",
+    runtimeCleanupContainers: false,
+    runtimeCleanupImages: false,
+    runtimeCleanupImagesAll: false,
+    runtimeCleanupVolumes: false,
+    runtimeCleanupVolumesAll: false,
+    runtimeCleanupNetworks: false,
+    runtimeCleanupBuildCache: false,
+    runtimeCleanupBuildCacheOlderThanHours: "168",
+    runtimeCleanupImagesOlderThanHours: "168",
+    runtimeCleanupWarmAfter: true,
     // Lista "aquecer depois da limpeza" (Command::WarmAfterCleanupTargets): serviços com build e jobs,
     // com a escolha de cada um. `null` até o primeiro load. `warmTargetsSaved` guarda o que o daemon
     // devolveu (id -> warm), para o "Salvar" da manutenção mandar só o que mudou.
     warmTargets: null,
     warmTargetsSaved: {},
-    dockerCleanupNextRunLabel: "—",
-    dockerCleanupLastRunAtRaw: null,
-    dockerCleanupLastRunText: t("ainda não rodou"),
-    dockerCleanupRunning: false,
-    dockerCleanupMessage: "",
+    runtimeCleanupNextRunLabel: "—",
+    runtimeCleanupLastRunAtRaw: null,
+    runtimeCleanupLastRunText: t("ainda não rodou"),
+    runtimeCleanupRunning: false,
+    runtimeCleanupMessage: "",
 
     get gitProviderRedirect() {
       return oauthRedirectUri(this.serverSettingsPublicBase, this.gitProviderKind);
@@ -510,7 +510,7 @@ document.addEventListener("alpine:init", () => {
       this.stream?.close();
       // `patch=1`: depois do primeiro snapshot, só as seções que mudaram (`snapshot_patch`).
       // Um daemon antigo ignora o parâmetro e segue mandando o snapshot inteiro.
-      this.stream = openStream(this.api.baseUrl, this.api.token, "/api/events?patch=1", {
+      this.stream = openStream(this.api.baseUrl, this.api.token, "/api/events?patch=1&names=runtime", {
         onEvent: (kind, data) => this.onStreamEvent(data),
         onError: (message) => {
           this.statusLine = "stream: " + message;
@@ -561,11 +561,11 @@ document.addEventListener("alpine:init", () => {
           this.toastError(`falha ao aquecer o serviço${warmEvent.error ? ` — ${warmEvent.error}` : ""}`);
         }
         this.refreshNow();
-      } else if (busEvent.DockerCleanupCompleted) {
-        const cleanupEvent = busEvent.DockerCleanupCompleted;
-        this.dockerCleanupRunning = false;
-        this.dockerCleanupLastRunText = dockerCleanupLastRunSummary({ at: cleanupEvent.at, results: cleanupEvent.results });
-        this.dockerCleanupLastRunAtRaw = cleanupEvent.at;
+      } else if (busEvent.RuntimeCleanupCompleted) {
+        const cleanupEvent = busEvent.RuntimeCleanupCompleted;
+        this.runtimeCleanupRunning = false;
+        this.runtimeCleanupLastRunText = runtimeCleanupLastRunSummary({ at: cleanupEvent.at, results: cleanupEvent.results });
+        this.runtimeCleanupLastRunAtRaw = cleanupEvent.at;
       } else if (busEvent.ContainerMetrics) {
         const containerMetrics = busEvent.ContainerMetrics;
         if (containerMetrics.service_id) this.metricsById[containerMetrics.service_id] = containerMetrics;
@@ -988,7 +988,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     /** Segunda pergunta ao apagar um serviço: os volumes (os dados) vão junto? Cancelar = ficam no
-     * servidor, como órfãos na lista de volumes (tela Docker). */
+     * servidor, como órfãos na lista de volumes (tela Runtime). */
     /** Terceira pergunta, só se a stack monta volumes emprestados (external): eles já existiam
      * antes dela e só saem com uma escolha própria. */
     async askDeleteBorrowed(serviceId) {
@@ -1004,7 +1004,7 @@ document.addEventListener("alpine:init", () => {
 
     askDeleteVolumes() {
       return confirm(t("Apagar também os volumes deste serviço (os dados)?") + "\n\n"
-        + t("OK = os dados são apagados, sem volta. Cancelar = os volumes ficam no servidor e aparecem como órfãos na tela Docker → Volumes."));
+        + t("OK = os dados são apagados, sem volta. Cancelar = os volumes ficam no servidor e aparecem como órfãos na tela Runtime → Volumes."));
     },
 
     /** Botão "Parar" do card de serviço (grid do projeto) — porta de
@@ -1296,26 +1296,26 @@ document.addEventListener("alpine:init", () => {
       );
     },
 
-    async dockerPruneContainers() {
+    async runtimePruneContainers() {
 
       if (!confirm(t("Limpar containers parados?") + "\n\n" + t("Todos os containers parados serão removidos (docker container prune). Ação irreversível."))) return;
       const pruneContainersResponse = await this.api.rpcChecked("PruneContainers");
       this.toastPrune(pruneContainersResponse);
       await this.refreshNow();
     },
-    async dockerPruneImages() {
+    async runtimePruneImages() {
       if (!confirm(t("Limpar imagens sem uso?") + "\n\n" + t("As imagens sem uso serão removidas agora. Essa limpeza não pode ser desfeita."))) return;
       const pruneImagesResponse = await this.api.rpcChecked({ PruneImages: { all: this.pruneAllImages } });
       this.toastPrune(pruneImagesResponse);
       await this.refreshNow();
     },
-    async dockerPruneVolumes() {
+    async runtimePruneVolumes() {
       if (!confirm(t("Limpar volumes sem uso?") + "\n\n" + t("Os volumes sem uso serão removidos agora. Essa limpeza não pode ser desfeita."))) return;
       const pruneVolumesResponse = await this.api.rpcChecked({ PruneVolumes: { all: this.pruneAllVolumes } });
       this.toastPrune(pruneVolumesResponse);
       await this.refreshNow();
     },
-    async dockerPruneNetworks() {
+    async runtimePruneNetworks() {
       if (!confirm(t("Limpar redes sem uso?") + "\n\n" + t("As redes sem uso serão removidas agora. Essa limpeza não pode ser desfeita."))) return;
       const pruneNetworksResponse = await this.api.rpcChecked("PruneNetworks");
       this.toastPrune(pruneNetworksResponse);
@@ -1323,41 +1323,41 @@ document.addEventListener("alpine:init", () => {
     },
 
     /** Para um container órfão ("removido no git"). O daemon recusa o que ainda pertence a um serviço. */
-    async dockerStopContainer(containerId) {
+    async runtimeStopContainer(containerId) {
       if (!confirm(t("Parar container?") + "\n\n" + t("O container será parado (docker stop). Se for de um serviço, ele fica fora do ar até o próximo deploy."))) return;
       const stopContainerResponse = await this.api.rpcChecked({ StopContainer: { id: containerId } });
       this.toastResult(stopContainerResponse, t("parado"));
       if (stopContainerResponse.ok) await this.refreshNow();
     },
-    async dockerRemoveContainer(containerId) {
+    async runtimeRemoveContainer(containerId) {
       if (!confirm(t("Remover container?") + "\n\n" + t("O container parado será removido (docker rm). Ação irreversível."))) return;
       const removeContainerResponse = await this.api.rpcChecked({ RemoveContainer: { id: containerId } });
       this.toastResult(removeContainerResponse, t("removido"));
       if (removeContainerResponse.ok) await this.refreshNow();
     },
-    async dockerRemoveImage(imageId) {
+    async runtimeRemoveImage(imageId) {
       if (!confirm(t("Remover imagem?") + "\n\n" + t("A imagem será removida (docker rmi). Falha se algum container a referencia."))) return;
       const removeImageResponse = await this.api.rpcChecked({ RemoveImage: { id: imageId } });
       this.toastResult(removeImageResponse, t("removido"));
       if (removeImageResponse.ok) await this.refreshNow();
     },
-    async dockerRemoveVolume(name) {
+    async runtimeRemoveVolume(name) {
       if (!confirm(t("Remover volume?") + "\n\n" + t("O volume será removido (docker volume rm). Falha se estiver em uso. Ação irreversível."))) return;
       const removeVolumeResponse = await this.api.rpcChecked({ RemoveVolume: { name } });
       this.toastResult(removeVolumeResponse, t("removido"));
       if (removeVolumeResponse.ok) await this.refreshNow();
     },
-    async dockerRemoveNetwork(networkId) {
+    async runtimeRemoveNetwork(networkId) {
       if (!confirm(t("Remover rede?") + "\n\n" + t("A rede será removida (docker network rm). Falha se houver container anexado."))) return;
       const removeNetworkResponse = await this.api.rpcChecked({ RemoveNetwork: { id: networkId } });
       this.toastResult(removeNetworkResponse, t("removido"));
       if (removeNetworkResponse.ok) await this.refreshNow();
     },
 
-    /** Troca a sub-aba Docker; ao entrar em "registry" busca os tokens (não
+    /** Troca a sub-aba Runtime; ao entrar em "registry" busca os tokens (não
      * vêm no snapshot periódico, diferente de repos/containers/imagens). */
-    async dockerSetTab(tab) {
-      this.dockerTab = tab;
+    async runtimeSetTab(tab) {
+      this.runtimeTab = tab;
       if (tab === "registry") await this.registryRefreshTokens();
     },
 
@@ -1989,7 +1989,7 @@ document.addEventListener("alpine:init", () => {
         (this.api.token ? '--header "Authorization: Bearer ' + this.api.token + '" ' : "") +
         "rustploy " + this.api.baseUrl + "/mcp";
       await this.gitProviderRefresh();
-      await this.dockerCleanupLoad();
+      await this.runtimeCleanupLoad();
     },
 
     // Pergunta ao daemon se há release mais nova (Command::CheckUpdate: só leitura,
@@ -2728,34 +2728,34 @@ document.addEventListener("alpine:init", () => {
     /** Recorrência (Option<Recurrence>, externally-tagged) → campos do
      * formulário — mesmo formato do unpack usado ao editar um Job (acima,
      * perto de `newJobKind`). */
-    dockerCleanupApplyConfig(config) {
-      this.dockerCleanupEnabled = !!config.enabled;
-      this.dockerCleanupContainers = !!config.containers;
-      this.dockerCleanupImages = !!config.images;
-      this.dockerCleanupImagesAll = !!config.images_all;
-      this.dockerCleanupVolumes = !!config.volumes;
-      this.dockerCleanupVolumesAll = !!config.volumes_all;
-      this.dockerCleanupNetworks = !!config.networks;
-      this.dockerCleanupBuildCache = !!config.build_cache;
-      this.dockerCleanupBuildCacheOlderThanHours = String(config.build_cache_older_than_hours ?? 168);
-      this.dockerCleanupImagesOlderThanHours = String(config.images_older_than_hours ?? 168);
-      this.dockerCleanupWarmAfter = config.warm_after_cleanup ?? true;
+    runtimeCleanupApplyConfig(config) {
+      this.runtimeCleanupEnabled = !!config.enabled;
+      this.runtimeCleanupContainers = !!config.containers;
+      this.runtimeCleanupImages = !!config.images;
+      this.runtimeCleanupImagesAll = !!config.images_all;
+      this.runtimeCleanupVolumes = !!config.volumes;
+      this.runtimeCleanupVolumesAll = !!config.volumes_all;
+      this.runtimeCleanupNetworks = !!config.networks;
+      this.runtimeCleanupBuildCache = !!config.build_cache;
+      this.runtimeCleanupBuildCacheOlderThanHours = String(config.build_cache_older_than_hours ?? 168);
+      this.runtimeCleanupImagesOlderThanHours = String(config.images_older_than_hours ?? 168);
+      this.runtimeCleanupWarmAfter = config.warm_after_cleanup ?? true;
       const recurrence = config.recurrence;
       if (recurrence && recurrence.IntervalHours != null) {
-        this.dockerCleanupKind = "interval";
-        this.dockerCleanupHours = String(recurrence.IntervalHours);
+        this.runtimeCleanupKind = "interval";
+        this.runtimeCleanupHours = String(recurrence.IntervalHours);
       } else if (recurrence && recurrence.Weekly) {
-        this.dockerCleanupKind = "weekly";
-        this.dockerCleanupTime = hourMinuteJoin(recurrence.Weekly.hour, recurrence.Weekly.minute);
-        this.dockerCleanupWeekday = String(recurrence.Weekly.weekday);
+        this.runtimeCleanupKind = "weekly";
+        this.runtimeCleanupTime = hourMinuteJoin(recurrence.Weekly.hour, recurrence.Weekly.minute);
+        this.runtimeCleanupWeekday = String(recurrence.Weekly.weekday);
       } else if (recurrence && recurrence.Daily) {
-        this.dockerCleanupKind = "daily";
-        this.dockerCleanupTime = hourMinuteJoin(recurrence.Daily.hour, recurrence.Daily.minute);
+        this.runtimeCleanupKind = "daily";
+        this.runtimeCleanupTime = hourMinuteJoin(recurrence.Daily.hour, recurrence.Daily.minute);
       } else {
-        this.dockerCleanupKind = "daily";
+        this.runtimeCleanupKind = "daily";
       }
-      this.dockerCleanupNextRunLabel = config.next_run_at ? dateDayMonthHourMinute(config.next_run_at) : "—";
-      this.dockerCleanupLastRunAtRaw = config.last_run_at ?? null;
+      this.runtimeCleanupNextRunLabel = config.next_run_at ? dateDayMonthHourMinute(config.next_run_at) : "—";
+      this.runtimeCleanupLastRunAtRaw = config.last_run_at ?? null;
     },
 
     /** A lista agrupada por projeto, na ordem do daemon (serviços antes de jobs). */
@@ -2796,24 +2796,24 @@ document.addEventListener("alpine:init", () => {
       return false;
     },
 
-    async dockerCleanupLoad() {
+    async runtimeCleanupLoad() {
       await this.warmTargetsLoad();
-      const dockerCleanupConfigGetResponse = await this.api.rpc("DockerCleanupConfigGet");
-      if (dockerCleanupConfigGetResponse.ok && dockerCleanupConfigGetResponse.value?.DockerCleanupConfig) {
-        this.dockerCleanupApplyConfig(dockerCleanupConfigGetResponse.value.DockerCleanupConfig.config);
-        this.dockerCleanupLastRunText = dockerCleanupLastRunSummary(dockerCleanupConfigGetResponse.value.DockerCleanupConfig.last_run);
+      const runtimeCleanupConfigGetResponse = await this.api.rpc("RuntimeCleanupConfigGet");
+      if (runtimeCleanupConfigGetResponse.ok && runtimeCleanupConfigGetResponse.value?.RuntimeCleanupConfig) {
+        this.runtimeCleanupApplyConfig(runtimeCleanupConfigGetResponse.value.RuntimeCleanupConfig.config);
+        this.runtimeCleanupLastRunText = runtimeCleanupLastRunSummary(runtimeCleanupConfigGetResponse.value.RuntimeCleanupConfig.last_run);
       }
     },
 
-    dockerCleanupBuildRecurrence() {
-      if (this.dockerCleanupKind === "interval") {
-        return { IntervalHours: Math.max(1, parseInt(this.dockerCleanupHours, 10) || 1) };
+    runtimeCleanupBuildRecurrence() {
+      if (this.runtimeCleanupKind === "interval") {
+        return { IntervalHours: Math.max(1, parseInt(this.runtimeCleanupHours, 10) || 1) };
       }
-      const [hora, minuto] = hourMinuteSplit(this.dockerCleanupTime);
-      if (this.dockerCleanupKind === "weekly") {
+      const [hora, minuto] = hourMinuteSplit(this.runtimeCleanupTime);
+      if (this.runtimeCleanupKind === "weekly") {
         return {
           Weekly: {
-            weekday: parseInt(this.dockerCleanupWeekday, 10) || 0,
+            weekday: parseInt(this.runtimeCleanupWeekday, 10) || 0,
             hour: hora,
             minute: minuto,
           },
@@ -2827,28 +2827,28 @@ document.addEventListener("alpine:init", () => {
       };
     },
 
-    async dockerCleanupSave() {
-      this.dockerCleanupMessage = t("salvando…");
-      const dockerCleanupConfigSetResponse = await this.api.rpcChecked({
-        DockerCleanupConfigSet: {
+    async runtimeCleanupSave() {
+      this.runtimeCleanupMessage = t("salvando…");
+      const runtimeCleanupConfigSetResponse = await this.api.rpcChecked({
+        RuntimeCleanupConfigSet: {
           config: {
-            enabled: this.dockerCleanupEnabled,
-            recurrence: this.dockerCleanupBuildRecurrence(),
-            containers: this.dockerCleanupContainers,
-            images: this.dockerCleanupImages,
-            images_all: this.dockerCleanupImagesAll,
-            volumes: this.dockerCleanupVolumes,
-            volumes_all: this.dockerCleanupVolumesAll,
-            networks: this.dockerCleanupNetworks,
-            build_cache: this.dockerCleanupBuildCache,
-            build_cache_older_than_hours: retentionHours(this.dockerCleanupBuildCacheOlderThanHours),
-            images_older_than_hours: retentionHours(this.dockerCleanupImagesOlderThanHours),
-            warm_after_cleanup: this.dockerCleanupWarmAfter,
-            last_run_at: this.dockerCleanupLastRunAtRaw,
+            enabled: this.runtimeCleanupEnabled,
+            recurrence: this.runtimeCleanupBuildRecurrence(),
+            containers: this.runtimeCleanupContainers,
+            images: this.runtimeCleanupImages,
+            images_all: this.runtimeCleanupImagesAll,
+            volumes: this.runtimeCleanupVolumes,
+            volumes_all: this.runtimeCleanupVolumesAll,
+            networks: this.runtimeCleanupNetworks,
+            build_cache: this.runtimeCleanupBuildCache,
+            build_cache_older_than_hours: retentionHours(this.runtimeCleanupBuildCacheOlderThanHours),
+            images_older_than_hours: retentionHours(this.runtimeCleanupImagesOlderThanHours),
+            warm_after_cleanup: this.runtimeCleanupWarmAfter,
+            last_run_at: this.runtimeCleanupLastRunAtRaw,
           },
         },
       });
-      if (dockerCleanupConfigSetResponse.ok && dockerCleanupConfigSetResponse.value?.DockerCleanupConfig) {
+      if (runtimeCleanupConfigSetResponse.ok && runtimeCleanupConfigSetResponse.value?.RuntimeCleanupConfig) {
         // As escolhas da lista têm comando próprio: manda só as que mudaram, uma por vez.
         for (const target of this.warmTargets?.targets || []) {
           if (this.warmTargetsSaved[target.id] !== target.warm) {
@@ -2856,23 +2856,23 @@ document.addEventListener("alpine:init", () => {
           }
         }
         await this.warmTargetsLoad();
-        this.dockerCleanupApplyConfig(dockerCleanupConfigSetResponse.value.DockerCleanupConfig.config);
-        this.dockerCleanupLastRunText = dockerCleanupLastRunSummary(dockerCleanupConfigSetResponse.value.DockerCleanupConfig.last_run);
-        this.dockerCleanupMessage = "";
+        this.runtimeCleanupApplyConfig(runtimeCleanupConfigSetResponse.value.RuntimeCleanupConfig.config);
+        this.runtimeCleanupLastRunText = runtimeCleanupLastRunSummary(runtimeCleanupConfigSetResponse.value.RuntimeCleanupConfig.last_run);
+        this.runtimeCleanupMessage = "";
         this.toastOk(t("configurações salvas"));
       } else {
-        this.dockerCleanupMessage = "";
-        this.toastError("erro: " + dockerCleanupConfigSetResponse.error);
+        this.runtimeCleanupMessage = "";
+        this.toastError("erro: " + runtimeCleanupConfigSetResponse.error);
       }
     },
 
     /** Botão "Executar agora": roda os recursos marcados fora do horário
      * agendado, independente do interruptor geral. Roda em background no
-     * daemon — `dockerCleanupRunning` volta a `false` quando `Event::DockerCleanupCompleted`
+     * daemon — `runtimeCleanupRunning` volta a `false` quando `Event::RuntimeCleanupCompleted`
      * chega (applyBusEvent), não pela resposta deste RPC. */
-    async dockerCleanupRunNow() {
+    async runtimeCleanupRunNow() {
       const anySelected =
-        this.dockerCleanupContainers || this.dockerCleanupImages || this.dockerCleanupVolumes || this.dockerCleanupNetworks || this.dockerCleanupBuildCache;
+        this.runtimeCleanupContainers || this.runtimeCleanupImages || this.runtimeCleanupVolumes || this.runtimeCleanupNetworks || this.runtimeCleanupBuildCache;
       if (!anySelected) {
         this.toastWarn(t("marque pelo menos um recurso"));
         return;
@@ -2884,13 +2884,13 @@ document.addEventListener("alpine:init", () => {
       ) {
         return;
       }
-      this.dockerCleanupRunning = true;
-      this.dockerCleanupMessage = t("executando…");
-      const dockerCleanupRunNowResponse = await this.api.rpcChecked("DockerCleanupRunNow");
-      if (!dockerCleanupRunNowResponse.ok) {
-        this.dockerCleanupRunning = false;
-        this.dockerCleanupMessage = "";
-        this.toastError("erro: " + dockerCleanupRunNowResponse.error);
+      this.runtimeCleanupRunning = true;
+      this.runtimeCleanupMessage = t("executando…");
+      const runtimeCleanupRunNowResponse = await this.api.rpcChecked("RuntimeCleanupRunNow");
+      if (!runtimeCleanupRunNowResponse.ok) {
+        this.runtimeCleanupRunning = false;
+        this.runtimeCleanupMessage = "";
+        this.toastError("erro: " + runtimeCleanupRunNowResponse.error);
       }
     },
 

@@ -1,6 +1,6 @@
 //! Cache do inventário do host (imagens, volumes, redes), que é lento de consultar.
 
-use crate::domain::{DockerImageInfo, DockerNetworkInfo, DockerVolumeInfo};
+use crate::domain::{RuntimeImageInfo, RuntimeNetworkInfo, RuntimeVolumeInfo};
 use crate::platform::ttl_cache::TtlCache;
 use std::time::Duration;
 
@@ -10,24 +10,24 @@ use std::time::Duration;
 /// poll would otherwise fire them every tick; the inventory changes rarely, so
 /// a generous TTL cuts almost all of that Docker load. Busted early by the
 /// prune handlers so a cleanup is reflected at once.
-const DOCKER_CACHE_TTL: Duration = Duration::from_secs(300);
+const RUNTIME_CACHE_TTL: Duration = Duration::from_secs(300);
 
 /// Caches the slow host-wide Docker inventory calls so the 2s status poll (and
 /// every Docker-tab refresh) serves from RAM instead of re-hitting the Docker
-/// Engine. See [`DOCKER_CACHE_TTL`].
-pub struct DockerCache {
+/// Engine. See [`RUNTIME_CACHE_TTL`].
+pub struct RuntimeCache {
     /// `docker system df` feeds BOTH the Images and Volumes tabs — cached
     /// together so a single refresh serves both handlers.
-    pub df: TtlCache<(Vec<DockerImageInfo>, Vec<DockerVolumeInfo>)>,
+    pub df: TtlCache<(Vec<RuntimeImageInfo>, Vec<RuntimeVolumeInfo>)>,
     /// The network list cross-referenced against every container's attachments.
-    pub networks: TtlCache<Vec<DockerNetworkInfo>>,
+    pub networks: TtlCache<Vec<RuntimeNetworkInfo>>,
 }
 
-impl DockerCache {
+impl RuntimeCache {
     pub fn new() -> Self {
         Self {
-            df: TtlCache::new(DOCKER_CACHE_TTL),
-            networks: TtlCache::new(DOCKER_CACHE_TTL),
+            df: TtlCache::new(RUNTIME_CACHE_TTL),
+            networks: TtlCache::new(RUNTIME_CACHE_TTL),
         }
     }
 }

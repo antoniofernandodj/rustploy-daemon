@@ -1,6 +1,6 @@
 //! O que a limpeza do Docker precisa do resto do daemon.
 
-use crate::engine::{DockerClient, inventory_cache::DockerCache};
+use crate::engine::{DockerClient, inventory_cache::RuntimeCache};
 use crate::features::deploy::queue::DeployQueue;
 use crate::features::jobs::JobsContext;
 use crate::platform::{event_bus::EventBus, secrets::SecretsManager};
@@ -16,7 +16,7 @@ pub struct MaintenanceContext {
     pub db: Arc<Db>,
     pub docker: Arc<DockerClient>,
     pub bus: Arc<EventBus>,
-    pub docker_cache: Arc<DockerCache>,
+    pub docker_cache: Arc<RuntimeCache>,
     pub deploy_queue: Arc<DeployQueue>,
     pub secrets: Arc<SecretsManager>,
     pub db_path: PathBuf,

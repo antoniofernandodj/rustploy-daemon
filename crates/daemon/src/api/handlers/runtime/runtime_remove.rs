@@ -1,5 +1,5 @@
-//! Remoção INDIVIDUAL de um recurso Docker (o par por-item dos `docker_prune`):
-//! um container, imagem, volume ou rede específicos, escolhidos na aba Docker.
+//! Remoção INDIVIDUAL de um recurso Docker (o par por-item dos `runtime_prune`):
+//! um container, imagem, volume ou rede específicos, escolhidos na aba Runtime.
 //! Sem `force` — o Docker recusa remover recursos em uso e o erro é propagado
 //! ao cliente (a UI mostra a mensagem), evitando remoção acidental do que está
 //! em uso. Invalida os caches de inventário afetados para a aba refletir na hora.

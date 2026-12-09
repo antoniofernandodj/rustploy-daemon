@@ -295,20 +295,22 @@ async fn build_sections(state: &AppState) -> Vec<(&'static str, String)> {
     {
         put(&mut out, "service_warm", &list);
     }
-    if let RpResponse::DockerImages(list) = dispatch(state.clone(), Command::DockerImages).await {
-        put(&mut out, "docker_images", &list);
+    if let RpResponse::RuntimeImages(list) = dispatch(state.clone(), Command::RuntimeImages).await {
+        put(&mut out, "runtime_images", &list);
     }
-    if let RpResponse::DockerVolumes(list) = dispatch(state.clone(), Command::DockerVolumes).await {
-        put(&mut out, "docker_volumes", &list);
-    }
-    if let RpResponse::DockerNetworks(list) = dispatch(state.clone(), Command::DockerNetworks).await
+    if let RpResponse::RuntimeVolumes(list) = dispatch(state.clone(), Command::RuntimeVolumes).await
     {
-        put(&mut out, "docker_networks", &list);
+        put(&mut out, "runtime_volumes", &list);
     }
-    if let RpResponse::DockerContainers(list) =
-        dispatch(state.clone(), Command::DockerContainers).await
+    if let RpResponse::RuntimeNetworks(list) =
+        dispatch(state.clone(), Command::RuntimeNetworks).await
     {
-        put(&mut out, "docker_containers", &list);
+        put(&mut out, "runtime_networks", &list);
+    }
+    if let RpResponse::RuntimeContainers(list) =
+        dispatch(state.clone(), Command::RuntimeContainers).await
+    {
+        put(&mut out, "runtime_containers", &list);
     }
     if let RpResponse::JobSummaries(list) = dispatch(state.clone(), Command::JobListAll).await {
         put(&mut out, "jobs", &list);

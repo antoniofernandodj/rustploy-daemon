@@ -147,7 +147,7 @@ const SNAPSHOT_JS: &str = r#"
                     watch_paths: [], submodules: false, dockerfile_path: 'Dockerfile', build_context: '.',
                     build_stage: null, credentials: null, username: null, provider_id: null } },
                 healthcheck: { kind: 'None', interval_secs: 5, timeout_secs: 3, retries: 10, start_period_secs: 5 } } } }],
-        docker_images: [], docker_volumes: [], docker_networks: [], docker_containers: [],
+        runtime_images: [], runtime_volumes: [], runtime_networks: [], runtime_containers: [],
         jobs: [], engine: { paused: false, queued: [], active: [], recent: [] },
         registry_status: { enabled: true, domain: '', port: 5100 }, registry_repos: [],
     }
@@ -331,7 +331,7 @@ async fn all_main_screens_render() {
         ("projects", "[x-data=\"projects\"]"),
         ("monitoring", "[x-data=\"monitoring\"]"),
         ("ingress", "[x-data=\"ingress\"]"),
-        ("docker", "[x-data=\"docker\"]"),
+        ("runtime", "[x-data=\"runtime\"]"),
         ("schedules", "[x-data=\"schedules\"]"),
         ("settings", "[x-data=\"settings\"]"),
         ("deploy_engine", "[x-data=\"deployEngine\"]"),
@@ -2362,7 +2362,7 @@ async fn git_sync_screens_render_from_the_snapshot() {
                     {{ definite: false, allowed: false, project: 'E2E', scope: 'projeto', what: 'env PASSWORD_MIN_LENGTH' }},
                     {{ definite: true, allowed: false, project: 'E2E', scope: 'serviço api', what: 'token de webhook sem cifra' }},
                 ];
-                snapshot.docker_containers = [
+                snapshot.runtime_containers = [
                     {{ id: 'a'.repeat(64), name: 'orfao_vivo', image: 'debian', state: 'running', status: 'Up',
                        managed: true, project: null, service: null, removed_in_git: 'web' }},
                     {{ id: 'b'.repeat(64), name: 'servico_vivo', image: 'debian', state: 'running', status: 'Up',
@@ -2458,17 +2458,17 @@ async fn git_sync_screens_render_from_the_snapshot() {
     // Runtime → Containers: o órfão que ainda roda oferece "Stop"; o container de serviço vivo, não.
     eval_str(
         &page,
-        "(() => { Alpine.store('app').nav('docker'); return 'ok'; })()",
+        "(() => { Alpine.store('app').nav('runtime'); return 'ok'; })()",
     )
     .await;
     assert!(
-        visible(&page, "[x-data=\"docker\"]").await,
+        visible(&page, "[x-data=\"runtime\"]").await,
         "Runtime visível"
     );
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let rows = eval_str(
         &page,
-        "document.querySelector('[x-data=\"docker\"]').innerText",
+        "document.querySelector('[x-data=\"runtime\"]').innerText",
     )
     .await;
     assert!(
@@ -2477,7 +2477,7 @@ async fn git_sync_screens_render_from_the_snapshot() {
     );
     let docker_buttons = eval_str(
         &page,
-        r#"JSON.stringify([...document.querySelectorAll('[x-data="docker"] button')]
+        r#"JSON.stringify([...document.querySelectorAll('[x-data="runtime"] button')]
             .filter(b => b.getClientRects().length > 0).map(b => b.innerText.trim()))"#,
     )
     .await;
