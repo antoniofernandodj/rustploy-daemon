@@ -6,6 +6,7 @@ use crate::domain::normalize_name;
 use crate::domain::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceSpec {
     pub name: String,
     /// **Descrição** em texto livre (aceita Markdown): para que o serviço existe, o que faz, do que
@@ -147,6 +148,7 @@ pub fn description_summary(description: &str, max_chars: usize) -> (String, bool
 
 /// "Este serviço usa aquele": ver [`ServiceSpec::links`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceLink {
     /// O serviço usado (o provedor).
     pub service_id: String,
@@ -185,6 +187,7 @@ impl ServiceLink {
 
 /// O recurso de um vínculo: o nome dele no provedor.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LinkResource {
     pub name: String,
     /// Só bucket: deixa qualquer um **ler** os objetos (servir imagens, por exemplo).
@@ -265,6 +268,7 @@ pub fn is_valid_env_prefix(prefix: &str) -> bool {
 /// Configuração de um servidor de banco compartilhado. É struct (e não `bool`) para receber
 /// opções sem quebrar o spec.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SharedServerConfig {
     /// A trava: aceita **vínculos novos** de serviços de outros projetos? Padrão `true` (um servidor
     /// compartilhado existe para ser usado). Desligada, os vínculos que já existem continuam.
@@ -291,6 +295,7 @@ fn default_accept_links() -> bool {
 /// Uma rota HTTP de domínio de um serviço: qual domínio, para qual porta do
 /// container e com ou sem TLS.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DomainRoute {
     pub domain: String,
     /// Porta do container que este domínio atende. `None` = a `port` padrão do
@@ -310,6 +315,7 @@ impl DomainRoute {
 
 /// Uma porta do container que o serviço provavelmente tem, sugerida ao configurar as portas TCP.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PortSuggestion {
     /// Porta do container.
     pub port: u16,
@@ -330,6 +336,7 @@ pub const MAX_TCP_PORTS: usize = 8;
 
 /// Uma porta TCP do host ligada a uma porta do container.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TcpPortRoute {
     /// Porta do host. `0` = "Automática": o daemon escolhe uma livre da faixa ao salvar.
     pub host_port: u16,
@@ -482,6 +489,7 @@ impl ServiceSpec {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Service {
     pub id: String,
     pub spec: ServiceSpec,
@@ -500,6 +508,7 @@ pub struct Service {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ServiceStatus {
     Stopped,
     Stopping,
@@ -526,6 +535,7 @@ impl std::fmt::Display for ServiceStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VolumeMount {
     pub host_path: String,
     pub container_path: String,
@@ -595,6 +605,7 @@ mod volume_mount_tests {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Healthcheck {
     pub kind: HealthcheckKind,
     pub interval_secs: u32,
@@ -625,6 +636,7 @@ impl Default for Healthcheck {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum HealthcheckKind {
     None,
     Http { path: String, expected_status: u16 },
@@ -633,6 +645,7 @@ pub enum HealthcheckKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceLimits {
     pub cpu_shares: u64,
     pub mem_limit_bytes: u64,
@@ -644,6 +657,7 @@ pub struct ResourceLimits {
 /// este valor, nunca o deduzem. Serviços de outras fontes (imagem pronta, etc.)
 /// não têm build e não aparecem.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceWarmStatus {
     pub service_id: String,
     pub warm: bool,

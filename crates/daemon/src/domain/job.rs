@@ -9,6 +9,7 @@ use crate::domain::*;
 /// base). Disparado por agendamento (`recurrence`) e/ou manualmente
 /// (`Command::JobRunNow`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Job {
     pub id: String,
     pub project_id: String,
@@ -62,6 +63,7 @@ pub struct Job {
 /// `watch_paths`, que não fazem sentido pra um `docker-compose.yml` inteiro
 /// clonado do repo em vez de um único Dockerfile buildado pelo daemon).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JobGitSource {
     /// Conta git conectada (Gitea/GitHub) — quando presente, tem precedência
     /// sobre `credentials` na resolução do token de clone (mesma regra de
@@ -98,6 +100,7 @@ impl Default for JobGitSource {
 /// Recorrência estruturada (sem expressão cron — ver decisão em
 /// docs/planejamento; `chrono` já é dependência, sem precisar de crate nova).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Recurrence {
     IntervalHours(u32),
     Daily {
@@ -158,6 +161,7 @@ impl Recurrence {
 
 /// Uma execução de um `Job`. `success: None` enquanto ainda está rodando.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JobRun {
     pub id: String,
     pub job_id: String,
@@ -170,6 +174,7 @@ pub struct JobRun {
 /// `Job` + nomes resolvidos, pra listagem cross-project (sidebar Jobs) —
 /// mesmo espírito de `DeploymentSummary`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JobSummary {
     pub job: Job,
     pub project_name: String,
@@ -186,6 +191,7 @@ pub struct JobSummary {
 /// (`Command::JobWarmStatus`, também embutida em `JobSummary`): as telas só
 /// exibem este valor, nunca o deduzem.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JobWarmStatus {
     pub job_id: String,
     pub warm: bool,

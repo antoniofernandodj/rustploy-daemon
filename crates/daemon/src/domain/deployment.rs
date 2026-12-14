@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Deployment {
     pub id: String,
     pub service_id: String,
@@ -14,6 +15,7 @@ pub struct Deployment {
 
 /// O que aconteceu com um serviço num deploy em lote (`DeployWithDependencies`, `ProjectDeploy`).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DeployBatchStatus {
     /// Entrou na fila; `deployment_id` vem preenchido.
     Queued,
@@ -28,6 +30,7 @@ pub enum DeployBatchStatus {
 /// Um serviço do plano de um deploy em lote, na ordem em que entra na fila: as dependências
 /// vêm antes de quem depende delas. `wave` é a "onda" da árvore (0 = não depende de ninguém).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeployBatchItem {
     pub service_id: String,
     pub service_name: String,
@@ -40,6 +43,7 @@ pub struct DeployBatchItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DeployState {
     Pending,
     /// Roda a fila `ServiceSpec.pre_deploy_checks()` em ordem (quando não
@@ -200,6 +204,7 @@ mod pre_deploy_gate_tests {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateTransition {
     pub from: DeployState,
     pub to: DeployState,
@@ -208,6 +213,7 @@ pub struct StateTransition {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeploymentSummary {
     pub deployment: Deployment,
     pub service_name: String,
@@ -215,6 +221,7 @@ pub struct DeploymentSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DaemonStatus {
     pub version: String,
     pub uptime_secs: u64,
@@ -226,6 +233,7 @@ pub struct DaemonStatus {
 /// aquecimento de um job. Os três disputam a mesma vaga única e aparecem nas mesmas listas do
 /// Deploy Engine (`queued`, `active`, `recent`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum QueueItemKind {
     #[default]
     Deploy,
@@ -236,6 +244,7 @@ pub enum QueueItemKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActiveDeployInfo {
     pub deployment_id: String,
     pub service_id: String,
@@ -257,6 +266,7 @@ pub struct ActiveDeployInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeployEngineSummary {
     pub version: String,
     pub uptime_secs: u64,

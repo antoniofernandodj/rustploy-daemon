@@ -13,6 +13,7 @@ use crate::domain::{EnvVar, EnvVarValue, ServiceSource, ServiceSpec};
 pub const PROTECTED_RELEASES_PER_SERVICE: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Release {
     /// `rel_<ulid>`.
     pub id: String,
@@ -50,6 +51,7 @@ pub struct Release {
 
 /// Se a imagem de uma release ainda está disponível para um "voltar".
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ReleaseImageStatus {
     /// A imagem está neste servidor.
     Local,
@@ -64,6 +66,7 @@ pub enum ReleaseImageStatus {
 
 /// Uma diferença entre duas configurações (duas releases, ou uma release e o que está declarado agora).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReleaseChange {
     /// `image`, `service` (um campo do spec), `service_env` (uma variável do serviço) ou
     /// `project_env` (uma variável do projeto).
@@ -78,6 +81,7 @@ pub struct ReleaseChange {
 
 /// Resposta de `ReleaseDiff`: o que muda indo de `from` para `to`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReleaseDiff {
     /// Rótulo do lado de origem: `v9`, ou `current` para o que está declarado agora.
     pub from_label: String,

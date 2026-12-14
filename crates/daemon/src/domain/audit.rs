@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Um valor que está (ou parece estar) em texto puro onde deveria estar cifrado. **Nunca** carrega
 /// o valor: só onde ele está.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PlaintextFinding {
     /// `true` = o campo é sensível por natureza e devia estar cifrado (senha de banco gerenciado,
     /// webhook, secret…). `false` = suspeita pelo nome da variável / URL com senha / compose.
@@ -23,6 +24,7 @@ pub struct PlaintextFinding {
 /// Um arquivo da infra tal como o `state_git` o grava no repositório (resposta de
 /// `Command::InfraDownload`). O conteúdo é sempre texto (YAML/JSON); os segredos vão como `ENC[age:…]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfraFile {
     /// Caminho relativo à raiz do repositório (`settings.yml`, `projects/<id>/project.yml`…).
     pub path: String,

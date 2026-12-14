@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Uma parte do pacote de dados: hoje, um volume nomeado do serviço.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DataPart {
     /// Nome lógico do volume (o do compose, sem o prefixo da stack): é o que viaja no pacote.
     pub name: String,
@@ -17,6 +18,7 @@ pub struct DataPart {
 
 /// Resposta de `ServiceDataPlan`: o que um export levaria, sem mudar nada.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceDataPlan {
     pub service_name: String,
     pub parts: Vec<DataPart>,

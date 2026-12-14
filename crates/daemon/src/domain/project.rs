@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Project {
     pub id: String,
     /// Só hospeda itens da seção Infra (as telas não o listam como projeto).

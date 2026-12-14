@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// A categoria de um item de infra, deduzida do `product`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InfraCategory {
     Database,
     Broker,
@@ -12,6 +13,7 @@ pub enum InfraCategory {
 
 /// Que recurso se cria dentro da instância.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InfraResourceKind {
     Database,
     Vhost,
@@ -36,6 +38,7 @@ pub fn infra_kind(product: Option<&str>) -> Option<(InfraCategory, InfraResource
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfraItem {
     pub service_id: String,
     /// Projeto que hospeda a instância.
@@ -55,6 +58,7 @@ pub struct InfraItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfraResource {
     pub id: String,
     pub name: String,
@@ -65,6 +69,7 @@ pub struct InfraResource {
 
 /// O que adotar um servidor compartilhado mudaria (nada é gravado para montá-la).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfraAdoptPlan {
     pub service_id: String,
     pub changes: Vec<String>,
@@ -75,6 +80,7 @@ pub struct InfraAdoptPlan {
 
 /// Uma variável que a Infra entrega a um projeto (sem o valor).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InfraDeliveredEnv {
     pub key: String,
     /// "pg-central › gestao".

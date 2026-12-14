@@ -3,12 +3,14 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LogStream {
     Stdout,
     Stderr,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LogEntry {
     pub stream: LogStream,
     pub line: String,
@@ -18,6 +20,7 @@ pub struct LogEntry {
 /// Uma linha do log de runtime **persistido** (`LogsHistory`): além do texto, de qual container veio,
 /// porque o histórico atravessa trocas de container (deploys).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LogHistoryEntry {
     pub timestamp: chrono::DateTime<chrono::Utc>,
     /// Id curto (12 caracteres) do container que gerou a linha.
@@ -28,6 +31,7 @@ pub struct LogHistoryEntry {
 
 /// Uma execução (um container) com log guardado: resposta de `LogsExecutions`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LogExecution {
     /// Ids curtos dos containers desta execução (hoje sempre um).
     pub container_ids: Vec<String>,
@@ -51,6 +55,7 @@ pub struct LogExecution {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BuildLogLine {
     pub stream: LogStream,
     pub line: String,

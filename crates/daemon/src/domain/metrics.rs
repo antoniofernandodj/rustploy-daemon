@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContainerMetricsPoint {
     pub service_id: String,
     pub container_id: String,
@@ -14,6 +15,7 @@ pub struct ContainerMetricsPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SystemMetricsPoint {
     pub cpu_percent: f64,
     pub mem_used_bytes: u64,

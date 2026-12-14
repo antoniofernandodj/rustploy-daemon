@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 /// Uma variável listada na tela de checkboxes do export.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PlanVar {
     pub key: String,
     /// `secret:NOME` — só a referência viaja, nunca o valor.
@@ -14,6 +15,7 @@ pub struct PlanVar {
 
 /// Resposta de `ServiceExportPlan`: o que dá para levar, para a tela marcar.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceExportPlan {
     pub service_name: String,
     pub project_name: String,
@@ -26,6 +28,7 @@ pub struct ServiceExportPlan {
 
 /// O que fazer, no destino, com UMA variável de projeto trazida no pacote.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ProjectEnvChoice {
     /// Nova → cria no projeto; em conflito → mantém a do destino (padrão).
     #[default]
@@ -40,6 +43,7 @@ pub enum ProjectEnvChoice {
 
 /// Pedido de `ServiceImport`. Tudo opcional que não for o YAML.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceImportReq {
     pub yaml: String,
     /// Projeto de destino: aquele em que o usuário está (sempre já existe — o
@@ -75,6 +79,7 @@ pub struct ServiceImportReq {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImportWarning {
     /// Identificador estável (`data_not_copied`, `domains_dns`, …).
     pub code: String,
@@ -82,6 +87,7 @@ pub struct ImportWarning {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ProjectEnvState {
     /// Não existe no projeto de destino.
     New,
@@ -92,6 +98,7 @@ pub enum ProjectEnvState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ProjectEnvStatus {
     pub key: String,
     pub state: ProjectEnvState,
@@ -102,6 +109,7 @@ pub struct ProjectEnvStatus {
 
 /// Resposta de `ServiceImport` (também no `dry_run`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceImportReport {
     pub dry_run: bool,
     /// `Some` só quando o serviço foi de fato criado.

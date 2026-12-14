@@ -14,6 +14,11 @@ categories = ["command-line-utilities"]
 name = "rustploy-import"
 path = "src/main.rs"
 
+[features]
+# Só para o `cfg_attr(feature = "schema", …)` dos fontes de `domain` que este crate
+# inclui do daemon: aqui ela nunca é ligada (o esquema é gerado no daemon).
+schema = []
+
 [dependencies]
 # Os tipos de domínio vêm de `../daemon/src/domain` (ver `#[path]` no main.rs), não de um crate.
 

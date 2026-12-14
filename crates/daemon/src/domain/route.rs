@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// Uma rota, guardada no projeto (`ProjectInfra.routes`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Route {
     /// `rte_<ulid>`; vazio num `RouteSave` = criar.
     #[serde(default)]
@@ -24,6 +25,7 @@ pub struct Route {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RouteAction {
     /// Encaminha para serviços do projeto: vence a regra de **prefixo mais longo**.
     Forward { rules: Vec<PathRule> },
@@ -32,6 +34,7 @@ pub enum RouteAction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PathRule {
     /// `/`, `/api`… Sempre começa com `/`.
     pub path_prefix: String,
@@ -45,6 +48,7 @@ pub struct PathRule {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RouteBasicAuth {
     pub user: String,
     /// Na ida (cliente → daemon): a senha em claro, ou `None` para manter a gravada. Gravada cifrada

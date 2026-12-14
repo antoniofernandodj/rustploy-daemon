@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::LogStream;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Event {
     DeployStateChanged {
         deployment_id: String,

@@ -9,6 +9,7 @@ use crate::domain::ReleaseChange;
 
 /// O vínculo de um projeto-ambiente com o projeto de onde ele foi copiado.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvironmentOf {
     /// O projeto de origem (o "produção").
     pub origin_project_id: String,
@@ -22,6 +23,7 @@ pub struct EnvironmentOf {
 
 /// Um par de serviços irmãos na comparação de um ambiente com a origem.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvironmentServicePair {
     pub service_name: String,
     pub origin_service_id: String,
@@ -55,6 +57,7 @@ pub struct EnvironmentServicePair {
 
 /// Resposta de `EnvironmentCompare`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvironmentComparison {
     pub origin_project_id: String,
     pub origin_project_name: String,
@@ -72,6 +75,7 @@ pub struct EnvironmentComparison {
 
 /// Um ambiente de um projeto, na lista da origem.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvironmentSummary {
     pub project_id: String,
     pub project_name: String,

@@ -7,6 +7,7 @@ use crate::domain::*;
 /// currently used by any service the daemon manages — the Docker tab lists
 /// every image on the host, not just rustploy's own.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeImageInfo {
     pub id: String,
     /// Repo:tag references; empty when the image is untagged (`<none>`, a
@@ -31,6 +32,7 @@ pub struct RuntimeImageInfo {
 /// volumes here are either created by the user directly or implicitly by an
 /// image's own `VOLUME` directive).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeVolumeInfo {
     pub name: String,
     pub driver: String,
@@ -62,6 +64,7 @@ pub struct RuntimeVolumeInfo {
 
 /// Quem monta um volume e onde (tela Volumes).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VolumeMountUse {
     pub service_id: String,
     pub service: String,
@@ -74,6 +77,7 @@ pub struct VolumeMountUse {
 
 /// Um volume na tela **Volumes**: o inventário com dono, órfão, backup e quem monta.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VolumeInfo {
     pub name: String,
     /// `-1` = o motor não informou.
@@ -97,6 +101,7 @@ pub struct VolumeInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeContainerInfo {
     /// Full container id (for removal).
     pub id: String,
@@ -121,6 +126,7 @@ pub struct RuntimeContainerInfo {
 
 /// One Docker network.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeNetworkInfo {
     pub id: String,
     pub name: String,
@@ -156,6 +162,7 @@ fn default_cleanup_retention_hours() -> u32 {
 /// do daemon (não uma lista de itens), guardada como um único JSON em
 /// `daemon_settings` (`KEY_DOCKER_CLEANUP_CONFIG`) — sem tabela própria.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeCleanupConfig {
     pub enabled: bool,
     pub recurrence: Recurrence,
@@ -233,6 +240,7 @@ impl Default for RuntimeCleanupConfig {
 
 /// O que um item da lista "aquecer depois da limpeza" é.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WarmTargetKind {
     Service,
     Job,
@@ -240,6 +248,7 @@ pub enum WarmTargetKind {
 
 /// Um serviço (com build: Git ou zip) ou job que a limpeza pode aquecer em seguida.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WarmAfterCleanupTarget {
     pub id: String,
     pub kind: WarmTargetKind,
@@ -258,6 +267,7 @@ pub struct WarmAfterCleanupTarget {
 /// A lista "aquecer depois da limpeza" (`Command::WarmAfterCleanupTargets`), com o que as telas
 /// precisam para travar as escolhas: sem limpeza ativa ou sem aquecimento, nada é aquecido.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WarmAfterCleanupTargets {
     /// A limpeza agendada está ligada e tem algum recurso marcado.
     pub cleanup_enabled: bool,
@@ -289,6 +299,7 @@ impl RuntimeCleanupConfig {
 /// no resumo persistido (`RuntimeCleanupLastRun`) quanto no
 /// `Event::RuntimeCleanupCompleted`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeCleanupResourceResult {
     /// "containers" | "images" | "volumes" | "networks" | "build_cache".
     pub resource: String,
@@ -303,6 +314,7 @@ pub struct RuntimeCleanupResourceResult {
 /// em `daemon_settings`), pra tela mostrar "última limpeza: ..." sem
 /// depender de ainda estar conectada ao SSE quando ela rodou.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeCleanupLastRun {
     pub at: DateTime<Utc>,
     pub results: Vec<RuntimeCleanupResourceResult>,

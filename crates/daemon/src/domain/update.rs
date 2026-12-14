@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Resultado de comparar a versão do daemon com a última release publicada.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UpdateInfo {
     /// Versão do daemon em execução (`CARGO_PKG_VERSION`).
     pub current_version: String,
@@ -22,6 +23,7 @@ pub struct UpdateInfo {
 
 /// Em que ponto está a atualização do daemon pedida por `Command::ApplyUpdate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum UpdateStage {
     /// Nenhuma atualização em curso (e nada a relatar).
     Idle,
@@ -41,6 +43,7 @@ pub enum UpdateStage {
 
 /// Resposta de `Command::UpdateStatus`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UpdateProgress {
     pub stage: UpdateStage,
     /// Versão que está sendo instalada (a da última release), quando há uma tentativa.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// `size_bytes` é a soma dos manifests do repo (aproximação — blobs podem ser
 /// compartilhados entre repos via dedupe, ver `docs/arquivo/plano-registry-embutido.md`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegistryRepoInfo {
     pub name: String,
     pub tag_count: i64,
@@ -14,6 +15,7 @@ pub struct RegistryRepoInfo {
 
 /// Uma tag de um repositório, com o manifest que ela aponta.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegistryTagInfo {
     pub tag: String,
     pub digest: String,
@@ -30,6 +32,7 @@ pub struct RegistryTagInfo {
 ///
 /// Desligada por padrão: apagar dado sem o dono ter pedido seria surpresa.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegistryRetentionConfig {
     pub enabled: bool,
     /// Quantas tags mais recentes ficam por repositório (mínimo 1).
@@ -57,6 +60,7 @@ impl Default for RegistryRetentionConfig {
 /// Status do registry embutido: config + agregados, para o cabeçalho da
 /// sub-aba Registry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegistryStatusInfo {
     pub enabled: bool,
     pub port: u16,
@@ -73,6 +77,7 @@ pub struct RegistryStatusInfo {
 /// Um token de acesso do registry (Basic auth) — o segredo em texto plano só
 /// aparece uma vez, em `RegistryTokenCreated`; aqui é só metadado.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegistryTokenInfo {
     pub name: String,
     pub scope: String,

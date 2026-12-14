@@ -17,6 +17,7 @@ const BROKER_KINDS: &[&str] = &["kafka", "rabbitmq", "nats"];
 const STORAGE_KINDS: &[&str] = &["rustfs", "minio"];
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashboardProject {
     pub project_id: String,
     pub project_name: String,
@@ -24,6 +25,7 @@ pub struct DashboardProject {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashboardService {
     pub service_id: String,
     pub name: String,
@@ -50,6 +52,7 @@ pub struct DashboardService {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashboardCheck {
     pub job_id: String,
     /// Nome do job; o id quando o job foi apagado.

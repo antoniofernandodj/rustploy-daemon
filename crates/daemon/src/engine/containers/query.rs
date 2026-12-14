@@ -154,6 +154,7 @@ pub async fn find_all_by_service_id(docker: &Docker, service_id: &str) -> Result
 /// Container gerenciado pelo rustploy, no formato leve que o GUI exibe
 /// (id + nome + estado). Serializado direto no snapshot HTTP/JSON.
 #[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ManagedContainer {
     /// ID completo do container (o GUI encurta para exibição).
     pub id: String,

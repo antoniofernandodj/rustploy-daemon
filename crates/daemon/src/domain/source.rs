@@ -15,6 +15,7 @@ pub fn looks_like_git_url(url: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ServiceSource {
     Registry { image: String },
     Git(GitSource),
@@ -23,6 +24,7 @@ pub enum ServiceSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArchiveSource {
     /// Identifier of the last uploaded zip stored under the daemon data dir.
     pub archive_id: String,
@@ -47,6 +49,7 @@ impl Default for ArchiveSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComposeSource {
     #[serde(alias = "compose_file")]
     pub content: String,
@@ -62,6 +65,7 @@ pub struct ComposeSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitSource {
     pub url: String,
     pub branch: String,

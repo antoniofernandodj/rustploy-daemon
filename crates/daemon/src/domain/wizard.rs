@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 /// `app`, imagem do catálogo, senha gerada): a GUI e a webui mandam tudo, e o agente
 /// pode mandar só o mínimo, ex. `{"kind":"database","id":"postgres","project_id":"prj_…","name":"db"}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WizardCreateReq {
     /// "application" | "compose" | "database" | "broker" | "storage" | "template".
     pub kind: String,

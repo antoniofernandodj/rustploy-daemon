@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// em claro, só no sentido UI → daemon; `None` ao salvar significa "manter a que já está gravada".
 /// O daemon a guarda cifrada (`ENC[age:…]`) e **nunca** a devolve (ver [`BackupDestinationView`]).
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackupDestination {
     /// `https://s3.us-east-005.backblazeb2.com`, `http://rp_s3:9000`… (sem o bucket).
     pub endpoint: String,
@@ -41,6 +42,7 @@ impl std::fmt::Debug for BackupDestination {
 
 /// O destino como o daemon o **devolve**: sem a chave secreta, só se ela existe.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackupDestinationView {
     /// Há um destino gravado.
     pub configured: bool,
@@ -66,6 +68,7 @@ pub struct BackupDestinationView {
 
 /// Um backup de um serviço, como está no S3.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackupEntry {
     /// A chave do objeto no bucket (é o que se passa a `ServiceBackupRestore`/`ServiceBackupDelete`).
     pub key: String,
@@ -76,6 +79,7 @@ pub struct BackupEntry {
 
 /// A última operação de backup ou restauração de um serviço (em andamento ou terminada).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackupRun {
     /// `"backup"` ou `"restore"`.
     pub op: String,
@@ -100,6 +104,7 @@ pub struct BackupRun {
 /// A política de backup automático de **um serviço** (vive no YAML do serviço e vai para o git).
 /// O destino S3 é um só por servidor (`BackupDestination`); aqui só o *quando* e o *quanto guardar*.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackupPolicy {
     pub enabled: bool,
     /// Quando rodar (em UTC), no mesmo formato dos jobs: a cada N horas, todo dia às HH:MM ou toda semana.
@@ -146,6 +151,7 @@ impl BackupPolicy {
 
 /// Resposta de `ServiceBackupList`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceBackups {
     /// Os backups do serviço no S3, do mais novo para o mais antigo.
     pub entries: Vec<BackupEntry>,
@@ -167,6 +173,7 @@ pub struct ServiceBackups {
 
 /// Um serviço na tela de recuperação.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RecoverService {
     pub service_id: String,
     pub name: String,
@@ -184,6 +191,7 @@ pub struct RecoverService {
 
 /// Resposta dos comandos `ServerRecover*`: em que ponto a recuperação deste servidor está.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServerRecoverInfo {
     /// `idle` (nada em curso), `ready` (a infra voltou; falta confirmar os dados), `running`, `done`,
     /// `failed`.

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 /// decide para onde uma requisição HTTP vai agora. Quando um domínio responde
 /// 502, a pergunta é se existe rota aqui e para onde ela aponta.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IngressDomainRoute {
     pub domain: String,
     /// `ip:porta` de cada réplica. Vazio = rota registrada sem backend (502).
@@ -20,6 +21,7 @@ pub struct IngressDomainRoute {
 
 /// Uma rota de porta TCP viva (`host_port` → backends).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IngressPortRoute {
     pub host_port: u16,
     /// Vazio = listener no ar, porém sem destino (conexão recusada).
@@ -31,6 +33,7 @@ pub struct IngressPortRoute {
 
 /// Foto da tabela de rotas do ingress (resposta de `Command::IngressRoutes`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IngressSnapshot {
     pub domains: Vec<IngressDomainRoute>,
     pub ports: Vec<IngressPortRoute>,

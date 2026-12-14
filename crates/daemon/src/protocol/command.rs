@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Como resolver um histórico divergido (`Command::StateGitResolve`). Os dois lados andaram, então
 /// escolher um **descarta** o outro — por isso o outro vira uma branch de backup antes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum StateGitResolveChoice {
     /// "Usar o do remoto": o servidor adota o repositório. Os commits locais que o remoto não tem
     /// ficam numa branch `rustploy-backup/local-<data>` no clone do servidor. Antes de adotar, o
@@ -18,6 +19,7 @@ pub enum StateGitResolveChoice {
 
 /// As operações de [`Command::SecretMove`]. "Mover" = criar no destino e apagar na origem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SecretMoveOp {
     /// Env → secret. `service_id: Some` = env do serviço → secret do serviço; `None` = env do
     /// projeto → secret do projeto. `name` é a chave da env, que passa a `Secret(name)`.
@@ -44,6 +46,7 @@ pub enum SecretMoveOp {
 
 /// O formato do valor que [`Command::SecretGenerate`] sorteia. `length` é sempre em **caracteres**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SecretKind {
     /// `A-Za-z0-9` (padrão 32): seguro em URL, SQL e shell. Para senhas de banco, admin, broker.
     #[default]
@@ -56,6 +59,7 @@ pub enum SecretKind {
 
 /// O que [`Command::SecretGenerate`] faz quando o secret já existe no escopo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SecretOnExists {
     /// Recusa (`SecretExists`), para ninguém trocar por engano uma senha em uso.
     #[default]
@@ -68,6 +72,7 @@ pub enum SecretOnExists {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Command {
     // Projects
     ProjectCreate {

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Um commit do repositório de estado.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateGitCommit {
     pub sha: String,
     /// RFC 3339.
@@ -15,6 +16,7 @@ pub struct StateGitCommit {
 /// Algo que sumiu do estado por um commit externo. O daemon **não** apaga container nem dados por
 /// causa disso: só marca, e a pessoa decide.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateGitRemoved {
     /// `serviço:<id>` ou `projeto:<id>` (use em `StateGitDismissRemoval`).
     pub id: String,
@@ -28,6 +30,7 @@ pub struct StateGitRemoved {
 
 /// Um commit do remoto que o daemon **recusou** aplicar (e por quê).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateGitRejected {
     pub sha: String,
     pub reason: String,
@@ -35,6 +38,7 @@ pub struct StateGitRejected {
 
 /// Situação da sincronização, para a tela de Settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateGitStatus {
     /// `off` | `commit` | `sync`.
     pub mode: String,

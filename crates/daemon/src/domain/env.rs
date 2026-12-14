@@ -24,6 +24,7 @@ pub fn resolve_env_vars(
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvVar {
     pub key: String,
     pub value: EnvVarValue,
@@ -33,6 +34,7 @@ pub struct EnvVar {
 /// `key`, não por posição) — assim ela sobrevive a uma reordenação de vars.
 /// `before_key: None` é um comentário solto/final, sem var associada.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvComment {
     /// Linha completa, incluindo o `#`.
     pub text: String,
@@ -45,6 +47,7 @@ pub struct EnvComment {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum EnvVarValue {
     Plain(String),
     Secret(String),

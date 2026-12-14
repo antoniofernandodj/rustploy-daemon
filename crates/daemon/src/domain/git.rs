@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// break. New variants MUST be appended at the end — the JSON tag is the
 /// variant name (`"Gitea"`/`"Github"`), so order only matters for postcard.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum GitProviderKind {
     Gitea,
     Github,
@@ -31,6 +32,7 @@ impl GitProviderKind {
 /// How a provider authenticates: full OAuth2 authorization-code flow, or a
 /// pasted Personal Access Token.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum GitAuthMode {
     OAuth,
     Pat,
@@ -55,6 +57,7 @@ impl GitAuthMode {
 
 /// The connected account, populated once OAuth completes (or the PAT validates).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitAccount {
     pub login: String,
     pub avatar_url: Option<String>,
@@ -63,6 +66,7 @@ pub struct GitAccount {
 /// A connected Git provider, as exposed to clients. Secrets (client secret,
 /// access/refresh tokens, PAT) are kept daemon-side and never serialized here.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitProvider {
     pub id: String,
     pub kind: GitProviderKind,
@@ -77,6 +81,7 @@ pub struct GitProvider {
 
 /// A repository listed from a provider's API.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitRepo {
     pub full_name: String,
     pub clone_url: String,
@@ -86,6 +91,7 @@ pub struct GitRepo {
 
 /// A branch listed from a provider's API.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitBranch {
     pub name: String,
 }

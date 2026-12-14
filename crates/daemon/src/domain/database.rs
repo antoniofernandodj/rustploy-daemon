@@ -7,6 +7,7 @@ use crate::domain::*;
 /// compartilhado. A senha nunca vai para o cliente: quem a usa é a env var do
 /// projeto consumidor (e `connection_url`, já montada pelo daemon).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ManagedDatabase {
     pub id: String,
     pub server_service_id: String,
@@ -27,6 +28,7 @@ pub struct ManagedDatabase {
 
 /// Pedido de novo database gerenciado (`Command::ManagedDatabaseCreate`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ManagedDatabaseCreateReq {
     pub server_service_id: String,
     pub project_id: String,
@@ -54,6 +56,7 @@ pub struct ManagedDatabaseCreateReq {
 /// Edição de um database gerenciado (`Command::ManagedDatabaseUpdate`): env var e limites.
 /// O nome do database e o projeto consumidor não mudam (seria outro database).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ManagedDatabaseUpdateReq {
     pub id: String,
     /// Nome novo da env var. Vazio = mantém o atual.
@@ -75,6 +78,7 @@ pub struct ManagedDatabaseUpdateReq {
 
 /// Um passo do assistente de migração.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MigrationStep {
     pub name: String,
     /// `pending` | `running` | `ok` | `failed` | `skipped`
@@ -86,6 +90,7 @@ pub struct MigrationStep {
 /// Migração de um banco antigo (serviço Compose do projeto) para um database
 /// gerenciado de um servidor compartilhado. Ver `docs/arquivo/plano-banco-compartilhado.md` §5.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Migration {
     pub id: String,
     pub project_id: String,
@@ -104,6 +109,7 @@ pub struct Migration {
 
 /// Pedido de migração (`Command::MigrationStart`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MigrationStartReq {
     pub source_service_id: String,
     /// Nome do database **dentro** do banco antigo.
@@ -117,6 +123,7 @@ pub struct MigrationStartReq {
 
 /// Projeto autorizado a alcançar um servidor compartilhado.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SharedAccess {
     pub server_service_id: String,
     pub project_id: String,
@@ -130,6 +137,7 @@ pub struct SharedAccess {
 
 /// Onde a chave de conexão estava e o que valia (`None` = não existia ali); guardado para desfazer a troca.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvChange {
     /// `None` = env do projeto; `Some(id)` = env desse serviço.
     pub service_id: Option<String>,

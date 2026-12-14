@@ -4,6 +4,8 @@ mod command;
 mod event;
 pub mod legacy;
 mod logs;
+#[cfg(feature = "schema")]
+pub mod luau_types;
 mod response;
 
 pub use command::{Command, SecretKind, SecretMoveOp, SecretOnExists, StateGitResolveChoice};
