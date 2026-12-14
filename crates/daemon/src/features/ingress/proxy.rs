@@ -19,6 +19,16 @@ use tracing::{debug, info, warn};
 
 type ProxyBody = BoxBody<Bytes, hyper::Error>;
 
+/// Desliga o algoritmo de Nagle no socket. Um proxy repassa pedaços pequenos assim que chegam (os
+/// cabeçalhos e depois o corpo de uma resposta); com Nagle ligado, o segundo pedaço espera o outro
+/// lado confirmar o primeiro, e essa confirmação pode atrasar até 40 ms. Falhar aqui não impede a
+/// conexão: só fica mais lenta.
+fn disable_nagle(stream: &TcpStream) {
+    if let Err(e) = stream.set_nodelay(true) {
+        debug!(error = %e, "TCP_NODELAY não ligou");
+    }
+}
+
 /// Inicia o proxy de ingress.
 ///
 /// - Sempre sobe listener HTTP em `http_port`.
@@ -62,6 +72,7 @@ pub async fn start_proxy(
                 continue;
             }
         };
+        disable_nagle(&stream);
         let routes = routes.clone();
         let challenges = challenges.clone();
         tokio::spawn(serve_http_connection(
@@ -179,6 +190,7 @@ async fn start_https_listener(
                 continue;
             }
         };
+        disable_nagle(&stream);
         let routes = routes.clone();
         let acceptor = acceptor.clone();
         tokio::spawn(async move {
@@ -316,6 +328,7 @@ async fn forward(
             return Ok(status_response(StatusCode::BAD_GATEWAY));
         }
     };
+    disable_nagle(&stream);
 
     let io = TokioIo::new(stream);
     let (mut sender, conn) = match hyper::client::conn::http1::handshake(io).await {
@@ -378,6 +391,7 @@ pub async fn serve_port_proxy(
                 continue;
             }
         };
+        disable_nagle(&stream);
         let backend = backend.clone();
         let tls = tls.clone();
         tokio::spawn(serve_port_connection(port, stream, backend, tls));
@@ -406,6 +420,7 @@ async fn serve_port_connection(
             return;
         }
     };
+    disable_nagle(&outbound);
 
     if !current.tls {
         let mut inbound = inbound;
@@ -598,6 +613,208 @@ mod port_tls_tests {
         assert_eq!(
             tls_roundtrip(port, &root, API_DOMAIN).await.unwrap(),
             "eco:ping"
+        );
+    }
+}
+
+#[cfg(test)]
+mod concurrency_tests {
+    //! O proxy HTTP atende requisições em paralelo: cada conexão é uma task, a tabela de rotas é lida sem
+    //! lock e cada requisição abre a própria conexão com o backend. Um backend lento não enfileira as
+    //! outras requisições atrás dele.
+    use super::*;
+    use crate::features::ingress::IngressController;
+    use std::time::{Duration, Instant};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const BACKEND_DELAY: Duration = Duration::from_millis(300);
+    const REQUESTS: usize = 30;
+
+    /// Backend HTTP que demora `BACKEND_DELAY` para responder cada requisição.
+    async fn slow_backend() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    let _ = stream.read(&mut buf).await;
+                    tokio::time::sleep(BACKEND_DELAY).await;
+                    let body = r#"{"ola":"mundo"}"#;
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        addr
+    }
+
+    async fn get(port: u16) -> String {
+        let mut stream = loop {
+            if let Ok(s) = TcpStream::connect(("127.0.0.1", port)).await {
+                break s;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nhost: app.teste.local\r\nconnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut out = String::new();
+        stream.read_to_string(&mut out).await.unwrap();
+        out
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn requisicoes_simultaneas_nao_fazem_fila() {
+        let backend = slow_backend().await;
+        let ingress = IngressController::new();
+        ingress.upsert_route("app.teste.local", vec![backend], "svc");
+        let port = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+        get(port).await; // espera o listener subir
+
+        let start = Instant::now();
+        let handles: Vec<_> = (0..REQUESTS).map(|_| tokio::spawn(get(port))).collect();
+        for h in handles {
+            let resp = h.await.unwrap();
+            assert!(resp.starts_with("HTTP/1.1 200"), "resposta: {resp}");
+            assert!(resp.ends_with(r#"{"ola":"mundo"}"#), "resposta: {resp}");
+        }
+        let elapsed = start.elapsed();
+        // Em fila seriam 30 × 300 ms = 9 s; em paralelo, pouco mais que 300 ms.
+        assert!(
+            elapsed < BACKEND_DELAY * 3,
+            "{REQUESTS} requisições levaram {elapsed:?}: o proxy as enfileirou"
+        );
+    }
+}
+
+#[cfg(test)]
+mod small_write_latency_tests {
+    //! Resposta em dois pedaços pequenos (cabeçalhos, depois corpo: o que o uvicorn faz) numa conexão
+    //! keep-alive. Sem `TCP_NODELAY`, o algoritmo de Nagle segura o segundo pedaço até o cliente
+    //! confirmar o primeiro, e o cliente atrasa essa confirmação em até 40 ms: uma em cada poucas
+    //! respostas chegava ~50 ms mais tarde. Ver `docs/plano-ingress-tcp-nodelay.md`.
+    use super::*;
+    use crate::features::ingress::IngressController;
+    use std::time::{Duration, Instant};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const BODY: &str = r#"{"ola":"mundo!"}"#;
+    const ROUNDS: usize = 40;
+
+    /// Backend keep-alive que responde em duas escritas separadas por 2 ms.
+    async fn two_piece_backend() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                stream.set_nodelay(true).unwrap();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    loop {
+                        match stream.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(_) => {}
+                        }
+                        let head = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                            BODY.len()
+                        );
+                        if stream.write_all(head.as_bytes()).await.is_err() {
+                            return;
+                        }
+                        tokio::time::sleep(Duration::from_millis(2)).await;
+                        if stream.write_all(BODY.as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        addr
+    }
+
+    async fn connect(port: u16) -> TcpStream {
+        for _ in 0..50 {
+            if let Ok(stream) = TcpStream::connect(("127.0.0.1", port)).await {
+                return stream;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("listener da porta {port} não subiu");
+    }
+
+    async fn free_port() -> u16 {
+        TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    }
+
+    /// `ROUNDS` requisições em sequência na mesma conexão; devolve quantas passaram de 20 ms. Sem
+    /// `TCP_NODELAY` são quase todas (39 de 40 medidas); com ele, nenhuma. O teste aceita algumas
+    /// para não falhar num CI sobrecarregado.
+    async fn slow_rounds(port: u16) -> usize {
+        let mut stream = connect(port).await;
+        let mut slow = 0;
+        let mut buf = [0u8; 2048];
+        for _ in 0..ROUNDS {
+            let start = Instant::now();
+            stream
+                .write_all(b"GET / HTTP/1.1\r\nhost: app.teste.local\r\n\r\n")
+                .await
+                .unwrap();
+            let mut received = Vec::new();
+            while !received.ends_with(BODY.as_bytes()) {
+                let n = stream.read(&mut buf).await.unwrap();
+                assert!(n > 0, "conexão fechada no meio da resposta");
+                received.extend_from_slice(&buf[..n]);
+            }
+            if start.elapsed() > Duration::from_millis(20) {
+                slow += 1;
+            }
+        }
+        slow
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn porta_tcp_nao_segura_o_segundo_pedaco() {
+        let backend = two_piece_backend().await;
+        let port = free_port().await;
+        let ingress = IngressController::new();
+        ingress.upsert_port_route(port, vec![backend], false);
+        let slow = slow_rounds(port).await;
+        assert!(
+            slow < ROUNDS / 4,
+            "{slow}/{ROUNDS} respostas passaram de 20 ms pela porta TCP"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn proxy_http_nao_segura_o_segundo_pedaco() {
+        let backend = two_piece_backend().await;
+        let port = free_port().await;
+        let ingress = IngressController::new();
+        ingress.upsert_route("app.teste.local", vec![backend], "svc");
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+        let slow = slow_rounds(port).await;
+        assert!(
+            slow < ROUNDS / 4,
+            "{slow}/{ROUNDS} respostas passaram de 20 ms pelo proxy HTTP"
         );
     }
 }
