@@ -3402,3 +3402,35 @@ async fn job_screen_and_service_jobs_tab() {
         "sem erros de JS no console"
     );
 }
+
+/// Settings → Sync: cada valor em claro leva à aba em que se edita.
+#[tokio::test]
+async fn plaintext_finding_opens_the_editing_tab() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    wait_alpine_ready(&page).await;
+    seed_connected(&page).await;
+
+    let opened = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const finding = (scope, what) => ({ definite: false, allowed: false, project: 'acme', scope, what });
+            s.snap.infra_audit = [finding('serviço api', 'env TOKEN')];
+            s.stateGitOpenFinding(finding('serviço api', 'env TOKEN'));
+            const service = [s.view, s.selectedServiceId !== null, s.serviceTab];
+            s.stateGitOpenFinding(finding('projeto', 'env DATABASE_URL'));
+            await new Promise((done) => setTimeout(done, 300));
+            const project = [s.view, s.selectedProjectId, s.requestedProjectTab,
+                document.querySelector('[x-data="projectDetail"] .tabs__tab--active')?.textContent];
+            return JSON.stringify([service, project, s.stateGitFindingTarget(finding('serviço sumiu', 'env A'))]);
+        })()"#,
+    )
+    .await;
+    assert_eq!(
+        opened,
+        r#"[["service",true,"environment"],["project","prj_1","","Variables (0)"],null]"#
+    );
+    assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
+}

@@ -339,6 +339,7 @@ document.addEventListener("alpine:init", () => {
     // "deployments" | "projects" | "project" | "service" | "new_service"
     view: "deployments",
     selectedProjectId: null,
+    requestedProjectTab: "",
     selectedServiceId: null,
 
     // Serviço cujo deploy foi disparado DESTA aba (ver applyBusEvent):
@@ -743,8 +744,9 @@ document.addEventListener("alpine:init", () => {
       return projectDeleteResponse;
     },
 
-    openProject(projectId) {
+    openProject(projectId, tab = "") {
       this.selectedProjectId = projectId;
+      this.requestedProjectTab = tab; // quem troca a aba é a tela (project_detail.js)
       this.nav("project");
     },
 
@@ -2541,6 +2543,45 @@ document.addEventListener("alpine:init", () => {
       const dismissResponse = await this.api.rpcChecked({ StateGitDismissRemoval: { id: removalId } });
       this.toastResult(dismissResponse);
       await this.refreshNow();
+    },
+
+    /** Onde se edita o que a auditoria achou: { kind, id, tab }, ou null se o dono não está no
+     * snapshot (contas Git, item excluído). O achado só traz os nomes. Espelha
+     * `audit_target` da GUI (presentation/state_git.luau). */
+    stateGitFindingTarget(finding) {
+      const project = (this.snap?.projects || []).find((item) => item.name === finding.project);
+      if (!project) return null;
+      const isEnv = finding.what.startsWith("env ");
+      const isSecret = finding.what.startsWith("secret ");
+      const isCompose = finding.what.startsWith("compose:");
+      if (finding.scope === "projeto") {
+        return { kind: "project", id: project.id, tab: isEnv ? "env" : isSecret ? "secrets" : "databases" };
+      }
+      const entry = (this.snap?.services || []).find(
+        ({ service }) => service.spec.project_id === project.id && finding.scope === `serviço ${service.spec.name}`
+      );
+      if (entry) {
+        return { kind: "service", id: entry.service.id, tab: isEnv || isSecret ? "environment" : isCompose ? "general" : "deployments" };
+      }
+      const summary = (this.snap?.jobs || []).find(
+        ({ job }) => job.project_id === project.id && finding.scope === `job ${job.name}`
+      );
+      return summary ? { kind: "job", id: summary.job.id, tab: isEnv || isSecret ? "env" : "general" } : null;
+    },
+
+    async stateGitOpenFinding(finding) {
+      const target = this.stateGitFindingTarget(finding);
+      if (!target) return;
+      if (target.kind === "project") {
+        this.openProject(target.id, target.tab);
+      } else if (target.kind === "job") {
+        this.openJob(target.id);
+        this.jobTab = target.tab;
+      } else {
+        const opening = this.openService(target.id);
+        this.serviceTab = target.tab;
+        await opening;
+      }
     },
 
     /** Marca/desmarca uma suspeita da auditoria como "não é segredo" (certezas não podem). */

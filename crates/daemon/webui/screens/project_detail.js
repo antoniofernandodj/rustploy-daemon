@@ -135,6 +135,9 @@ document.addEventListener("alpine:init", () => {
       },
     }),
     init() {
+      // A aba pedida por quem abriu o projeto (`openProject(id, aba)`).
+      this.$watch(() => this.store.requestedProjectTab, () => this.takeRequestedTab());
+      this.takeRequestedTab();
       this.$watch(
         () => this.store.selectedProjectId,
         () => {
@@ -157,6 +160,13 @@ document.addEventListener("alpine:init", () => {
         () => this.syncTitleFields()
       );
       this.syncTitleFields();
+    },
+
+    takeRequestedTab() {
+      const tab = this.store.requestedProjectTab;
+      if (!tab) return;
+      this.store.requestedProjectTab = "";
+      this.projectTab = tab;
     },
 
     // ── Aba "Bancos compartilhados" (docs/plano-banco-compartilhado-na-tela-do-projeto.md) ──

@@ -2340,7 +2340,9 @@
                   <template x-for="finding in store.stateGitAuditFindings" :key="finding.project + '|' + finding.scope + '|' + finding.what">
                     <row class="kv-list__row">
                       <column class="page-head__titles">
-                        <text class="env__key" x-text="finding.what"></text>
+                        <button class="table-link" type="button" x-show="store.stateGitFindingTarget(finding)"
+                                @click="store.stateGitOpenFinding(finding)" x-text="finding.what + ' ↗'"></button>
+                        <text class="env__key" x-show="!store.stateGitFindingTarget(finding)" x-text="finding.what"></text>
                         <text class="u-muted" x-text="(finding.project ? finding.project + ' · ' : '') + finding.scope + ' · ' + (finding.definite ? $t('certeza') : $t('suspeita'))"></text>
                       </column>
                       <button class="btn btn--copy" type="button" x-show="!finding.definite && !finding.allowed"
