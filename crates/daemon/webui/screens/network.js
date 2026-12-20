@@ -1,0 +1,471 @@
+// screens/network.js — a rede de servidores (docs/plano-rede-entre-servidores.md).
+//
+//   • `remoteServersSettings` — Settings → Servidores: colar o token de conexão de
+//     outro rustploy, testar, renomear e remover. O token fica cifrado no daemon e
+//     nunca volta para cá.
+//   • `networkScreen` — a pasta "Rede": cada servidor cadastrado, os projetos e os
+//     serviços dele, sob demanda, por `RemoteRpc` (a sessão continua sendo a deste
+//     daemon). Abrir um serviço remoto é só leitura; "Deployar lá", "Exportar para
+//     cá" e "Conectar a serviço local" são ações explícitas.
+//   • `remoteLinkWindow` — a janela "Conectar serviço remoto": escolhe o serviço de
+//     lá, o endereço e as variáveis, copia a chave entre os servidores
+//     (`RemoteSecretCopy`, sem o valor passar por aqui) e grava o remote link.
+import { t } from "../i18n.js";
+
+/** `RemoteRpc` num servidor remoto; devolve o mesmo `{ ok, value, error }` do `rpcChecked`. */
+export function remoteRpc(api, remoteServerId, command) {
+  return api.rpcChecked({ RemoteRpc: { remote_server_id: remoteServerId, command } });
+}
+
+/** O status de um servidor como texto curto e uma classe de cor. */
+export function remoteServerStatusLabel(server) {
+  switch (server?.last_status) {
+    case "Reachable":
+      return { label: t("conectado"), kind: "ok" };
+    case "Unreachable":
+      return { label: t("sem resposta"), kind: "warn" };
+    case "Unauthorized":
+      return { label: t("token recusado"), kind: "warn" };
+    case "Unsupported":
+      return { label: t("versão sem rede de servidores"), kind: "warn" };
+    default:
+      return { label: t("não verificado"), kind: "muted" };
+  }
+}
+
+/** O texto de um endereço de remote link (`https://host:porta`). */
+export function remoteEndpointLabel(endpoint) {
+  if (!endpoint) return "";
+  const secure = endpoint.kind !== "PlainHostPort";
+  const scheme = secure ? "https" : "http";
+  const defaultPort = secure ? 443 : 80;
+  const port = endpoint.port && endpoint.port !== defaultPort ? ":" + endpoint.port : "";
+  const kind = {
+    HttpsDomain: t("domínio HTTPS"),
+    HttpsHostPort: t("porta com TLS"),
+    PlainHostPort: t("em claro (rede privada)"),
+  }[endpoint.kind] || "";
+  return scheme + "://" + endpoint.host + port + "  ·  " + kind;
+}
+
+document.addEventListener("alpine:init", () => {
+  // ── Settings → Servidores ─────────────────────────────────────────────
+  Alpine.data("remoteServersSettings", () => ({
+    get store() {
+      return Alpine.store("app");
+    },
+    remoteServerName: "",
+    remoteServerAccessKey: "",
+    remoteServerStatus: "",
+    remoteServerTestError: "",
+    remoteServerDeletePendingId: "",
+    remoteServerRenameId: "",
+    remoteServerRenameName: "",
+
+    init() {
+      this.$watch(() => this.store.settingsTab, (tab) => {
+        if (tab === "servers") this.store.remoteServerRefresh();
+      });
+    },
+
+    get rows() {
+      return (this.store.remoteServers || []).map((server) => {
+        const status = remoteServerStatusLabel(server);
+        return {
+          id: server.id,
+          name: server.name,
+          address: server.scheme + "://" + server.address,
+          version: server.daemon_version || "—",
+          status: status.label,
+          kind: status.kind,
+          error: server.last_error || "",
+          checked: server.last_checked_at ? new Date(server.last_checked_at).toLocaleString() : t("nunca"),
+        };
+      });
+    },
+
+    async save() {
+      const accessKey = this.remoteServerAccessKey.trim();
+      if (!accessKey) {
+        this.remoteServerTestError = t("cole o token de conexão do outro servidor");
+        return;
+      }
+      this.remoteServerStatus = t("testando a conexão…");
+      this.remoteServerTestError = "";
+      const saveResponse = await this.store.api.rpcChecked({
+        RemoteServerSave: { name: this.remoteServerName.trim() || null, access_key: accessKey },
+      });
+      if (saveResponse.ok && saveResponse.value?.RemoteServer) {
+        this.remoteServerName = "";
+        this.remoteServerAccessKey = "";
+        this.remoteServerStatus = t("servidor cadastrado");
+        this.store.toastOk(t`Servidor ${saveResponse.value.RemoteServer.name} cadastrado`);
+        await this.store.remoteServerRefresh();
+      } else {
+        this.remoteServerStatus = "";
+        this.remoteServerTestError = saveResponse.error || t("resposta inesperada do daemon");
+        this.store.toastError(this.remoteServerTestError);
+      }
+    },
+
+    async test(remoteServerId) {
+      const testResponse = await this.store.api.rpcChecked({ RemoteServerTest: { id: remoteServerId } });
+      const server = testResponse.value?.RemoteServer;
+      if (testResponse.ok && server) {
+        const status = remoteServerStatusLabel(server);
+        if (server.last_status === "Reachable") this.store.toastOk(server.name + ": " + status.label);
+        else this.store.toastError(server.name + ": " + status.label);
+      } else {
+        this.store.toastError("erro: " + testResponse.error);
+      }
+      await this.store.remoteServerRefresh();
+    },
+
+    startRename(row) {
+      this.remoteServerRenameId = row.id;
+      this.remoteServerRenameName = row.name;
+    },
+
+    async rename() {
+      const renameResponse = await this.store.api.rpcChecked({
+        RemoteServerSave: { id: this.remoteServerRenameId, name: this.remoteServerRenameName.trim() },
+      });
+      this.store.toastResult(renameResponse, t("servidor renomeado"));
+      if (renameResponse.ok) this.remoteServerRenameId = "";
+      await this.store.remoteServerRefresh();
+    },
+
+    async remove(row) {
+      if (!confirm(t`Remover o cadastro de ${row.name}? Nada muda no servidor remoto; os remote links que apontam para ele continuam entregando o que gravaram.`)) return;
+      this.remoteServerDeletePendingId = row.id;
+      const deleteResponse = await this.store.api.rpcChecked({ RemoteServerDelete: { id: row.id } });
+      this.remoteServerDeletePendingId = "";
+      this.store.toastResult(deleteResponse, t("servidor removido"));
+      await this.store.remoteServerRefresh();
+    },
+  }));
+
+  // ── Rede ──────────────────────────────────────────────────────────────
+  Alpine.data("networkScreen", () => ({
+    get store() {
+      return Alpine.store("app");
+    },
+    networkServerId: "",
+    networkProjectId: "",
+    networkProjects: [],
+    networkServices: [],
+    networkService: null,
+    networkLoading: false,
+    networkError: "",
+    networkImportProjectId: "",
+
+    init() {
+      this.$watch(() => this.store.view, (view) => {
+        if (view === "network") this.store.remoteServerRefresh();
+      });
+      if (this.store.view === "network") this.store.remoteServerRefresh();
+    },
+
+    get server() {
+      return (this.store.remoteServers || []).find((server) => server.id === this.networkServerId) || null;
+    },
+    get serverRows() {
+      return (this.store.remoteServers || []).map((server) => ({
+        id: server.id,
+        name: server.name,
+        address: server.address,
+        ...remoteServerStatusLabel(server),
+      }));
+    },
+    get project() {
+      return this.networkProjects.find((project) => project.id === this.networkProjectId) || null;
+    },
+    get offline() {
+      return this.server && this.server.last_status !== "Reachable";
+    },
+    get localProjects() {
+      return ((this.store.snap && this.store.snap.projects) || []).filter((project) => !project.infra_host);
+    },
+    get breadcrumb() {
+      const parts = [t("Rede")];
+      if (this.server) parts.push(this.server.name);
+      if (this.project) parts.push(this.project.name);
+      if (this.networkService) parts.push(this.networkService.spec.name);
+      return parts.join("  ›  ");
+    },
+    get serviceRows() {
+      return this.networkServices.map((service) => ({
+        id: service.id,
+        name: service.spec.name,
+        status: typeof service.status === "string" ? service.status : Object.keys(service.status || {})[0] || "",
+        domains: (service.spec.domains || []).map((route) => route.domain).join(", "),
+      }));
+    },
+    get serviceDetailRows() {
+      const spec = this.networkService?.spec;
+      if (!spec) return [];
+      const source = Object.keys(spec.source || {})[0] || "";
+      return [
+        { key: t("Fonte"), value: source },
+        { key: t("Porta"), value: String(spec.port || "") },
+        { key: t("Domínios"), value: (spec.domains || []).map((route) => (route.tls ? "https://" : "http://") + route.domain).join(", ") || "—" },
+        { key: t("Portas do host"), value: (spec.tcp_ports || []).map((route) => route.host_port).join(", ") || "—" },
+        { key: t("Variáveis"), value: (spec.env_vars || []).map((envVar) => envVar.key).join(", ") || "—" },
+      ];
+    },
+
+    async load(step, run) {
+      this.networkLoading = true;
+      this.networkError = "";
+      const loadResponse = await run();
+      this.networkLoading = false;
+      if (!loadResponse.ok) this.networkError = loadResponse.error || t("resposta inesperada do daemon");
+      return loadResponse;
+    },
+
+    async openServer(remoteServerId) {
+      this.networkServerId = remoteServerId;
+      this.networkProjectId = "";
+      this.networkService = null;
+      this.networkServices = [];
+      const projectsResponse = await this.load("projects", () => remoteRpc(this.store.api, remoteServerId, "ProjectList"));
+      this.networkProjects = ((projectsResponse.ok && projectsResponse.value?.Projects) || []).filter((project) => !project.infra_host);
+    },
+
+    async openProject(projectId) {
+      this.networkProjectId = projectId;
+      this.networkService = null;
+      const servicesResponse = await this.load("services", () =>
+        remoteRpc(this.store.api, this.networkServerId, { ServiceList: { project_id: projectId } }));
+      this.networkServices = (servicesResponse.ok && servicesResponse.value?.Services) || [];
+    },
+
+    async openService(serviceId) {
+      const serviceResponse = await this.load("service", () =>
+        remoteRpc(this.store.api, this.networkServerId, { ServiceGet: { id: serviceId } }));
+      this.networkService = (serviceResponse.ok && serviceResponse.value?.Service) || null;
+      this.networkImportProjectId = this.store.selectedProjectId || this.localProjects[0]?.id || "";
+    },
+
+    up() {
+      if (this.networkService) this.networkService = null;
+      else if (this.networkProjectId) this.networkProjectId = "";
+      else this.networkServerId = "";
+    },
+
+    async deployThere() {
+      const service = this.networkService;
+      if (!service || this.offline) return;
+      if (!confirm(t`Deployar ${service.spec.name} em ${this.server.name}?`)) return;
+      const deployResponse = await remoteRpc(this.store.api, this.networkServerId, { DeployStart: { service_id: service.id } });
+      this.store.toastResult(deployResponse, t`Deploy de ${service.spec.name} enfileirado em ${this.server.name}`);
+    },
+
+    /** Busca o pacote (sem valores) no remoto e abre o "Importar" do Novo serviço já com ele. */
+    async exportHere() {
+      const service = this.networkService;
+      if (!service || this.offline || !this.networkImportProjectId) return;
+      const exportResponse = await remoteRpc(this.store.api, this.networkServerId, {
+        ServiceExport: { service_id: service.id, include_values: false, project_env_keys: [] },
+      });
+      const bundle = exportResponse.value?.ServiceBundleYaml;
+      if (!exportResponse.ok || !bundle) {
+        this.store.toastError("erro: " + (exportResponse.error || t("resposta inesperada do daemon")));
+        return;
+      }
+      this.store.pendingImportYaml = bundle.yaml;
+      this.store.openProject(this.networkImportProjectId);
+      this.store.openNewService("import");
+    },
+
+    connectToLocal() {
+      const service = this.networkService;
+      if (!service) return;
+      this.store.openRemoteLinkWin({
+        remoteServerId: this.networkServerId,
+        remoteProjectId: this.networkProjectId,
+        remoteServiceId: service.id,
+      });
+    },
+  }));
+
+  // ── Janela: Conectar serviço remoto ───────────────────────────────────
+  Alpine.data("remoteLinkWindow", () => ({
+    get store() {
+      return Alpine.store("app");
+    },
+    remoteLinkServiceId: "",
+    remoteLinkServerId: "",
+    remoteLinkProjectId: "",
+    remoteLinkRemoteServiceId: "",
+    remoteLinkProjects: [],
+    remoteLinkServices: [],
+    remoteLinkEndpointIndex: 0,
+    remoteLinkPrefix: "",
+    remoteLinkSecretName: "",
+    remoteLinkGenerate: true,
+    remoteLinkReplace: false,
+    remoteLinkAllowPlain: false,
+    remoteLinkNames: {},
+    remoteLinkPlan: null,
+    remoteLinkError: "",
+    remoteLinkSteps: [],
+    remoteLinkDone: false,
+
+    init() {
+      this.$watch("$store.app.remoteLinkWin", (remoteLinkWindow) => (remoteLinkWindow ? this.open(remoteLinkWindow) : null));
+    },
+
+    get localServices() {
+      const projects = this.store.snap?.projects || [];
+      return (this.store.snap?.services || []).map((entry) => {
+        const project = projects.find((candidate) => candidate.id === entry.service.spec.project_id);
+        return {
+          id: entry.service.id,
+          projectId: entry.service.spec.project_id,
+          label: entry.service.spec.name + "  ·  " + (project ? project.name : ""),
+        };
+      });
+    },
+    get endpointOptions() {
+      return (this.remoteLinkPlan?.endpoint_options || []).map((endpoint, index) => ({ index, label: remoteEndpointLabel(endpoint) }));
+    },
+    get chosenEndpoint() {
+      return this.remoteLinkPlan?.endpoint_options?.[this.remoteLinkEndpointIndex] || null;
+    },
+    get plainChosen() {
+      return this.chosenEndpoint?.kind === "PlainHostPort";
+    },
+    get envRows() {
+      return (this.remoteLinkPlan?.env || []).map((envVar) => ({
+        name: envVar.name,
+        value: envVar.value != null ? envVar.value : "secret:" + envVar.secret_name,
+      }));
+    },
+    get canSave() {
+      return this.remoteLinkPlan && !this.remoteLinkDone && (!this.plainChosen || this.remoteLinkAllowPlain);
+    },
+
+    async open(options) {
+      this.remoteLinkServiceId = options.serviceId || "";
+      this.remoteLinkServerId = options.remoteServerId || (this.store.remoteServers[0]?.id || "");
+      this.remoteLinkProjectId = options.remoteProjectId || "";
+      this.remoteLinkRemoteServiceId = options.remoteServiceId || "";
+      this.remoteLinkPlan = null;
+      this.remoteLinkError = "";
+      this.remoteLinkSteps = [];
+      this.remoteLinkDone = false;
+      this.remoteLinkPrefix = "";
+      this.remoteLinkSecretName = "";
+      this.remoteLinkNames = {};
+      this.remoteLinkAllowPlain = false;
+      this.remoteLinkReplace = false;
+      this.remoteLinkGenerate = true;
+      await this.store.remoteServerRefresh();
+      if (this.remoteLinkServerId) await this.serverChanged(true);
+    },
+
+    close() {
+      this.store.remoteLinkWin = null;
+    },
+
+    async serverChanged(keepSelection = false) {
+      if (!keepSelection) {
+        this.remoteLinkProjectId = "";
+        this.remoteLinkRemoteServiceId = "";
+      }
+      this.remoteLinkPlan = null;
+      const projectsResponse = await remoteRpc(this.store.api, this.remoteLinkServerId, "ProjectList");
+      this.remoteLinkProjects = ((projectsResponse.ok && projectsResponse.value?.Projects) || []).filter((project) => !project.infra_host);
+      if (!projectsResponse.ok) this.remoteLinkError = projectsResponse.error;
+      if (this.remoteLinkProjectId) await this.projectChanged(true);
+    },
+
+    async projectChanged(keepSelection = false) {
+      if (!keepSelection) this.remoteLinkRemoteServiceId = "";
+      this.remoteLinkPlan = null;
+      if (!this.remoteLinkProjectId) return;
+      const servicesResponse = await remoteRpc(this.store.api, this.remoteLinkServerId, { ServiceList: { project_id: this.remoteLinkProjectId } });
+      this.remoteLinkServices = (servicesResponse.ok && servicesResponse.value?.Services) || [];
+      if (this.remoteLinkRemoteServiceId) await this.preview();
+    },
+
+    /** `RemoteLinkPlan`: nada é gravado. */
+    async preview() {
+      this.remoteLinkError = "";
+      if (!this.remoteLinkServiceId || !this.remoteLinkRemoteServiceId) return;
+      const names = {};
+      for (const [suffix, name] of Object.entries(this.remoteLinkNames)) if (name !== "") names[suffix] = name;
+      const planResponse = await this.store.api.rpcChecked({
+        RemoteLinkPlan: {
+          service_id: this.remoteLinkServiceId,
+          remote_server_id: this.remoteLinkServerId,
+          remote_project_id: this.remoteLinkProjectId,
+          remote_service_id: this.remoteLinkRemoteServiceId,
+          endpoint: this.remoteLinkPlan ? this.chosenEndpoint : null,
+          env_prefix: this.remoteLinkPrefix.trim() || null,
+          env_names: names,
+          secret_name: this.remoteLinkSecretName.trim() || null,
+        },
+      });
+      if (!planResponse.ok || !planResponse.value?.RemoteLinkPlan) {
+        this.remoteLinkError = planResponse.error || t("resposta inesperada do daemon");
+        return;
+      }
+      this.remoteLinkPlan = planResponse.value.RemoteLinkPlan;
+      this.remoteLinkEndpointIndex = 0;
+      this.remoteLinkPrefix = this.remoteLinkPlan.link.env_prefix;
+      this.remoteLinkSecretName = this.remoteLinkPlan.link.secret_name;
+    },
+
+    /** Copia a chave (gera lá se faltar), grava o link e oferece os deploys. Qualquer falha para tudo. */
+    async save() {
+      if (!this.canSave) return;
+      this.remoteLinkError = "";
+      this.remoteLinkSteps = [];
+      const local = this.localServices.find((service) => service.id === this.remoteLinkServiceId);
+      const link = { ...this.remoteLinkPlan.link, endpoint: this.chosenEndpoint };
+      if (link.secret_name) {
+        const copyResponse = await this.store.api.rpcChecked({
+          RemoteSecretCopy: {
+            source: { remote_server_id: this.remoteLinkServerId, project_id: this.remoteLinkProjectId, service_id: this.remoteLinkRemoteServiceId },
+            destination: { project_id: local?.projectId, service_id: this.remoteLinkServiceId },
+            name: link.secret_name,
+            generate_if_missing: this.remoteLinkGenerate,
+            kind: "Hex",
+            on_exists: this.remoteLinkReplace ? "Replace" : "Keep",
+          },
+        });
+        const copied = copyResponse.value?.RemoteSecretCopied;
+        if (!copyResponse.ok || !copied) {
+          this.remoteLinkError = copyResponse.error || t("resposta inesperada do daemon");
+          this.store.toastError(this.remoteLinkError);
+          return;
+        }
+        this.remoteLinkSteps = copied.steps;
+        link.last_fingerprint = copied.fingerprint;
+      }
+      const setResponse = await this.store.api.rpcChecked({
+        RemoteLinkSet: { service_id: this.remoteLinkServiceId, link, allow_plain: this.remoteLinkAllowPlain },
+      });
+      if (!setResponse.ok) {
+        this.remoteLinkError = setResponse.error;
+        this.store.toastError(setResponse.error);
+        return;
+      }
+      this.remoteLinkDone = true;
+      this.store.toastOk(t`Remote link gravado em ${local ? local.label : this.remoteLinkServiceId}`);
+      await this.store.refreshNow();
+    },
+
+    async deployRemote() {
+      const deployResponse = await remoteRpc(this.store.api, this.remoteLinkServerId, { DeployStart: { service_id: this.remoteLinkRemoteServiceId } });
+      this.store.toastResult(deployResponse, t("deploy remoto enfileirado"));
+    },
+
+    async deployLocal() {
+      const deployResponse = await this.store.api.rpcChecked({ DeployStart: { service_id: this.remoteLinkServiceId } });
+      this.store.toastResult(deployResponse, t("deploy enfileirado"));
+    },
+  }));
+});

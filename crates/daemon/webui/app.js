@@ -28,6 +28,7 @@ import "./screens/new_service.js";
 import "./screens/service_detail.js";
 import "./screens/service_bundle.js";
 import "./screens/job_env.js";
+import "./screens/network.js";
 import Alpine from "https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/module.esm.js";
 import { Api, decodeAccessKey, encodeAccessKey } from "./net/api.js";
 import { openStream } from "./net/sse.js";
@@ -186,6 +187,11 @@ document.addEventListener("alpine:init", () => {
     projectWin: null,
     showNewService: false,
     exportWin: null, // janela "Exportar serviço" (screens/service_bundle.js): null | { serviceId }
+    // Rede de servidores (screens/network.js): os remotos cadastrados neste daemon (sem token),
+    // a janela "Conectar serviço remoto" e o pacote que o "Exportar para cá" entrega ao Importar.
+    remoteServers: [],
+    remoteLinkWin: null, // null | { serviceId?, remoteServerId?, remoteProjectId?, remoteServiceId? }
+    pendingImportYaml: "",
     logWin: false, // janela de logs ao vivo do serviço aberto (wm.js)
     newJobStep: "pick_project", // "pick_project" | "pick_service" | "form"
     // Modo edição: preenchido por loadJobForm(id) em vez do fluxo normal — pula
@@ -795,6 +801,22 @@ document.addEventListener("alpine:init", () => {
     },
     closeNewService() {
       this.showNewService = false;
+    },
+    async remoteServerRefresh() {
+      const listResponse = await this.api?.rpc("RemoteServerList");
+      if (listResponse?.ok) this.remoteServers = listResponse.value?.RemoteServers || [];
+      return null;
+    },
+    openRemoteLinkWin(options) {
+      this.remoteLinkWin = { ...(options || {}) };
+    },
+    async remoteLinkDelete(serviceId, link) {
+      if (!confirm(t`Tirar o remote link para ${link.remote_service_name || link.remote_service_id}? O serviço deixa de receber as variáveis no próximo deploy; o secret local fica.`)) return;
+      const deleteResponse = await this.api.rpcChecked({
+        RemoteLinkDelete: { service_id: serviceId, remote_server_id: link.remote_server_id, remote_service_id: link.remote_service_id },
+      });
+      this.toastResult(deleteResponse, t("remote link removido"));
+      await this.refreshNow();
     },
     openExportWin(serviceId) {
       this.exportWin = { serviceId };

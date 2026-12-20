@@ -93,7 +93,8 @@
             { v: 'volumes',       label: 'Volumes',       icon: '▤' } ] },
           { title: 'MANAGEMENT', items: [
             { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] },
-            { v: 'infra', label: 'Infra', icon: '◈' } ] } ],
+            { v: 'infra', label: 'Infra', icon: '◈' },
+            { v: 'network', label: 'Rede', icon: '⇄' } ] } ],
         on(it) {
           const v = $store.app.view;
           // A tela do job é de quem a abriu; um item de infra usa a tela de serviço.
@@ -885,6 +886,90 @@
       </column>
 
       <!-- Volumes: os dados (screens/volumes.js) -->
+      <column class="content" x-data="networkScreen" x-show="$store.app.view === 'network'">
+        <row class="page-head">
+          <column class="page-head__titles">
+            <text class="page-head__title" x-t>Rede</text>
+            <text class="page-head__subtitle" x-t>Os outros servidores rustploy que este controla, com os projetos e serviços de cada um.</text>
+            <text class="u-muted" x-t>Cadastre um servidor em Settings → Servidores. Abrir um serviço remoto só mostra; deployar, exportar para cá e conectar são ações explícitas.</text>
+          </column>
+          <row class="page-head__stats">
+            <column class="stat-card"><text class="u-label-cap" x-t>SERVIDORES</text><text class="stat-card__num" x-text="serverRows.length"></text></column>
+          </row>
+        </row>
+        <row class="env__head">
+          <button class="btn btn--ghost btn--xs" type="button" x-show="networkServerId" @click="up()" x-t>← Voltar</button>
+          <text class="u-label-cap" x-text="breadcrumb"></text>
+          <column class="u-grow"></column>
+          <button class="btn btn--ghost btn--xs" type="button" @click="store.openRemoteLinkWin({})" x-t>Conectar serviço remoto</button>
+          <button class="btn btn--ghost btn--xs" type="button" @click="store.nav('settings'); store.settingsTab = 'servers'" x-t>Gerenciar servidores</button>
+        </row>
+        <text class="u-muted" x-show="networkLoading" x-t>carregando…</text>
+        <text class="u-error" x-show="networkError" x-text="networkError"></text>
+        <text class="banner banner--warn" x-show="offline" x-t>Este servidor não respondeu na última verificação: o que aparece pode estar velho, e deploy e exportação ficam bloqueados. Teste de novo em Settings → Servidores.</text>
+        <column class="u-fill-all">
+          <column class="volumes-list" x-show="!networkServerId">
+            <text class="u-muted" x-show="serverRows.length === 0" x-t>Nenhum servidor cadastrado.</text>
+            <template x-for="row in serverRows" :key="row.id">
+              <button type="button" class="environments__pair network__row" @click="openServer(row.id)">
+                <row class="environments__pair-head">
+                  <text class="env__key" x-text="'🖥 ' + row.name"></text>
+                  <text class="u-mono u-muted" x-text="row.address"></text>
+                  <text :class="row.kind === 'ok' ? 'u-ok' : row.kind === 'warn' ? 'u-warn' : 'u-muted'" x-text="row.label"></text>
+                </row>
+              </button>
+            </template>
+          </column>
+          <column class="volumes-list" x-show="networkServerId && !networkProjectId">
+            <text class="u-muted" x-show="!networkLoading && networkProjects.length === 0" x-t>Nenhum projeto neste servidor.</text>
+            <template x-for="project in networkProjects" :key="project.id">
+              <button type="button" class="environments__pair network__row" @click="openProject(project.id)">
+                <text class="env__key" x-text="'📁 ' + project.name"></text>
+              </button>
+            </template>
+          </column>
+          <column class="volumes-list" x-show="networkProjectId && !networkService">
+            <text class="u-muted" x-show="!networkLoading && serviceRows.length === 0" x-t>Nenhum serviço neste projeto.</text>
+            <template x-for="row in serviceRows" :key="row.id">
+              <button type="button" class="environments__pair network__row" @click="openService(row.id)">
+                <row class="environments__pair-head">
+                  <text class="env__key" x-text="row.name"></text>
+                  <text class="u-muted" x-text="row.status"></text>
+                  <text class="u-mono u-muted" x-text="row.domains"></text>
+                </row>
+              </button>
+            </template>
+          </column>
+          <template x-if="networkService">
+            <column class="form-panel">
+              <text class="u-label-cap" x-text="networkService.spec.name"></text>
+              <text class="u-muted" x-t>Só leitura: para mudar este serviço, abra o painel do servidor dele.</text>
+              <column class="kv-list">
+                <template x-for="detail in serviceDetailRows" :key="detail.key">
+                  <row class="kv-list__row">
+                    <text class="env__key" x-text="detail.key"></text>
+                    <text class="kv-list__val" x-text="detail.value"></text>
+                  </row>
+                </template>
+              </column>
+              <row class="form-panel__actions">
+                <button class="btn btn--primary" type="button" :disabled="offline" @click="deployThere()" x-t>Deployar lá</button>
+                <button class="btn btn--ghost" type="button" @click="connectToLocal()" x-t>Conectar a serviço local</button>
+              </row>
+              <row class="form-panel__actions">
+                <select class="form-select" x-model="networkImportProjectId">
+                  <template x-for="project in localProjects" :key="project.id">
+                    <option :value="project.id" x-text="project.name"></option>
+                  </template>
+                </select>
+                <button class="btn btn--ghost" type="button" :disabled="offline || !networkImportProjectId" @click="exportHere()" x-t>Exportar para cá</button>
+                <text class="u-muted" x-t>Só a configuração vem, sem valores, domínios nem dados; você revê antes de criar.</text>
+              </row>
+            </column>
+          </template>
+        </column>
+      </column>
+
       <column class="content" x-data="volumesScreen" x-show="$store.app.view === 'volumes'">
         <row class="page-head">
           <column class="page-head__titles">
@@ -1966,6 +2051,8 @@
                     @click="store.settingsTab = 'web'">Web Server</button>
             <button type="button" :class="store.settingsTab === 'git' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
                     @click="store.settingsTab = 'git'">Git</button>
+            <button type="button" :class="store.settingsTab === 'servers' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'servers'" x-t>Servidores</button>
             <button type="button" :class="store.settingsTab === 'maintenance' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
                     @click="store.settingsTab = 'maintenance'" x-t>Manutenção</button>
             <button type="button" :class="store.settingsTab === 'gitsync' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
@@ -2544,6 +2631,62 @@
             </column>
 
             <!-- Atualizações: Command::CheckUpdate (só consulta; instalar é manual por enquanto) -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'servers'" x-data="remoteServersSettings">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>SERVIDORES DA REDE</text>
+                  <text class="u-muted" x-t>
+                    Outros servidores rustploy que este controla: aparecem na pasta Rede, podem receber serviços e
+                    deploys daqui e trocar chaves com este sem que o valor apareça na tela. O token fica cifrado
+                    neste servidor e nunca é mostrado de novo.
+                  </text>
+                </column>
+                <column class="field">
+                  <text class="u-label-cap" x-t>TOKEN DE CONEXÃO DO OUTRO SERVIDOR</text>
+                  <input class="field__input u-mono" type="password" x-model="remoteServerAccessKey" autocomplete="off"
+                         placeholder="rode rustployd access-key no outro servidor e cole aqui" x-t:placeholder />
+                </column>
+                <column class="field">
+                  <text class="u-label-cap" x-t>NOME (OPCIONAL)</text>
+                  <input class="field__input" type="text" x-model="remoteServerName" placeholder="padrão: o nome do host" x-t:placeholder />
+                </column>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="save()" x-t>Testar e cadastrar</button>
+                  <text class="u-muted" x-text="remoteServerStatus"></text>
+                  <text class="u-error" x-show="remoteServerTestError" x-text="remoteServerTestError"></text>
+                </row>
+              </column>
+              <column class="form-panel">
+                <text class="u-label-cap" x-text="$t('CADASTRADOS (') + rows.length + ')'"></text>
+                <text class="u-muted" x-show="rows.length === 0" x-t>Nenhum servidor cadastrado.</text>
+                <template x-for="row in rows" :key="row.id">
+                  <column class="environments__pair">
+                    <row class="environments__pair-head">
+                      <template x-if="remoteServerRenameId !== row.id">
+                        <text class="env__key" x-text="row.name"></text>
+                      </template>
+                      <template x-if="remoteServerRenameId === row.id">
+                        <row class="env__add">
+                          <input class="field__input" type="text" x-model="remoteServerRenameName" />
+                          <button class="btn btn--primary btn--xs" type="button" @click="rename()" x-t>Salvar</button>
+                          <button class="btn btn--ghost btn--xs" type="button" @click="remoteServerRenameId = ''" x-t>Cancelar</button>
+                        </row>
+                      </template>
+                      <text class="u-mono u-muted" x-text="row.address"></text>
+                      <text :class="row.kind === 'ok' ? 'u-ok' : row.kind === 'warn' ? 'u-warn' : 'u-muted'" x-text="row.status"></text>
+                    </row>
+                    <text class="environments__change" x-text="$t('versão ') + row.version + $t(' · verificado: ') + row.checked"></text>
+                    <text class="u-warn" x-show="row.error" x-text="row.error"></text>
+                    <row class="deployments__release-actions">
+                      <button class="btn btn--copy btn--xs" type="button" @click="test(row.id)" x-t>Testar</button>
+                      <button class="btn btn--ghost btn--xs" type="button" @click="startRename(row)" x-t>Renomear</button>
+                      <button class="btn btn--danger btn--xs" type="button" :disabled="remoteServerDeletePendingId === row.id" @click="remove(row)" x-t>Remover</button>
+                    </row>
+                  </column>
+                </template>
+              </column>
+            </column>
+
             <column class="u-fill-all" x-show="store.settingsTab === 'backups'">
               <column class="form-panel form-panel--grouped">
                 <column class="form-panel__head">
@@ -3789,6 +3932,105 @@
                 <button class="btn btn--ghost" type="button" @click="store.closeProjectWin()" x-t>Cancelar</button>
               </row>
             </form>
+          </column>
+        </column>
+      </column>
+
+      <!-- ── Janela: conectar serviço remoto (screens/network.js) ───────────── -->
+      <column class="modal__backdrop" x-data="remoteLinkWindow" x-show="$store.app.remoteLinkWin">
+        <column class="modal__box" x-win="'remote_link'" data-w="680" data-h="720">
+          <row class="modal__head">
+            <text class="u-label-cap" x-t>CONECTAR SERVIÇO REMOTO</text>
+            <button class="btn btn--ghost" type="button" @click="close()" x-t>Fechar</button>
+          </row>
+          <column class="modal__body" style="gap:12px">
+            <text class="u-muted" x-t>
+              O serviço daqui recebe o endereço do serviço de lá e uma chave copiada entre os servidores, sem que o
+              valor passe por esta tela. Não é rede interna: o endereço precisa ser alcançável a partir deste servidor.
+            </text>
+            <text class="u-label-cap" x-t>1. SERVIÇO DAQUI (QUEM USA)</text>
+            <select class="form-select" x-model="remoteLinkServiceId" @change="preview()">
+              <option value="" x-t>escolha um serviço</option>
+              <template x-for="service in localServices" :key="service.id">
+                <option :value="service.id" x-text="service.label"></option>
+              </template>
+            </select>
+            <text class="u-label-cap" x-t>2. SERVIÇO REMOTO (QUEM É USADO)</text>
+            <row class="env__add">
+              <select class="form-select" x-model="remoteLinkServerId" @change="serverChanged()">
+                <option value="" x-t>servidor</option>
+                <template x-for="server in store.remoteServers" :key="server.id">
+                  <option :value="server.id" x-text="server.name"></option>
+                </template>
+              </select>
+              <select class="form-select" x-model="remoteLinkProjectId" @change="projectChanged()">
+                <option value="" x-t>projeto</option>
+                <template x-for="project in remoteLinkProjects" :key="project.id">
+                  <option :value="project.id" x-text="project.name"></option>
+                </template>
+              </select>
+              <select class="form-select" x-model="remoteLinkRemoteServiceId" @change="remoteLinkPlan = null; preview()">
+                <option value="" x-t>serviço</option>
+                <template x-for="service in remoteLinkServices" :key="service.id">
+                  <option :value="service.id" x-text="service.spec.name"></option>
+                </template>
+              </select>
+            </row>
+            <text class="u-error" x-show="remoteLinkError" x-text="remoteLinkError"></text>
+            <template x-if="remoteLinkPlan">
+              <column style="gap:10px">
+                <text class="u-label-cap" x-t>3. ENDEREÇO</text>
+                <select class="form-select" x-model.number="remoteLinkEndpointIndex">
+                  <template x-for="option in endpointOptions" :key="option.index">
+                    <option :value="option.index" x-text="option.label"></option>
+                  </template>
+                </select>
+                <label class="toggle" x-show="plainChosen">
+                  <input type="checkbox" x-model="remoteLinkAllowPlain" /><span class="toggle__track"></span>
+                  <span x-t>A rede entre os servidores é privada: aceito a chave viajar sem TLS</span>
+                </label>
+                <text class="u-label-cap" x-t>4. VARIÁVEIS E CHAVE</text>
+                <row class="env__add">
+                  <input class="field__input" type="text" x-model="remoteLinkPrefix" :placeholder="$t('prefixo, ex.: SERVICE_Z')" />
+                  <input class="field__input" type="text" x-model="remoteLinkSecretName" :placeholder="$t('nome do secret, ex.: SERVICE_Z_API_KEY')" />
+                  <button class="btn btn--sm-ghost" type="button" @click="preview()" x-t>Atualizar prévia</button>
+                </row>
+                <label class="toggle">
+                  <input type="checkbox" x-model="remoteLinkGenerate" /><span class="toggle__track"></span>
+                  <span x-t>Gerar a chave no servidor remoto se ela ainda não existir</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" x-model="remoteLinkReplace" /><span class="toggle__track"></span>
+                  <span x-t>Trocar a chave daqui se ela já existir com outro valor</span>
+                </label>
+                <text class="u-label-cap" x-t>5. PRÉVIA</text>
+                <text class="u-muted" x-text="remoteLinkPlan.remote_server_name + ' › ' + remoteLinkPlan.remote_project_name + ' › ' + remoteLinkPlan.remote_service_name"></text>
+                <column class="kv-list">
+                  <template x-for="envRow in envRows" :key="envRow.name">
+                    <row class="kv-list__row">
+                      <text class="env__key" x-text="envRow.name"></text>
+                      <text class="kv-list__val u-mono" x-text="envRow.value"></text>
+                    </row>
+                  </template>
+                </column>
+                <template x-for="warning in remoteLinkPlan.warnings" :key="warning">
+                  <text class="u-warn" x-text="warning"></text>
+                </template>
+                <text class="u-muted" x-show="remoteLinkSteps.length" x-text="$t('passos concluídos: ') + remoteLinkSteps.join(' → ')"></text>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" :disabled="!canSave" @click="save()" x-t>Copiar chave e gravar</button>
+                </row>
+                <template x-if="remoteLinkDone">
+                  <column style="gap:8px">
+                    <text class="u-ok" x-t>Remote link gravado. Ele vale a partir do próximo deploy deste serviço: deploye o remoto primeiro, depois este.</text>
+                    <row class="form-panel__actions">
+                      <button class="btn btn--ghost" type="button" @click="deployRemote()" x-t>Deployar o remoto</button>
+                      <button class="btn btn--primary" type="button" @click="deployLocal()" x-t>Deployar este</button>
+                    </row>
+                  </column>
+                </template>
+              </column>
+            </template>
           </column>
         </column>
       </column>
@@ -5170,6 +5412,26 @@
                 </template>
                 <row class="env__add">
                   <button class="btn btn--primary" type="button" :disabled="!advancedLinkAddId" @click="linkAdd()" x-text="advancedLinkEditing ? $t('Salvar vínculo') : $t('Vincular')"></button>
+                </row>
+              </column>
+
+              <column class="form-panel">
+                <text class="u-label-cap" x-text="$t('USA EM OUTROS SERVIDORES (') + ((svc && svc.spec.remote_links) || []).length + ')'"></text>
+                <text class="u-muted" x-t>Serviços de outros servidores rustploy que este usa. Cada remote link entrega PREFIXO_URL, _HOST, _PORT e _API_KEY no deploy, sem falar com o servidor remoto.</text>
+                <column class="kv-list">
+                  <template x-for="remoteLink in ((svc && svc.spec.remote_links) || [])" :key="remoteLink.remote_server_id + remoteLink.remote_service_id">
+                    <row class="kv-list__row">
+                      <button class="env__del" type="button" @click="store.remoteLinkDelete(svc.id, remoteLink)">✕</button>
+                      <text class="env__sep"></text>
+                      <text class="kv-list__val kv-list__val--compact" x-text="remoteLink.remote_service_name || remoteLink.remote_service_id"></text>
+                      <text class="u-muted u-mono" x-text="remoteLink.env_prefix + '_*  ·  ' + remoteLink.endpoint.host"></text>
+                      <text class="u-muted" x-show="remoteLink.last_fingerprint" x-text="$t('chave ') + remoteLink.last_fingerprint"></text>
+                    </row>
+                  </template>
+                  <text class="u-muted" x-show="!((svc && svc.spec.remote_links) || []).length" x-t>Nenhum remote link.</text>
+                </column>
+                <row class="env__add">
+                  <button class="btn btn--primary" type="button" @click="store.openRemoteLinkWin({ serviceId: svc.id })" x-t>Conectar serviço remoto</button>
                 </row>
               </column>
 

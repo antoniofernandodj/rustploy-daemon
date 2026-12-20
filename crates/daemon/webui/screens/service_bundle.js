@@ -146,6 +146,17 @@ document.addEventListener("alpine:init", () => {
     projectEnv: {}, // chave de variável do projeto → "Keep" | "Overwrite" | "ServiceOnly" | "Ignore"
     gitProviders: [],
 
+    /** O "Exportar para cá" da Rede deixa o pacote do serviço remoto no store: analisa na hora. */
+    init() {
+      const pending = this.store.pendingImportYaml;
+      if (pending) {
+        this.store.pendingImportYaml = "";
+        this.text = pending;
+        this.fileName = t("pacote do servidor remoto");
+        this.analyze(true);
+      }
+    },
+
     async pickFile(changeEvent) {
       const file = changeEvent.target.files && changeEvent.target.files[0];
       if (!file) return;

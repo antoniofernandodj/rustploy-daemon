@@ -1103,3 +1103,18 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 .job-screen { gap: 14px; }
 .job-screen > * { flex-shrink: 0; }
 .job-config { max-width: 100%; }
+
+/* Rede de servidores (screens/network.js): cada servidor, projeto ou serviço remoto é um botão
+   que abre o nível de baixo; filho de .volumes-list, então não encolhe. */
+.network__row {
+  flex-shrink: 0;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border: none;
+}
+.network__row:hover {
+  outline: 1px solid var(--muted);
+}

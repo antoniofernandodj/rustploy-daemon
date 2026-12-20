@@ -30,6 +30,11 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::DeployEngineStatus
         | Command::GitProviderList
         | Command::SecretsPublicKey => Ok(()),
+        // O pacote **sem valores** (só os nomes `${CHAVE}`): é o "Exportar para cá".
+        Command::ServiceExport {
+            include_values: false,
+            ..
+        } => Ok(()),
         // ── criar / alterar / importar / deployar ──
         Command::ProjectCreate { .. }
         | Command::ServiceCreate(_)
@@ -47,7 +52,10 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::SecretSealedSet { .. }
         | Command::SecretSet { .. }
         | Command::SecretMove { .. }
-        | Command::ServiceExport { .. }
+        | Command::ServiceExport {
+            include_values: true,
+            ..
+        }
         | Command::InfraDownload
         | Command::RegistryTokenCreate { .. }
         | Command::BackupDestinationGet
