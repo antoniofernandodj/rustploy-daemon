@@ -10,6 +10,18 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
 
     let cmd_name = match &cmd {
         Command::Ping => "Ping",
+        Command::RemoteServerList => "RemoteServerList",
+        Command::RemoteServerSave { .. } => "RemoteServerSave",
+        Command::RemoteServerDelete { .. } => "RemoteServerDelete",
+        Command::RemoteServerTest { .. } => "RemoteServerTest",
+        Command::RemoteRpc { .. } => "RemoteRpc",
+        Command::SecretsPublicKey => "SecretsPublicKey",
+        Command::SecretSealedExport { .. } => "SecretSealedExport",
+        Command::SecretSealedSet { .. } => "SecretSealedSet",
+        Command::RemoteSecretCopy { .. } => "RemoteSecretCopy",
+        Command::RemoteLinkPlan { .. } => "RemoteLinkPlan",
+        Command::RemoteLinkSet { .. } => "RemoteLinkSet",
+        Command::RemoteLinkDelete { .. } => "RemoteLinkDelete",
         Command::DaemonStatus => "DaemonStatus",
         Command::CheckUpdate { .. } => "CheckUpdate",
         Command::ApplyUpdate { .. } => "ApplyUpdate",
@@ -374,6 +386,18 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::RegenerateWebhookToken { .. }
         | Command::WizardCatalog { .. }
         | Command::WizardCreate(_) => handlers::services::dispatch(state, cmd).await,
+        Command::RemoteServerList
+        | Command::RemoteServerSave { .. }
+        | Command::RemoteServerDelete { .. }
+        | Command::RemoteServerTest { .. }
+        | Command::RemoteRpc { .. }
+        | Command::SecretsPublicKey
+        | Command::SecretSealedExport { .. }
+        | Command::SecretSealedSet { .. }
+        | Command::RemoteSecretCopy { .. }
+        | Command::RemoteLinkPlan { .. }
+        | Command::RemoteLinkSet { .. }
+        | Command::RemoteLinkDelete { .. } => handlers::remote_network::dispatch(state, cmd).await,
         Command::EnvBackupList
         | Command::EnvBackupRestore { .. }
         | Command::GetDaemonSettings

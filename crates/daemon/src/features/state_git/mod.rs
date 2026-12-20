@@ -346,6 +346,7 @@ fn subject(paths: &[String], state: &InfraState) -> String {
             match p.as_str() {
                 "settings.yml" => "configurações".into(),
                 "providers.yml" => "providers".into(),
+                "remotes.yml" => "servidores remotos".into(),
                 "MANIFEST.json" => "formato".into(),
                 other => other.to_string(),
             }

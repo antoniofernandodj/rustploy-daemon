@@ -236,6 +236,16 @@ pub fn plaintext_findings(st: &InfraState) -> Vec<Finding> {
             });
         }
     }
+    for remote in &st.remotes {
+        if !is_enc(&remote.api_token_enc) {
+            out.push(Finding {
+                certainty: Certainty::Definite,
+                project: String::new(),
+                scope: format!("servidor remoto {}", remote.server.name),
+                what: "token da API sem cifra".into(),
+            });
+        }
+    }
     for p in &st.projects {
         audit_project(&mut out, p);
     }
@@ -391,5 +401,30 @@ mod tests {
         let compose = "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: hunter2\n      POSTGRES_USER: app\n      - API_TOKEN=abc\n      OK_PASSWORD: ${DB_PASSWORD}\n    # SENHA_TOKEN: comentado\n";
         let k = compose_suspect_lines(compose);
         assert_eq!(k, vec!["API_TOKEN", "POSTGRES_PASSWORD"]);
+    }
+
+    #[test]
+    fn token_de_servidor_remoto_em_claro_e_certeza() {
+        let mut st = InfraState::default();
+        st.remotes
+            .push(crate::store::infra::model::RemoteServerInfra {
+                server: crate::domain::RemoteServer {
+                    id: "rserver_1".into(),
+                    name: "rustploy-2".into(),
+                    address: "h:9797".into(),
+                    scheme: Default::default(),
+                    daemon_version: None,
+                    secrets_public_key: None,
+                    last_checked_at: None,
+                    last_status: Default::default(),
+                    last_error: None,
+                    supports_remote_network: false,
+                    created_at: Utc::now(),
+                },
+                api_token_enc: "token-em-claro".into(),
+            });
+        let achados = plaintext_findings(&st);
+        assert_eq!(achados.len(), 1);
+        assert_eq!(achados[0].certainty, Certainty::Definite);
     }
 }

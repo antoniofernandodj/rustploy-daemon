@@ -7,6 +7,8 @@
 //! settings.yml                     as 3 chaves de configuração do daemon_settings
 //! providers.yml                    git providers, SEM tokens de login (esses ficam no SQL)
 //! projects/<id>/project.yml        projeto + serviços + jobs + secrets + bancos + acessos
+//! remotes.yml                      servidores rustploy remotos (rede de servidores), token cifrado;
+//!                                  só existe quando há algum
 //! ```
 //! O diretório do projeto usa o **id** (e não o nome): o nome pode ter espaço/acento, e renomear
 //! o projeto não pode virar "arquivo apagado + arquivo novo" no histórico do git.
@@ -18,7 +20,7 @@
 
 use super::txn::FileTree;
 use super::yaml::{from_yaml, to_yaml};
-use crate::domain::{EnvComment, EnvVar, JobGitSource, Recurrence, ServiceSpec};
+use crate::domain::{EnvComment, EnvVar, JobGitSource, Recurrence, RemoteServer, ServiceSpec};
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,6 +37,26 @@ pub struct InfraState {
     pub settings: SettingsInfra,
     pub providers: Vec<ProviderInfra>,
     pub projects: Vec<ProjectInfra>,
+    /// Os outros daemons que este controla (`remotes.yml`). Ausente = nenhum.
+    #[serde(default)]
+    pub remotes: Vec<RemoteServerInfra>,
+}
+
+/// Um servidor remoto da rede de servidores: o que os clientes veem ([`RemoteServer`]) mais o
+/// token da API de lá, **cifrado** com a identidade `age` deste daemon. O token nunca volta a um
+/// cliente (`RemoteServerList` devolve só o `server`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteServerInfra {
+    #[serde(flatten)]
+    pub server: RemoteServer,
+    /// `ENC[age:…]` do `[api].token` do remoto.
+    pub api_token_enc: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct RemotesFile {
+    #[serde(default)]
+    remotes: Vec<RemoteServerInfra>,
 }
 
 /// As chaves de configuração do `daemon_settings` (R2.1). `webhook_base_url` está descartada.
@@ -252,12 +274,14 @@ pub fn disk_schema(tree: &FileTree) -> Result<Option<u32>> {
 }
 const SETTINGS: &str = "settings.yml";
 const PROVIDERS: &str = "providers.yml";
+const REMOTES: &str = "remotes.yml";
 
 /// O caminho é um arquivo do estado (e não um `README`, `.gitignore`…)?
 pub fn is_state_file(rel: &str) -> bool {
     rel == MANIFEST
         || rel == SETTINGS
         || rel == PROVIDERS
+        || rel == REMOTES
         || (rel.starts_with("projects/") && rel.ends_with("/project.yml"))
 }
 
@@ -296,6 +320,9 @@ impl InfraState {
             p.shared_access
                 .sort_by(|a, b| a.server_service_id.cmp(&b.server_service_id));
         }
+        self.remotes.sort_by(|a, b| {
+            (&a.server.created_at, &a.server.id).cmp(&(&b.server.created_at, &b.server.id))
+        });
     }
 
     /// Valida as referências entre entidades — o "valida tudo" do passo 2 da transação (R3).
@@ -308,6 +335,16 @@ impl InfraState {
             }
             if !names.insert(p.name.as_str()) {
                 bail!("nome de projeto repetido: {}", p.name);
+            }
+        }
+        let mut remote_ids = std::collections::BTreeSet::new();
+        let mut remote_addresses = std::collections::BTreeSet::new();
+        for r in &self.remotes {
+            if !remote_ids.insert(r.server.id.as_str()) {
+                bail!("id de servidor remoto repetido: {}", r.server.id);
+            }
+            if !remote_addresses.insert(r.server.address.to_ascii_lowercase()) {
+                bail!("servidor remoto repetido: {}", r.server.address);
             }
         }
         let mut service_ids = std::collections::BTreeSet::new();
@@ -384,6 +421,16 @@ impl InfraState {
         for p in &s.projects {
             out.insert(project_path(&p.id), to_yaml(p)?);
         }
+        // Só com algum remoto: um estado sem rede de servidores não ganha um arquivo vazio
+        // (e um diff no git) na primeira gravação depois da atualização.
+        if !s.remotes.is_empty() {
+            out.insert(
+                REMOTES.into(),
+                to_yaml(&RemotesFile {
+                    remotes: s.remotes.clone(),
+                })?,
+            );
+        }
         Ok(out)
     }
 
@@ -425,6 +472,10 @@ impl InfraState {
             Some(b) => from_yaml::<ProvidersFile>(b).context(PROVIDERS)?.providers,
             None => vec![],
         };
+        let remotes = match files.get(REMOTES) {
+            Some(b) => from_yaml::<RemotesFile>(b).context(REMOTES)?.remotes,
+            None => vec![],
+        };
         let mut projects = vec![];
         for (rel, b) in files {
             if rel.starts_with("projects/") && rel.ends_with("/project.yml") {
@@ -440,6 +491,7 @@ impl InfraState {
             settings,
             providers,
             projects,
+            remotes,
         };
         st.normalize();
         Ok(Some(st))
@@ -457,7 +509,7 @@ impl InfraState {
             }
         }
         for rel in tree.list()? {
-            if rel.starts_with("projects/") && !files.contains_key(&rel) {
+            if (rel.starts_with("projects/") || rel == REMOTES) && !files.contains_key(&rel) {
                 tx.delete(rel);
             }
         }
@@ -531,6 +583,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tree = FileTree::open(dir.path().join("infra")).unwrap();
         let st = InfraState {
+            remotes: vec![],
             settings: SettingsInfra {
                 acme_email: Some("a@b.c".into()),
                 registry_domain: None,
@@ -625,6 +678,7 @@ mod schema_v1_tests {
             backup: None,
         };
         let st = InfraState {
+            remotes: vec![],
             settings: SettingsInfra::default(),
             providers: vec![],
             projects: vec![ProjectInfra {
@@ -728,5 +782,52 @@ mod schema_v1_tests {
                 .as_deref(),
             Some("postgres")
         );
+    }
+
+    #[test]
+    fn remotos_vao_para_remotes_yml_so_quando_existem_e_voltam_iguais() {
+        let mut st = InfraState::default();
+        let files = st.to_files().unwrap();
+        assert!(!files.contains_key(REMOTES), "sem remoto, sem arquivo");
+        st.remotes.push(RemoteServerInfra {
+            server: RemoteServer {
+                id: "rserver_1".into(),
+                name: "rustploy-2".into(),
+                address: "rustploy-2.example.com:9797".into(),
+                scheme: crate::domain::RemoteServerScheme::Https,
+                daemon_version: Some("0.1.0".into()),
+                secrets_public_key: Some("age1xyz".into()),
+                last_checked_at: None,
+                last_status: crate::domain::RemoteServerStatus::Reachable,
+                last_error: None,
+                supports_remote_network: true,
+                created_at: Utc::now(),
+            },
+            api_token_enc: "ENC[age:abc]".into(),
+        });
+        let files = st.to_files().unwrap();
+        let yml = String::from_utf8(files[REMOTES].clone()).unwrap();
+        assert!(
+            yml.contains("api_token_enc: ENC[age:abc]")
+                && yml.contains("address: rustploy-2.example.com:9797")
+        );
+        let back = InfraState::from_files(&files).unwrap().unwrap();
+        assert_eq!(back.remotes, st.remotes);
+
+        let mut dup = st.clone();
+        let mut outro = st.remotes[0].clone();
+        outro.server.id = "rserver_2".into();
+        outro.server.address = "RUSTPLOY-2.example.com:9797".into();
+        dup.remotes.push(outro);
+        assert!(dup.validate().is_err(), "mesmo endereço duas vezes");
+
+        // Tirar o último remoto apaga o arquivo do disco.
+        let dir = tempfile::tempdir().unwrap();
+        let tree = FileTree::open(dir.path()).unwrap();
+        st.write(&tree).unwrap();
+        assert!(tree.read(REMOTES).unwrap().is_some());
+        st.remotes.clear();
+        st.write(&tree).unwrap();
+        assert!(tree.read(REMOTES).unwrap().is_none());
     }
 }

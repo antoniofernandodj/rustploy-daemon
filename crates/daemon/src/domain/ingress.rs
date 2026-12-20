@@ -75,6 +75,7 @@ mod ingress_tests {
             registry_auto_deploy: false,
             autostart: true,
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

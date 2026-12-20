@@ -1077,6 +1077,119 @@ pub enum Command {
     DeployQueuePause {
         paused: bool,
     },
+
+    // ── Rede de servidores (docs/plano-rede-entre-servidores.md) ──
+    /// Os servidores rustploy remotos cadastrados **neste daemon**, sem credencial.
+    /// Resposta: `RemoteServers`.
+    RemoteServerList,
+    /// Cadastra (sem `id`) ou atualiza (com `id`) um servidor remoto. `access_key` é o token de
+    /// conexão do remoto (`base64(host:porta::token)`); só o token da API é guardado, cifrado.
+    /// Atualizar sem `access_key` mantém o token e o endereço (só renomeia). `scheme` vazio = tenta
+    /// `https` e, se não houver resposta, `http` — e grava o que respondeu. Cadastrar testa a conexão
+    /// antes de gravar: token recusado não é gravado. Resposta: `RemoteServer`.
+    RemoteServerSave {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        access_key: Option<String>,
+        #[serde(default)]
+        scheme: Option<RemoteServerScheme>,
+    },
+    /// Remove o cadastro. Não altera nada no servidor remoto; os remote links que apontavam para ele
+    /// continuam entregando o que gravaram. Resposta: `Ok`.
+    RemoteServerDelete {
+        id: String,
+    },
+    /// Conecta, confere o token, lê a versão e a chave pública de secrets do remoto e grava o
+    /// resultado. Resposta: `RemoteServer` (com `last_status`).
+    RemoteServerTest {
+        id: String,
+    },
+    /// Executa um `Command` **no servidor remoto**, com o token cadastrado. Só passa o que está na
+    /// lista permitida (leitura, criar/alterar/importar serviço, gerar secret, deploy); revelar
+    /// secret, apagar e restaurar ficam sempre fora. A resposta é a do remoto, como ele a deu.
+    RemoteRpc {
+        remote_server_id: String,
+        command: Box<Command>,
+    },
+    /// A chave pública `age` deste daemon (`age1…`), para onde outro daemon sela um secret.
+    /// Resposta: `SecretsPublicKey`.
+    SecretsPublicKey,
+    /// Decifra um secret aqui e o sela **só** para `recipient_public_key`. Interno da rede de
+    /// servidores (o `RemoteSecretCopy` de outro daemon chama): exige a chave mestra (ou a única) e
+    /// fica fora do agente e do `RemoteRpc`. Resposta: `SecretSealed`.
+    SecretSealedExport {
+        project_id: String,
+        #[serde(default)]
+        service_id: Option<String>,
+        name: String,
+        recipient_public_key: String,
+    },
+    /// Recebe um envelope selado para a identidade deste daemon e o grava como secret. Interno da
+    /// rede de servidores. Resposta: `SecretGenerated` (nome, gravou?, tamanho, impressão digital).
+    SecretSealedSet {
+        project_id: String,
+        #[serde(default)]
+        service_id: Option<String>,
+        name: String,
+        envelope: String,
+        #[serde(default)]
+        on_exists: SecretOnExists,
+    },
+    /// Copia um secret de um servidor para outro **sem o valor passar por cliente nenhum**: a
+    /// origem sela para a chave pública do destino, o destino abre e grava, e as duas impressões
+    /// digitais são conferidas. Cada ponta é este daemon (`remote_server_id` vazio) ou um remoto
+    /// cadastrado. `generate_if_missing` sorteia o secret na origem antes (com `kind`).
+    /// Resposta: `RemoteSecretCopied`.
+    RemoteSecretCopy {
+        source: RemoteSecretLocation,
+        destination: RemoteSecretLocation,
+        name: String,
+        /// Nome no destino; vazio = o mesmo da origem.
+        #[serde(default)]
+        destination_name: Option<String>,
+        #[serde(default)]
+        generate_if_missing: bool,
+        #[serde(default)]
+        kind: SecretKind,
+        #[serde(default)]
+        on_exists: SecretOnExists,
+    },
+    /// O que `RemoteLinkSet` gravaria no serviço local `service_id`: endereços oferecidos pelo
+    /// serviço remoto, variáveis entregues e se o secret local já existe. Não grava nada.
+    /// Resposta: `RemoteLinkPlan`.
+    RemoteLinkPlan {
+        service_id: String,
+        remote_server_id: String,
+        remote_project_id: String,
+        remote_service_id: String,
+        /// Vazio = o primeiro endereço oferecido (domínio HTTPS antes de porta).
+        #[serde(default)]
+        endpoint: Option<RemoteEndpoint>,
+        #[serde(default)]
+        env_prefix: Option<String>,
+        #[serde(default)]
+        env_names: std::collections::BTreeMap<String, String>,
+        /// Vazio = `<PREFIXO>_API_KEY`.
+        #[serde(default)]
+        secret_name: Option<String>,
+    },
+    /// Grava (ou troca, pelo mesmo serviço remoto) um remote link no serviço local. Endereço
+    /// `PlainHostPort` exige `allow_plain`. Não faz deploy. Resposta: `Service`.
+    RemoteLinkSet {
+        service_id: String,
+        link: RemoteLink,
+        #[serde(default)]
+        allow_plain: bool,
+    },
+    /// Tira o remote link para `remote_service_id` do serviço local. Resposta: `Service`.
+    RemoteLinkDelete {
+        service_id: String,
+        remote_server_id: String,
+        remote_service_id: String,
+    },
 }
 
 fn backup_stop_default() -> bool {

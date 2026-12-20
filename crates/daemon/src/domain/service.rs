@@ -107,6 +107,11 @@ pub struct ServiceSpec {
     /// compartilhado. Ver `docs/plano-recursos-e-vinculos.md`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<ServiceLink>,
+    /// Vínculos com serviços de **outros servidores rustploy** (a rede de servidores): cada um
+    /// entrega `<PREFIXO>_URL`/`_HOST`/`_PORT` e a chave copiada para um secret local. Ver
+    /// [`RemoteLink`] e `docs/plano-rede-entre-servidores.md`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remote_links: Vec<RemoteLink>,
 }
 
 fn default_autostart() -> bool {
@@ -703,6 +708,7 @@ mod dependencias_tests {
             registry_auto_deploy: false,
             autostart: false,
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

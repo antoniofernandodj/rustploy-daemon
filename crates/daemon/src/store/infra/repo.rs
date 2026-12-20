@@ -128,7 +128,10 @@ impl Repo {
             }
         }
         for rel in self.tree.list()? {
-            if rel.starts_with("projects/") && is_state_file(&rel) && !files.contains_key(&rel) {
+            if (rel.starts_with("projects/") || rel == "remotes.yml")
+                && is_state_file(&rel)
+                && !files.contains_key(&rel)
+            {
                 tx.delete(rel);
             }
         }

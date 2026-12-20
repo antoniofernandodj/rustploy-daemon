@@ -140,7 +140,13 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::EnvironmentCompare { .. }
         | Command::RouteList
         | Command::VolumeList
-        | Command::ComposeInsertExternalVolume { .. } => Level::Observer,
+        | Command::ComposeInsertExternalVolume { .. }
+        | Command::RemoteServerList
+        | Command::SecretsPublicKey
+        | Command::RemoteLinkPlan { .. } => Level::Observer,
+        // O nível de um comando remoto é o do comando de dentro: um observador daqui não vira
+        // admin de lá por acidente.
+        Command::RemoteRpc { command, .. } => required_level(command),
         Command::DeployStart { .. }
         | Command::DeployWithDependencies { .. }
         | Command::ProjectDeploy { .. }
@@ -182,7 +188,12 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::JobDescriptionSet { .. }
         | Command::JobRename { .. }
         | Command::ServiceBackupNow { .. }
-        | Command::EnvironmentPromote { .. } => Level::Operator,
+        | Command::EnvironmentPromote { .. }
+        | Command::RemoteServerTest { .. }
+        | Command::SecretSealedSet { .. }
+        | Command::RemoteSecretCopy { .. }
+        | Command::RemoteLinkSet { .. }
+        | Command::RemoteLinkDelete { .. } => Level::Operator,
         Command::ProjectCreate { .. }
         | Command::EnvironmentCreate { .. }
         | Command::RouteSave { .. }
@@ -251,7 +262,10 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::RecoveryKeyGenerate { .. }
         | Command::ServiceBackupPolicySet { .. }
         | Command::ServiceBackupRestore { .. }
-        | Command::ServiceBackupDelete { .. } => Level::Admin,
+        | Command::ServiceBackupDelete { .. }
+        | Command::RemoteServerSave { .. }
+        | Command::RemoteServerDelete { .. }
+        | Command::SecretSealedExport { .. } => Level::Admin,
     }
 }
 

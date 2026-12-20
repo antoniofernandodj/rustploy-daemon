@@ -616,6 +616,7 @@ mod e2e {
             autostart: true,
             shared: None,
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

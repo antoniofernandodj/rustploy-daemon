@@ -408,6 +408,26 @@ Comandos, por área (campos entre chaves):
   item; responde a lista atualizada). Padrão sem escolha: serviço com build aquece; job, só se for
   pré-deploy de algum serviço. O `RuntimeCleanupConfigSet` não mexe nas escolhas.
 
+- **Rede de servidores** (outros rustploy que este controla; o token deles fica cifrado aqui e
+  nunca aparece): `RemoteServerList` (cadastrados, com `last_status`) · `RemoteServerTest{id}` ·
+  `RemoteServerSave{id?, name?, access_key?, scheme?}` e `RemoteServerDelete{id}` (cadastro: peça o
+  token de conexão a uma pessoa, não o invente) · `RemoteRpc{remote_server_id, command}` (executa no
+  remoto um comando de uma lista fechada: leitura, `ProjectCreate`, `ServiceCreate`, `ServiceUpdate`,
+  `ServiceImport`, `SecretGenerate`, `DeployStart`, `DeployWithDependencies`, `ProjectDeploy`; apagar,
+  revelar e restaurar ficam fora) · `RemoteSecretCopy{source, destination, name, destination_name?,
+  generate_if_missing?, kind?, on_exists?}` (cada ponta é `{remote_server_id?, project_id,
+  service_id?}`, vazio = este servidor; a origem sela para a chave do destino e as duas impressões
+  digitais são conferidas: **você nunca vê o valor**) · `RemoteLinkPlan{service_id, remote_server_id,
+  remote_project_id, remote_service_id, endpoint?, env_prefix?, env_names?, secret_name?}` (prévia) ·
+  `RemoteLinkSet{service_id, link, allow_plain?}` e `RemoteLinkDelete{service_id, remote_server_id,
+  remote_service_id}` (o link entrega `<PREFIXO>_URL`, `_HOST`, `_PORT` e `_API_KEY` no próximo deploy).
+  `SecretsPublicKey` é a chave pública `age` deste daemon. `SecretSealedSet` e `SecretSealedExport`
+  são internos da cópia (o segundo é **proibido** ao agente): use `RemoteSecretCopy`.
+  Receita "suba Y aqui, Z no rustploy-2 e ligue Y a Z com uma chave": `RemoteServerList` → no remoto,
+  `RemoteRpc` com `ServiceCreate`/`DeployStart` de Z → `RemoteSecretCopy` com
+  `source = {remote_server_id, project_id, service_id: z}`, `destination = {project_id, service_id: y}`
+  e `generate_if_missing: true` → `RemoteLinkPlan` + `RemoteLinkSet` em Y → `DeployStart` de Y.
+
 Quando não souber a forma de um tipo (`ServiceSpec`, `JobCreate`…), leia um
 existente primeiro (`ServiceGet`, `JobListAll`) e use-o de molde.
 

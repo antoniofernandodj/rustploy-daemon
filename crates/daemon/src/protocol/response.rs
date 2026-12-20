@@ -97,6 +97,25 @@ pub enum Response {
         length: u32,
         fingerprint: String,
     },
+    /// Resposta de `RemoteServerList`.
+    RemoteServers(Vec<RemoteServer>),
+    /// Resposta de `RemoteServerSave` e `RemoteServerTest`.
+    RemoteServer(Box<RemoteServer>),
+    /// Resposta de `SecretsPublicKey`.
+    SecretsPublicKey {
+        public_key: String,
+    },
+    /// Resposta de `SecretSealedExport`: o envelope, que só o destino abre.
+    SecretSealed {
+        name: String,
+        envelope: String,
+        length: u32,
+        fingerprint: String,
+    },
+    /// Resposta de `RemoteSecretCopy`.
+    RemoteSecretCopied(RemoteSecretCopyResult),
+    /// Resposta de `RemoteLinkPlan`.
+    RemoteLinkPlan(Box<RemoteLinkPlan>),
     /// Situação da sincronização do estado com o git.
     StateGit(Box<StateGitStatus>),
     /// Resposta de `Command::InfraAudit`: onde há valor em claro (sem o valor).

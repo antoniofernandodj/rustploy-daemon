@@ -506,6 +506,7 @@ mod tests {
                 registry_auto_deploy: false,
                 autostart: true,
                 links: Vec::new(),
+                remote_links: Vec::new(),
             },
             compose_project: None,
             status: ServiceStatus::Stopped,

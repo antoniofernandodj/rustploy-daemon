@@ -271,6 +271,12 @@ fn proibido_ao_agente(cmd: &Command) -> Option<&'static str> {
         Command::ServiceBackupRestore { .. } | Command::ServiceBackupDelete { .. } => Some(
             "restaurar substitui os dados do serviço e apagar remove um backup: é decisão de uma pessoa na GUI/webui (aba Dados)",
         ),
+        // Abre um secret aqui e o sela para a chave pública que vier no pedido: com uma chave
+        // escolhida por quem chama, isso é revelar. Só a chave mestra (outro daemon, na cópia).
+        Command::SecretSealedExport { .. } => Some(
+            "selar um secret para uma chave escolhida por quem chama equivale a revelá-lo: use RemoteSecretCopy, que escolhe o destino pelo cadastro",
+        ),
+        Command::RemoteRpc { command, .. } => proibido_ao_agente(command),
         _ => None,
     }
 }
@@ -307,8 +313,10 @@ pub async fn rpc(state: &AppState, command: Value) -> Result<Value, ToolError> {
 }
 
 async fn rpc_current(state: &AppState, command: Value) -> Result<Value, ToolError> {
-    let mut cmd: Command = serde_json::from_value(command)
+    let mut cmd: Command = serde_json::from_value(command.clone())
         .map_err(|e| ToolError::bad_request(format!("Command inválido: {e}")))?;
+    crate::api::handlers::remote_network::keep_remote_links_if_omitted(state, &command, &mut cmd)
+        .await;
     // Atualizar derruba a API e troca o binário: é decisão de uma pessoa, na UI. O agente só
     // pode se o dono ligar `[update] allow_agent_apply` no config.toml.
     if matches!(
@@ -341,6 +349,16 @@ async fn rpc_current(state: &AppState, command: Value) -> Result<Value, ToolErro
                     main_service,
                     ..
                 } => verificar_job_congelado(state, id, compose, git_source, main_service).await?,
+                // No remoto não dá para conferir os campos congelados daqui: um operador não troca
+                // o spec de um serviço remoto (deployar e gerar secret, sim).
+                Command::RemoteRpc { command, .. }
+                    if matches!(command.as_ref(), Command::ServiceUpdate { .. }) =>
+                {
+                    return Err(ToolError::new(
+                        "forbidden",
+                        "alterar um serviço remoto exige o nível `admin`",
+                    ));
+                }
                 _ => {}
             }
         }

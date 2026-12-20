@@ -191,6 +191,17 @@ impl AppState {
         }
     }
 
+    pub fn remote_network_ctx(&self) -> crate::features::remote_network::RemoteNetworkContext {
+        crate::features::remote_network::RemoteNetworkContext {
+            db: self.db.clone(),
+            secrets: self.secrets.clone(),
+            own_address: crate::api::agent::public_address(
+                &self.api,
+                &crate::platform::config::outbound_ip(),
+            ),
+        }
+    }
+
     pub fn iac_ctx(&self) -> IacContext {
         IacContext {
             db: self.db.clone(),

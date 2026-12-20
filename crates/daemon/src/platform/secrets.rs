@@ -432,6 +432,122 @@ impl SecretsManager {
         Ok(outcome)
     }
 
+    /// Sela um secret para **outro** daemon (`Command::SecretSealedExport`, rede de servidores): decifra
+    /// aqui dentro e cifra de novo **só** para `recipient` (a chave pública `age` do destino). Devolve o
+    /// envelope `ENC[age:…]` e os metadados; o valor em claro não sai desta função. Grava `seal_export`
+    /// na auditoria (nunca o valor). O envelope não é guardado em lugar nenhum.
+    pub async fn seal_for<'a>(
+        &self,
+        project_id: &str,
+        scope: impl Into<Scope<'a>>,
+        name: &str,
+        recipient: &str,
+    ) -> Result<(String, Generated)> {
+        let scope = scope.into();
+        let recipient = age_format::parse_recipient(recipient)
+            .map_err(|e| anyhow!("chave pública do destino inválida: {e}"))?;
+        let value = self.get_scoped(project_id, scope, name).await?;
+        let envelope = age_format::encrypt(&value, &[recipient])?;
+        self.audit(project_id, scope, name, "seal_export").await?;
+        Ok((envelope, Generated::of(&value)))
+    }
+
+    /// Recebe um envelope selado por outro daemon para a identidade **deste** e o grava como secret
+    /// pelo caminho normal (cifrado para este servidor e a recuperação, se houver).
+    /// `on_exists`: `Fail` recusa; `Keep` só confere que o valor guardado é o mesmo (impressão
+    /// digital); `Replace` troca. Devolve se gravou e os metadados.
+    pub async fn store_sealed<'a>(
+        &self,
+        project_id: &str,
+        scope: impl Into<Scope<'a>>,
+        name: &str,
+        envelope: &str,
+        on_exists: SecretOnExists,
+    ) -> Result<(bool, Generated)> {
+        let scope = scope.into();
+        valid_secret_name(name)?;
+        if !is_enc(envelope) {
+            bail!("o envelope não está no formato ENC[age:…]");
+        }
+        let value = age_format::decrypt(envelope, &self.identity).map_err(|_| {
+            anyhow!(
+                "o envelope não abre com a identidade deste servidor (foi selado para outra chave)"
+            )
+        })?;
+        let incoming = Generated::of(&value);
+        let encrypted = self.encrypt(&value)?;
+        enum Stored {
+            Written,
+            Exists,
+            Kept(String),
+        }
+        let stored = self.db.infra().update(|st| {
+            let list = secret_list_mut(st, project_id, scope)?;
+            match list.iter_mut().find(|s| s.key == name) {
+                Some(existing) => match on_exists {
+                    SecretOnExists::Fail => Ok(Stored::Exists),
+                    SecretOnExists::Keep => Ok(Stored::Kept(existing.value.clone())),
+                    SecretOnExists::Replace => {
+                        existing.value = encrypted;
+                        Ok(Stored::Written)
+                    }
+                },
+                None => {
+                    list.push(new_secret(name, encrypted));
+                    Ok(Stored::Written)
+                }
+            }
+        })?;
+        match stored {
+            Stored::Exists => bail!(
+                "o secret '{name}' já existe no destino; use on_exists \"Keep\" para conferir ou \"Replace\" para trocar"
+            ),
+            Stored::Kept(current) => {
+                let current = Generated::of(&self.decrypt(&current)?);
+                if current.fingerprint != incoming.fingerprint {
+                    bail!(
+                        "o secret '{name}' já existe no destino com outro valor (impressão {} ≠ {}); use on_exists \"Replace\" para trocar",
+                        current.fingerprint,
+                        incoming.fingerprint
+                    );
+                }
+                Ok((false, current))
+            }
+            Stored::Written => {
+                self.audit(project_id, scope, name, "sealed_set").await?;
+                Ok((true, incoming))
+            }
+        }
+    }
+
+    /// Uma linha na auditoria de secrets (quem/qual/quando — nunca o valor).
+    async fn audit(
+        &self,
+        project_id: &str,
+        scope: Scope<'_>,
+        name: &str,
+        action: &str,
+    ) -> Result<()> {
+        let service_id: Option<String> = match scope {
+            Scope::Project => None,
+            Scope::Service(sid) => Some(sid.to_string()),
+            Scope::Job(jid) => Some(format!("job:{jid}")),
+        };
+        sqlx::query(
+            "INSERT INTO secret_audit (at, action, project_id, service_id, name) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(chrono::Utc::now())
+        .bind(action)
+        .bind(project_id)
+        .bind(service_id.as_deref())
+        .bind(name)
+        .execute(self.db.pool())
+        .await
+        .with_context(|| format!("gravando a auditoria ({action})"))?;
+        info!(target: "audit", project_id, service_id = ?service_id, secret = name, action, "secret");
+        Ok(())
+    }
+
     pub async fn delete_scoped<'a>(
         &self,
         project_id: &str,
@@ -919,7 +1035,7 @@ pub struct Generated {
 }
 
 impl Generated {
-    fn of(value: &str) -> Self {
+    pub fn of(value: &str) -> Self {
         use sha2::{Digest, Sha256};
         Self {
             length: value.chars().count() as u32,
@@ -2147,6 +2263,131 @@ mod tests {
                 None,
                 "ADMIN_PASSWORD".into()
             )]
+        );
+    }
+
+    // ---- rede de servidores: envelope selado entre dois daemons -------------------------------
+
+    #[tokio::test]
+    async fn selar_para_outro_daemon_e_gravar_la_confere_a_impressao_digital() {
+        let (_origem_db, origem, _d1) = cenario().await;
+        let (destino_db, destino, _d2) = cenario().await;
+        origem
+            .generate_scoped(
+                "p1",
+                Some("s1"),
+                "SERVICE_Z_API_KEY",
+                SecretKind::Hex,
+                None,
+                SecretOnExists::Fail,
+            )
+            .await
+            .unwrap();
+        let valor = origem
+            .get_scoped("p1", Some("s1"), "SERVICE_Z_API_KEY")
+            .await
+            .unwrap();
+
+        let (envelope, selado) = origem
+            .seal_for("p1", Some("s1"), "SERVICE_Z_API_KEY", &destino.public_key())
+            .await
+            .unwrap();
+        assert!(is_enc(&envelope) && !envelope.contains(&valor));
+        assert!(
+            origem.decrypt(&envelope).is_err(),
+            "a origem não abre o que selou para o destino"
+        );
+
+        let (gravou, recebido) = destino
+            .store_sealed(
+                "p1",
+                Some("s2"),
+                "SERVICE_Z_API_KEY",
+                &envelope,
+                SecretOnExists::Fail,
+            )
+            .await
+            .unwrap();
+        assert!(gravou);
+        assert_eq!(
+            selado, recebido,
+            "mesmo tamanho e impressão nas duas pontas"
+        );
+        assert_eq!(
+            destino
+                .get_scoped("p1", Some("s2"), "SERVICE_Z_API_KEY")
+                .await
+                .unwrap(),
+            valor
+        );
+        let acoes: Vec<(String,)> = sqlx::query_as("SELECT action FROM secret_audit")
+            .fetch_all(destino_db.pool())
+            .await
+            .unwrap();
+        assert_eq!(acoes, vec![("sealed_set".to_string(),)]);
+
+        // De novo: Fail recusa; Keep confere e não grava; Replace troca.
+        assert!(
+            destino
+                .store_sealed(
+                    "p1",
+                    Some("s2"),
+                    "SERVICE_Z_API_KEY",
+                    &envelope,
+                    SecretOnExists::Fail
+                )
+                .await
+                .is_err()
+        );
+        let (gravou, _) = destino
+            .store_sealed(
+                "p1",
+                Some("s2"),
+                "SERVICE_Z_API_KEY",
+                &envelope,
+                SecretOnExists::Keep,
+            )
+            .await
+            .unwrap();
+        assert!(!gravou);
+    }
+
+    #[tokio::test]
+    async fn envelope_para_outra_chave_nao_abre_e_keep_com_valor_diferente_recusa() {
+        let (_a, origem, _d1) = cenario().await;
+        let (_b, destino, _d2) = cenario().await;
+        let (_c, terceiro, _d3) = cenario().await;
+        origem.set_scoped("p1", None, "K", "valor-a").await.unwrap();
+        let (envelope, _) = origem
+            .seal_for("p1", None, "K", &terceiro.public_key())
+            .await
+            .unwrap();
+        let erro = destino
+            .store_sealed("p1", None, "K", &envelope, SecretOnExists::Fail)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(erro.contains("não abre"), "{erro}");
+
+        destino
+            .set_scoped("p1", None, "K", "outro-valor")
+            .await
+            .unwrap();
+        let (envelope, _) = origem
+            .seal_for("p1", None, "K", &destino.public_key())
+            .await
+            .unwrap();
+        let erro = destino
+            .store_sealed("p1", None, "K", &envelope, SecretOnExists::Keep)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(erro.contains("outro valor"), "{erro}");
+        assert!(
+            origem
+                .seal_for("p1", None, "K", "isto-nao-e-age")
+                .await
+                .is_err()
         );
     }
 

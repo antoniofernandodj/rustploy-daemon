@@ -653,6 +653,8 @@ fn omitted_spec_fields(current: &serde_json::Value, payload: &serde_json::Value)
         // `description` ausente não apaga nada: o `ServiceUpdate` mantém a gravada (o app desktop de
         // antes do campo não o conhece, e seria recusado em todo serviço descrito).
         .filter(|(k, _)| k.as_str() != "description")
+        // Idem `remote_links`: ausente = mantém os gravados (ver `keep_remote_links_if_omitted`).
+        .filter(|(k, _)| k.as_str() != "remote_links")
         .filter(|(k, v)| !new.contains_key(*k) && !vazio(v))
         .map(|(k, _)| k.clone())
         .collect();
@@ -698,10 +700,14 @@ async fn rpc(req: Request<Incoming>, state: AppState, caller: Caller) -> Respons
     // Cliente de antes do nome "Runtime": a resposta volta com o nome que ele conhece.
     let legacy_names =
         serde_json::from_slice(&body).is_ok_and(|v| crate::protocol::legacy::is_legacy_command(&v));
-    let cmd: Command = match serde_json::from_slice(&body) {
+    let mut cmd: Command = match serde_json::from_slice(&body) {
         Ok(c) => c,
         Err(e) => return text(StatusCode::BAD_REQUEST, format!("comando inválido: {e}")),
     };
+    if let Ok(raw) = serde_json::from_slice::<serde_json::Value>(&body) {
+        crate::api::handlers::remote_network::keep_remote_links_if_omitted(&state, &raw, &mut cmd)
+            .await;
+    }
     let resp = match caller {
         Caller::Master => dispatch(state, cmd).await,
         // A mesma função do MCP: lista de proibições, nível, restauração de máscaras e redação da

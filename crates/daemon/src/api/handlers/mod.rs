@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod observability;
 pub mod projects;
 pub mod registry;
+pub mod remote_network;
 pub mod runtime;
 pub mod secrets;
 pub mod services;

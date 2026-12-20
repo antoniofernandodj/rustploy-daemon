@@ -100,8 +100,38 @@ pub async fn resolve(
     // Vínculos primeiro, com a menor precedência: o que o projeto e o serviço definem por cima ganha.
     let mut env_map: HashMap<String, String> =
         link_env(db, secrets, svc).await.into_iter().collect();
+    env_map.extend(remote_link_env(secrets, svc).await?);
     env_map.extend(resolve_own(db, secrets, svc).await?);
     Ok(env_map.into_iter().collect())
+}
+
+/// As variáveis que os **remote links** entregam (rede de servidores): URL/host/porta do endereço
+/// gravado no link e a chave, que é um secret **local** (do serviço, senão do projeto). Não fala
+/// com o servidor remoto. Secret ausente é erro, como em qualquer `Secret(nome)`: o container não
+/// sobe com a chave vazia.
+pub async fn remote_link_env(
+    secrets: &SecretsManager,
+    svc: &Service,
+) -> Result<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for link in &svc.spec.remote_links {
+        let (plain, secret) = crate::features::remote_network::links::materialize(link);
+        out.extend(plain);
+        if let Some((env_key, secret_name)) = secret {
+            let owner = format!("remote link para '{}'", link.remote_service_name);
+            let value = secret_value(
+                secrets,
+                &svc.spec.project_id,
+                Some(&svc.id),
+                &secret_name,
+                &env_key,
+                &owner,
+            )
+            .await?;
+            out.push((env_key, value));
+        }
+    }
+    Ok(out)
 }
 
 /// As variáveis que os **vínculos** do serviço entregam (`<PREFIXO>_HOST`, `_PORT`, `_URL`). Um alvo

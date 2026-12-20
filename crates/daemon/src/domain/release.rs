@@ -315,6 +315,7 @@ mod tests {
             registry_auto_deploy: false,
             autostart: false,
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

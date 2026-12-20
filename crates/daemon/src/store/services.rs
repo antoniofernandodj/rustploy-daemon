@@ -487,6 +487,7 @@ fn test_compose_spec(name: String, project_id: String) -> ServiceSpec {
         autostart: true,
         shared: None,
         links: Vec::new(),
+        remote_links: Vec::new(),
     }
 }
 
@@ -526,6 +527,7 @@ mod tests {
             autostart: true,
             shared: None,
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

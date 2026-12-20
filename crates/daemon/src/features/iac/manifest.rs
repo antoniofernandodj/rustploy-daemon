@@ -183,6 +183,7 @@ impl ServiceManifest {
             autostart: true,
             shared: self.shared.then(crate::domain::SharedServerConfig::default),
             links: Vec::new(),
+            remote_links: Vec::new(),
         }
     }
 

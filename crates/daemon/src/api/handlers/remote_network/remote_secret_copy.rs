@@ -1,0 +1,35 @@
+//! `Command::RemoteSecretCopy`: o único comando de alto nível que a GUI, a webui e o agente usam
+//! para levar um secret de um servidor a outro. Ver `features::remote_network::secret_transfer`.
+
+use crate::bootstrap::state::AppState;
+use crate::domain::RemoteSecretLocation;
+use crate::features::remote_network::secret_transfer;
+use crate::protocol::{Response, SecretKind, SecretOnExists};
+
+#[allow(clippy::too_many_arguments)]
+pub async fn handle(
+    state: AppState,
+    source: RemoteSecretLocation,
+    destination: RemoteSecretLocation,
+    name: String,
+    destination_name: Option<String>,
+    generate_if_missing: bool,
+    kind: SecretKind,
+    on_exists: SecretOnExists,
+) -> Response {
+    match secret_transfer::copy(
+        &state.remote_network_ctx(),
+        source,
+        destination,
+        name,
+        destination_name,
+        generate_if_missing,
+        kind,
+        on_exists,
+    )
+    .await
+    {
+        Ok(result) => Response::RemoteSecretCopied(result),
+        Err(e) => e.into_response(),
+    }
+}
