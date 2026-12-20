@@ -19,6 +19,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::SecretSealedExport { .. } => "SecretSealedExport",
         Command::SecretSealedSet { .. } => "SecretSealedSet",
         Command::RemoteSecretCopy { .. } => "RemoteSecretCopy",
+        Command::RemoteServiceSecretsCopy { .. } => "RemoteServiceSecretsCopy",
         Command::RemoteLinkPlan { .. } => "RemoteLinkPlan",
         Command::RemoteLinkSet { .. } => "RemoteLinkSet",
         Command::RemoteLinkDelete { .. } => "RemoteLinkDelete",
@@ -395,6 +396,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::SecretSealedExport { .. }
         | Command::SecretSealedSet { .. }
         | Command::RemoteSecretCopy { .. }
+        | Command::RemoteServiceSecretsCopy { .. }
         | Command::RemoteLinkPlan { .. }
         | Command::RemoteLinkSet { .. }
         | Command::RemoteLinkDelete { .. } => handlers::remote_network::dispatch(state, cmd).await,

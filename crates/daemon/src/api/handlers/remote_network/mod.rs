@@ -61,6 +61,21 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             )
             .await
         }
+        Command::RemoteServiceSecretsCopy {
+            remote_server_id,
+            remote_service_id,
+            project_id,
+            on_exists,
+        } => {
+            remote_secret_copy::service_secrets(
+                state,
+                remote_server_id,
+                remote_service_id,
+                project_id,
+                on_exists,
+            )
+            .await
+        }
         Command::RemoteLinkPlan {
             service_id,
             remote_server_id,

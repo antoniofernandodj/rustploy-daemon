@@ -33,3 +33,26 @@ pub async fn handle(
         Err(e) => e.into_response(),
     }
 }
+
+/// `Command::RemoteServiceSecretsCopy`: o "Exportar para cá" leva os secrets do serviço remoto.
+/// Ver `features::remote_network::service_secrets`.
+pub async fn service_secrets(
+    state: AppState,
+    remote_server_id: String,
+    remote_service_id: String,
+    project_id: String,
+    on_exists: Option<SecretOnExists>,
+) -> Response {
+    match crate::features::remote_network::service_secrets::copy(
+        &state.remote_network_ctx(),
+        &remote_server_id,
+        &remote_service_id,
+        &project_id,
+        on_exists.unwrap_or(SecretOnExists::Keep),
+    )
+    .await
+    {
+        Ok(items) => Response::RemoteServiceSecretsCopied(items),
+        Err(e) => e.into_response(),
+    }
+}

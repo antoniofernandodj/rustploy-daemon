@@ -239,6 +239,23 @@ pub struct RemoteSecretCopyResult {
     pub steps: Vec<String>,
 }
 
+/// Um secret do "Exportar para cá" (`RemoteServiceSecretsCopy`). Nenhum campo carrega o valor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteServiceSecretCopy {
+    pub name: String,
+    /// De onde saiu no remoto: `service` (o secret do serviço) ou `project`.
+    pub source_scope: String,
+    /// O projeto daqui ganhou um valor novo (`false` = já existia igual).
+    #[serde(default)]
+    pub created: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Por que não copiou (já existe aqui com outro valor, sumiu lá…). `None` = copiou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// Um servidor da rede, ou a origem/destino de uma cópia de secret: `None` = este daemon.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

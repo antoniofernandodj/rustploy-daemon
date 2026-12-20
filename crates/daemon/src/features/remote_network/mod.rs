@@ -8,6 +8,7 @@ pub mod client;
 pub mod links;
 pub mod registry;
 pub mod secret_transfer;
+pub mod service_secrets;
 
 use crate::platform::secrets::SecretsManager;
 use crate::protocol::Response;

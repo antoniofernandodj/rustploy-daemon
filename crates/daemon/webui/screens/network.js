@@ -261,7 +261,10 @@ document.addEventListener("alpine:init", () => {
       this.store.toastResult(deployResponse, t`Deploy de ${service.spec.name} enfileirado em ${this.server.name}`);
     },
 
-    /** Busca o pacote (sem valores) no remoto e abre o "Importar" do Novo serviço já com ele. */
+    /**
+     * Busca o pacote (sem valores) no remoto, copia os secrets que ele usa e
+     * abre o "Importar" do Novo serviço já com o pacote.
+     */
     async exportHere() {
       const service = this.networkService;
       if (!service || this.offline || !this.networkImportProjectId) return;
@@ -273,9 +276,35 @@ document.addEventListener("alpine:init", () => {
         this.store.toastError("erro: " + (exportResponse.error || t("resposta inesperada do daemon")));
         return;
       }
+      await this.copySecretsHere(service);
       this.store.pendingImportYaml = bundle.yaml;
       this.store.openProject(this.networkImportProjectId);
       this.store.openNewService("import");
+    },
+
+    /**
+     * Os secrets que o serviço remoto usa vão selados para o projeto daqui
+     * (`RemoteServiceSecretsCopy`, sem o valor passar por aqui). Um que já
+     * exista aqui com outro valor fica como está e vira aviso; falhar não
+     * impede o import.
+     */
+    async copySecretsHere(service) {
+      const copyResponse = await this.store.api.rpcChecked({
+        RemoteServiceSecretsCopy: {
+          remote_server_id: this.networkServerId,
+          remote_service_id: service.id,
+          project_id: this.networkImportProjectId,
+        },
+      });
+      const items = copyResponse.value?.RemoteServiceSecretsCopied;
+      if (!copyResponse.ok || !items) {
+        this.store.toastWarn(t`Secrets não copiados: ${copyResponse.error || t("resposta inesperada do daemon")}`);
+        return;
+      }
+      const copied = items.filter((item) => !item.error).map((item) => item.name);
+      const failed = items.filter((item) => item.error).map((item) => `${item.name} (${item.error})`);
+      if (copied.length) this.store.toastOk(t`Secrets copiados para o projeto: ${copied.join(", ")}`);
+      if (failed.length) this.store.toastWarn(t`Secrets não copiados: ${failed.join("; ")}`);
     },
 
     connectToLocal() {

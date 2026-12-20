@@ -1157,6 +1157,20 @@ pub enum Command {
         #[serde(default)]
         on_exists: SecretOnExists,
     },
+    /// Copia para o projeto `project_id` **daqui** todos os secrets que o serviço remoto usa (env
+    /// `secret:NOME` e a chave dos remote links dele), selados como no `RemoteSecretCopy`. Vale o
+    /// secret do serviço remoto, senão o do projeto remoto; aqui grava no escopo do projeto, que o
+    /// serviço importado depois enxerga. `on_exists` padrão `Keep`: um que já exista aqui com
+    /// outro valor fica como está e volta com erro. É o "Exportar para cá".
+    /// Resposta: `RemoteServiceSecretsCopied`.
+    RemoteServiceSecretsCopy {
+        remote_server_id: String,
+        remote_service_id: String,
+        project_id: String,
+        /// `None` = `Keep`.
+        #[serde(default)]
+        on_exists: Option<SecretOnExists>,
+    },
     /// O que `RemoteLinkSet` gravaria no serviço local `service_id`: endereços oferecidos pelo
     /// serviço remoto, variáveis entregues e se o secret local já existe. Não grava nada.
     /// Resposta: `RemoteLinkPlan`.

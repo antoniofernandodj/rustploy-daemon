@@ -165,6 +165,7 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::RemoteServerTest { .. }
         | Command::RemoteRpc { .. }
         | Command::RemoteSecretCopy { .. }
+        | Command::RemoteServiceSecretsCopy { .. }
         | Command::RemoteLinkPlan { .. }
         | Command::RemoteLinkSet { .. }
         | Command::RemoteLinkDelete { .. } => {
