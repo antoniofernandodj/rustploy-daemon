@@ -17,6 +17,8 @@ import {
   jobSummaryRows,
   formatBytes,
   warmReasonText,
+  isReservedProjectName,
+  reservedProjectNameError,
 } from "../format.js";
 import { t } from "../i18n.js";
 import { envRowEditor } from "../env_rows.js";
@@ -490,9 +492,11 @@ document.addEventListener("alpine:init", () => {
         if (!this.titleFocused) this.syncTitleFields();
         return;
       }
-      const response = await this.store.api.rpcChecked({
-        ProjectUpdate: { id: project.id, name, description: description || null },
-      });
+      const response = isReservedProjectName(name)
+        ? { ok: false, error: reservedProjectNameError() }
+        : await this.store.api.rpcChecked({
+          ProjectUpdate: { id: project.id, name, description: description || null },
+        });
       this.titlePending = false;
       if (response.ok) {
         // Atualiza o snapshot local na hora: a lista de projetos e o "‹ Projeto" do serviço acompanham.

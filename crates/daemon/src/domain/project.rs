@@ -3,6 +3,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::*;
 
+/// "Infra" é o nome da seção do sistema (e do projeto que a hospeda): nenhum
+/// projeto da pessoa pode usá-lo, nem trocando maiúsculas ou com espaços.
+pub fn is_reserved_project_name(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("infra")
+}
+
+pub const RESERVED_PROJECT_NAME: &str =
+    "\"Infra\" é um nome reservado do sistema: escolha outro nome para o projeto";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Project {

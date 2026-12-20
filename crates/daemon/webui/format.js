@@ -1158,3 +1158,13 @@ export function jobRunRows(runs) {
     };
   });
 }
+
+/** "Infra" é do sistema (a seção e o projeto que a hospeda): nenhum projeto
+ * da pessoa usa o nome, em qualquer caixa. O daemon recusa do mesmo jeito. */
+export function isReservedProjectName(name) {
+  return String(name || "").trim().toLowerCase() === "infra";
+}
+
+export function reservedProjectNameError() {
+  return t('"Infra" é um nome reservado do sistema. Escolha outro nome.');
+}

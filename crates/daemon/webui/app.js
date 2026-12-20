@@ -55,6 +55,8 @@ import {
   hourMinuteSplit,
   jobSummaryRows,
   retentionHours,
+  isReservedProjectName,
+  reservedProjectNameError,
 } from "./format.js";
 import { registerI18n, t } from "./i18n.js";
 
@@ -718,6 +720,7 @@ document.addEventListener("alpine:init", () => {
 
     async createProject(name, description) {
       if (!name || !name.trim()) return { ok: false, error: t("nome obrigatório") };
+      if (isReservedProjectName(name)) return { ok: false, error: reservedProjectNameError() };
       const projectCreateResponse = await this.api.rpcChecked({
         ProjectCreate: { name: name.trim(), description: description?.trim() || null },
       });
@@ -729,6 +732,11 @@ document.addEventListener("alpine:init", () => {
     },
 
     async updateProject(projectId, name, description) {
+      if (isReservedProjectName(name)) {
+        const refused = { ok: false, error: reservedProjectNameError() };
+        this.toastResult(refused, "");
+        return refused;
+      }
       const projectUpdateResponse = await this.api.rpcChecked({
         ProjectUpdate: { id: projectId, name: name.trim(), description: description?.trim() || null },
       });

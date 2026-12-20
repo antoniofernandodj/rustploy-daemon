@@ -12,6 +12,16 @@ pub async fn handle(
     if name.trim().is_empty() {
         return RpResponse::err("InvalidInput", "nome do projeto não pode ser vazio");
     }
+    // O hospedeiro da Infra pode guardar o nome; nenhum outro o toma.
+    if crate::domain::is_reserved_project_name(&name) {
+        let is_host = matches!(
+            crate::store::projects::get(&state.db, &id).await,
+            Ok(Some(project)) if project.infra_host
+        );
+        if !is_host {
+            return RpResponse::err("InvalidInput", crate::domain::RESERVED_PROJECT_NAME);
+        }
+    }
     match crate::store::projects::update(&state.db, &id, name, description).await {
         Ok(Some(p)) => RpResponse::Project(Box::new(p)),
         Ok(None) => RpResponse::err("NotFound", "project not found"),

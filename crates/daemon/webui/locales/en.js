@@ -633,6 +633,7 @@ export default {
   "nome do database": "database name",
   "nome e main service são obrigatórios": "name and main service are required",
   "nome obrigatório": "name required",
+  '"Infra" é um nome reservado do sistema. Escolha outro nome.': '"Infra" is a reserved system name. Choose another name.',
   "nunca rodou": "never ran",
   "não": "no",
   "não foi possível copiar": "could not copy",

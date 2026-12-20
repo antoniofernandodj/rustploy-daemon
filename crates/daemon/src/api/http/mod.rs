@@ -1467,6 +1467,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn infra_e_nome_reservado_ao_criar_e_ao_renomear() {
+        use serde_json::json;
+        let state = estado_de_teste().await;
+        for nome in ["Infra", " infra ", "INFRA"] {
+            let r = como_mestra(
+                &state,
+                json!({"ProjectCreate":{"name":nome,"description":null}}),
+            )
+            .await;
+            assert_eq!(r["Err"]["code"], "InvalidInput", "{nome}: {r}");
+        }
+        let proj = como_mestra(
+            &state,
+            json!({"ProjectCreate":{"name":"loja","description":null}}),
+        )
+        .await;
+        let id = proj["Project"]["id"].as_str().unwrap().to_string();
+        let r = como_mestra(
+            &state,
+            json!({"ProjectUpdate":{"id":id,"name":"infra","description":null}}),
+        )
+        .await;
+        assert_eq!(r["Err"]["code"], "InvalidInput", "{r}");
+        // "Infraestrutura" não é o nome reservado.
+        let r = como_mestra(
+            &state,
+            json!({"ProjectUpdate":{"id":id,"name":"Infraestrutura","description":null}}),
+        )
+        .await;
+        assert_eq!(r["Project"]["name"], "Infraestrutura", "{r}");
+    }
+
+    #[tokio::test]
     async fn visitante_passa_pelas_proibicoes_e_pelos_niveis_no_rpc() {
         use serde_json::json;
         let state = estado_de_teste().await;

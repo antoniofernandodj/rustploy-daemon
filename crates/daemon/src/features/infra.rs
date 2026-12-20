@@ -14,13 +14,64 @@ pub fn is_item(svc: &Service) -> bool {
     svc.spec.shared.as_ref().is_some_and(|s| s.infra)
 }
 
-/// Serviços no ar do projeto `project_id`, fora o próprio item.
-fn running_in(all: &[Service], project_id: &str, item_id: &str) -> Vec<String> {
-    all.iter()
-        .filter(|s| s.spec.project_id == project_id && s.id != item_id)
+/// O que o projeto tem do item e que chega aos serviços dele: as variáveis dos recursos (nome e se
+/// são entregues no deploy) e a env do próprio projeto, que todo serviço herda.
+struct ProjectView {
+    resource_vars: Vec<(String, bool)>,
+    project_env: Vec<crate::domain::EnvVar>,
+}
+
+async fn project_view(db: &Db, project_id: &str, item: &Service) -> Result<ProjectView> {
+    let resource_vars = store::managed_database::list(db, &item.id)
+        .await?
+        .into_iter()
+        .filter(|r| r.project_id == project_id)
+        .map(|r| (r.env_var, r.deliver))
+        .collect();
+    let project_env = store::projects::get(db, project_id)
+        .await?
+        .map(|p| p.env_vars)
+        .unwrap_or_default();
+    Ok(ProjectView {
+        resource_vars,
+        project_env,
+    })
+}
+
+/// Se `svc` usa o item de fato: um vínculo ou uma dependência apontando para ele, a variável de um
+/// recurso dele (gravada no serviço ou no projeto, ou entregue no deploy) ou um valor que cita o
+/// endereço do item na rede. Só ter acesso não conta: o acesso é do projeto, não do serviço.
+fn uses(svc: &Service, item: &Service, view: &ProjectView) -> bool {
+    if svc.spec.links.iter().any(|l| l.service_id == item.id)
+        || svc.spec.depends_on.iter().any(|d| *d == item.id)
+    {
+        return true;
+    }
+    let env = || svc.spec.env_vars.iter().chain(view.project_env.iter());
+    for (var, deliver) in &view.resource_vars {
+        if *deliver || env().any(|e| e.key == *var) {
+            return true;
+        }
+    }
+    let alias = crate::features::deploy::shared_net::alias_of(item);
+    env().any(|e| matches!(&e.value, crate::domain::EnvVarValue::Plain(v) if v.contains(&alias)))
+}
+
+/// Serviços no ar do projeto `project_id` que usam o item (ver [`uses`]), fora o próprio item.
+async fn running_in(
+    db: &Db,
+    all: &[Service],
+    project_id: &str,
+    item: &Service,
+) -> Result<Vec<String>> {
+    let view = project_view(db, project_id, item).await?;
+    Ok(all
+        .iter()
+        .filter(|s| s.spec.project_id == project_id && s.id != item.id)
         .filter(|s| crate::features::service_data::is_running(&s.status))
+        .filter(|s| uses(s, item, &view))
         .map(|s| s.spec.name.clone())
-        .collect()
+        .collect())
 }
 
 /// Recusa excluir o que `project_id` usa do item enquanto houver serviço dele no ar. Só vale para
@@ -29,7 +80,7 @@ pub async fn ensure_not_in_use(db: &Db, item: &Service, project_id: &str) -> Res
     if !is_item(item) {
         return Ok(());
     }
-    let names = running_in(&store::services::list_all(db).await?, project_id, &item.id);
+    let names = running_in(db, &store::services::list_all(db).await?, project_id, item).await?;
     if !names.is_empty() {
         bail!(
             "há serviço no ar usando \"{}\": {}. Pare antes de excluir",
@@ -64,6 +115,15 @@ pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
         let Some((category, resource_kind)) = infra_kind(svc.spec.product.as_deref()) else {
             continue;
         };
+        let mut running_by_project = std::collections::BTreeMap::new();
+        for (server, project_id) in &access {
+            if *server == svc.id {
+                let names = running_in(db, &all, project_id, svc).await?;
+                if !names.is_empty() {
+                    running_by_project.insert(project_id.clone(), names);
+                }
+            }
+        }
         let resources = store::managed_database::list(db, &svc.id)
             .await?
             .into_iter()
@@ -83,12 +143,7 @@ pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
             category,
             resource_kind,
             status: svc.status.to_string(),
-            running_by_project: access
-                .iter()
-                .filter(|(server, _)| *server == svc.id)
-                .map(|(_, p)| (p.clone(), running_in(&all, p, &svc.id)))
-                .filter(|(_, names)| !names.is_empty())
-                .collect(),
+            running_by_project,
             resources,
             project_ids: access
                 .iter()
@@ -310,6 +365,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn so_o_acesso_nao_prende_o_item_e_o_vinculo_prende() {
+        let db = estado().await;
+        db.seed_service_for_test("prj_app", "svc_api");
+        mark(&db, "svc_pg", true, true).unwrap();
+        store::shared_access::grant(&db, "svc_pg", "prj_app")
+            .await
+            .unwrap();
+        store::services::update_status(
+            &db,
+            "svc_api",
+            &crate::domain::ServiceStatus::Running,
+            None,
+        )
+        .await
+        .unwrap();
+        let pg = store::services::get(&db, "svc_pg").await.unwrap().unwrap();
+
+        // O projeto tem acesso e um banco, mas o api não recebe a conexão: excluir pode.
+        assert!(list(&db).await.unwrap()[0].running_by_project.is_empty());
+        ensure_item_unused(&db, &pg).await.unwrap();
+
+        // A variável do banco no projeto chega a todos os serviços dele.
+        let mut project = store::projects::get(&db, "prj_app").await.unwrap().unwrap();
+        project.env_vars.push(crate::domain::EnvVar {
+            key: "DATABASE_URL".into(),
+            value: crate::domain::EnvVarValue::Secret("x".into()),
+        });
+        store::projects::update_env_vars(&db, "prj_app", project.env_vars.clone(), vec![])
+            .await
+            .unwrap();
+        assert!(ensure_item_unused(&db, &pg).await.is_err());
+        store::projects::update_env_vars(&db, "prj_app", vec![], vec![])
+            .await
+            .unwrap();
+
+        // Um vínculo do serviço com o item também prende.
+        let mut api = store::services::get(&db, "svc_api").await.unwrap().unwrap();
+        api.spec.links.push(crate::domain::ServiceLink {
+            service_id: "svc_pg".into(),
+            env_prefix: None,
+            resource: None,
+            env_names: Default::default(),
+        });
+        store::services::update_spec(&db, "svc_api", api.spec)
+            .await
+            .unwrap();
+        let err = ensure_item_unused(&db, &pg).await.unwrap_err().to_string();
+        assert!(err.contains("svc_api"), "{err}");
+        assert_eq!(
+            list(&db).await.unwrap()[0].running_by_project["prj_app"],
+            ["svc_api"]
+        );
+    }
+
+    #[tokio::test]
     async fn adotar_so_liga_as_marcas_e_liberar_volta_ao_que_era() {
         let db = estado().await;
         let before = db.infra().snapshot();
@@ -335,6 +445,15 @@ mod tests {
         let item = || async { store::services::get(&db, "svc_pg").await.unwrap().unwrap() };
         let running = crate::domain::ServiceStatus::Running;
         store::services::update_status(&db, "svc_api", &running, None)
+            .await
+            .unwrap();
+        // O api usa o banco: recebe a conexão pela env do serviço.
+        let mut api = store::services::get(&db, "svc_api").await.unwrap().unwrap();
+        api.spec.env_vars.push(crate::domain::EnvVar {
+            key: "DATABASE_URL".into(),
+            value: crate::domain::EnvVarValue::Secret("x".into()),
+        });
+        store::services::update_spec(&db, "svc_api", api.spec)
             .await
             .unwrap();
         // fora da Infra: como sempre foi
