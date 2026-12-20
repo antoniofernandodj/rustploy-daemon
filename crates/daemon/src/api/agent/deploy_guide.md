@@ -88,6 +88,20 @@ Gere no servidor com `SecretGenerate`: o valor **não passa pela conversa**. Nun
 - Dados do usuário inicial (`ADMIN_EMAIL`, `ADMIN_NAME`): **pergunte** e grave como variáveis comuns. Diga onde
   ler a senha gerada (projeto → Secrets → 👁) e recomende trocá-la no primeiro acesso.
 
+### Dois apps em servidores diferentes que se autenticam
+
+Se pedirem dois aplicativos, um em cada servidor rustploy, que precisam confiar um no outro (o app A daqui
+chama a API do app B noutro servidor, e B valida quem chama): **um servidor gera a senha e exporta uma cópia
+selada para o outro**, e os dois apps a usam como variável de ambiente para validar o acesso. Os passos estão
+no manual (seção "Rede de servidores", receita "dois apps, um em cada servidor"):
+
+1. `SecretGenerate` no servidor de B (por `RemoteRpc`), `kind: "Hex"`, `on_exists: "Keep"`.
+2. `RemoteSecretCopy` de B para A. As impressões digitais da resposta precisam bater; o valor não passa pela
+   conversa.
+3. Nos dois serviços, uma variável que referencia o secret (`{"Secret":"B_API_KEY"}`). Em A, o
+   `RemoteLinkSet` com `secret_name` já entrega a senha como `<PREFIXO>_API_KEY` e o endereço de B.
+4. Deploy de B, depois de A. Para trocar a senha, troque e copie de novo (`Replace`) e deploye os dois.
+
 ## 4. API, frontend, worker e agendados
 
 - **API**: serviço com domínio e healthcheck `Http` num endpoint que confira o banco.

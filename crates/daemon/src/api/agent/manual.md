@@ -427,6 +427,23 @@ Comandos, por área (campos entre chaves):
   `RemoteRpc` com `ServiceCreate`/`DeployStart` de Z → `RemoteSecretCopy` com
   `source = {remote_server_id, project_id, service_id: z}`, `destination = {project_id, service_id: y}`
   e `generate_if_missing: true` → `RemoteLinkPlan` + `RemoteLinkSet` em Y → `DeployStart` de Y.
+  Receita "dois apps, um em cada servidor, que validam o acesso entre si" (ex.: A aqui chama a API de B
+  no rustploy-2, e B só aceita quem traz a senha): a forma segura é **um servidor gerar a senha e o
+  outro receber uma cópia selada**, e os dois apps lerem a mesma senha de uma variável de ambiente.
+  1. Gere no servidor de B, dentro do `RemoteRpc`: `SecretGenerate{project_id, service_id: b, name:
+     "B_API_KEY", kind: "Hex", on_exists: "Keep"}` (ou deixe a cópia gerar, com `generate_if_missing`).
+  2. Copie para A: `RemoteSecretCopy{source: {remote_server_id, project_id, service_id: b}, destination:
+     {project_id, service_id: a}, name: "B_API_KEY", on_exists: "Keep"}`. Confira que as impressões
+     digitais da resposta batem: é a mesma senha dos dois lados, e ela nunca passou pela conversa.
+  3. B lê a senha de uma variável que referencia o secret (`{"Secret":"B_API_KEY"}` em `env_vars`, por
+     `RemoteRpc` com `ServiceGet` → `ServiceUpdate` do spec inteiro) e recusa a chamada sem ela.
+  4. A recebe a senha também como variável: com `RemoteLinkSet` (`secret_name: "B_API_KEY"`) ela chega
+     como `<PREFIXO>_API_KEY`, junto com o endereço de B; ou acrescente você `{"Secret":"B_API_KEY"}` nas
+     `env_vars` de A.
+  5. Deploye B, depois A. Para trocar a senha: `SecretGenerate{… on_exists: "Replace"}` em B,
+     `RemoteSecretCopy{… on_exists: "Replace"}` e deploy dos dois; nunca troque só um lado.
+  Nunca escolha a senha você mesmo, nunca use `SecretSet` com um valor inventado, e nunca a ponha no
+  código, numa variável comum ou na conversa.
 
 Quando não souber a forma de um tipo (`ServiceSpec`, `JobCreate`…), leia um
 existente primeiro (`ServiceGet`, `JobListAll`) e use-o de molde.
