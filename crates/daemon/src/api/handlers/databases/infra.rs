@@ -7,7 +7,7 @@ use crate::protocol::Response as RpResponse;
 use crate::store;
 
 pub async fn list(state: AppState) -> RpResponse {
-    match infra::list(&state.db).await {
+    match infra::list(&state.db, Some(&state.secrets)).await {
         Ok(v) => RpResponse::Infra(v),
         Err(e) => RpResponse::err("DatabaseError", e.to_string()),
     }

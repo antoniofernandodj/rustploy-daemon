@@ -90,7 +90,14 @@ pub async fn revoke(state: AppState, server_service_id: String, project_id: Stri
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(e) = crate::features::infra::ensure_not_in_use(&state.db, &svc, &project_id).await {
+    if let Err(e) = crate::features::infra::ensure_not_in_use(
+        &state.db,
+        Some(&state.secrets),
+        &svc,
+        &project_id,
+    )
+    .await
+    {
         return RpResponse::err("InUse", e.to_string());
     }
     if let Err(e) = store::shared_access::revoke(&state.db, &svc.id, &project_id).await {

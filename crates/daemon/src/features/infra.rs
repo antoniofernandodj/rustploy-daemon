@@ -38,49 +38,106 @@ async fn project_view(db: &Db, project_id: &str, item: &Service) -> Result<Proje
     })
 }
 
-/// Se `svc` usa o item de fato: um vínculo ou uma dependência apontando para ele, a variável de um
-/// recurso dele (gravada no serviço ou no projeto, ou entregue no deploy) ou um valor que cita o
-/// endereço do item na rede. Só ter acesso não conta: o acesso é do projeto, não do serviço.
-fn uses(svc: &Service, item: &Service, view: &ProjectView) -> bool {
+/// Se o valor de uma variável aponta para o item: texto que cita o endereço dele na rede, ou um
+/// secret cujo valor o cita. Sem como decifrar o secret, conta como uso (o lado seguro).
+async fn points_to(
+    secrets: Option<&SecretsManager>,
+    project_id: &str,
+    service_id: Option<&str>,
+    value: &crate::domain::EnvVarValue,
+    alias: &str,
+) -> bool {
+    match value {
+        crate::domain::EnvVarValue::Plain(v) => v.contains(alias),
+        crate::domain::EnvVarValue::Secret(name) => match secrets {
+            Some(s) => s
+                .resolve(project_id, service_id, name)
+                .await
+                .map_or(true, |v| v.contains(alias)),
+            None => true,
+        },
+    }
+}
+
+/// Se `svc` usa o item de fato: um vínculo ou uma dependência apontando para ele, um recurso dele
+/// entregue no deploy, a variável de um recurso cujo valor aponta para o item (gravada no serviço
+/// ou no projeto) ou um valor que cita o endereço do item na rede. Só ter acesso não conta (o
+/// acesso é do projeto, não do serviço), e só o nome também não: `DATABASE_URL` do projeto que
+/// aponta para o banco dele mesmo não prende o item.
+async fn uses(
+    secrets: Option<&SecretsManager>,
+    svc: &Service,
+    item: &Service,
+    view: &ProjectView,
+) -> bool {
     if svc.spec.links.iter().any(|l| l.service_id == item.id)
         || svc.spec.depends_on.contains(&item.id)
     {
         return true;
     }
-    let env = || svc.spec.env_vars.iter().chain(view.project_env.iter());
+    let alias = crate::features::deploy::shared_net::alias_of(item);
+    let project_id = svc.spec.project_id.as_str();
     for (var, deliver) in &view.resource_vars {
-        if *deliver || env().any(|e| e.key == *var) {
+        if *deliver {
+            return true;
+        }
+        // A do serviço ganha da do projeto, como no deploy.
+        let found = match svc.spec.env_vars.iter().find(|e| e.key == *var) {
+            Some(e) => Some((e, Some(svc.id.as_str()))),
+            None => view
+                .project_env
+                .iter()
+                .find(|e| e.key == *var)
+                .map(|e| (e, None)),
+        };
+        if let Some((e, scope)) = found
+            && points_to(secrets, project_id, scope, &e.value, &alias).await
+        {
             return true;
         }
     }
-    let alias = crate::features::deploy::shared_net::alias_of(item);
-    env().any(|e| matches!(&e.value, crate::domain::EnvVarValue::Plain(v) if v.contains(&alias)))
+    svc.spec
+        .env_vars
+        .iter()
+        .chain(view.project_env.iter())
+        .any(|e| matches!(&e.value, crate::domain::EnvVarValue::Plain(v) if v.contains(&alias)))
 }
 
 /// Serviços no ar do projeto `project_id` que usam o item (ver [`uses`]), fora o próprio item.
 async fn running_in(
     db: &Db,
+    secrets: Option<&SecretsManager>,
     all: &[Service],
     project_id: &str,
     item: &Service,
 ) -> Result<Vec<String>> {
     let view = project_view(db, project_id, item).await?;
-    Ok(all
-        .iter()
-        .filter(|s| s.spec.project_id == project_id && s.id != item.id)
-        .filter(|s| crate::features::service_data::is_running(&s.status))
-        .filter(|s| uses(s, item, &view))
-        .map(|s| s.spec.name.clone())
-        .collect())
+    let mut names = Vec::new();
+    for s in all.iter().filter(|s| {
+        s.spec.project_id == project_id
+            && s.id != item.id
+            && crate::features::service_data::is_running(&s.status)
+    }) {
+        if uses(secrets, s, item, &view).await {
+            names.push(s.spec.name.clone());
+        }
+    }
+    Ok(names)
 }
 
 /// Recusa excluir o que `project_id` usa do item enquanto houver serviço dele no ar. Só vale para
 /// itens da Infra; os demais compartilhamentos se comportam como antes.
-pub async fn ensure_not_in_use(db: &Db, item: &Service, project_id: &str) -> Result<()> {
+pub async fn ensure_not_in_use(
+    db: &Db,
+    secrets: Option<&SecretsManager>,
+    item: &Service,
+    project_id: &str,
+) -> Result<()> {
     if !is_item(item) {
         return Ok(());
     }
-    let names = running_in(db, &store::services::list_all(db).await?, project_id, item).await?;
+    let all = store::services::list_all(db).await?;
+    let names = running_in(db, secrets, &all, project_id, item).await?;
     if !names.is_empty() {
         bail!(
             "há serviço no ar usando \"{}\": {}. Pare antes de excluir",
@@ -92,19 +149,23 @@ pub async fn ensure_not_in_use(db: &Db, item: &Service, project_id: &str) -> Res
 }
 
 /// O mesmo para o item inteiro: nenhum projeto com acesso pode ter serviço no ar.
-pub async fn ensure_item_unused(db: &Db, item: &Service) -> Result<()> {
+pub async fn ensure_item_unused(
+    db: &Db,
+    secrets: Option<&SecretsManager>,
+    item: &Service,
+) -> Result<()> {
     if !is_item(item) {
         return Ok(());
     }
     for (server, project_id) in store::shared_access::all(db).await? {
         if server == item.id {
-            ensure_not_in_use(db, item, &project_id).await?;
+            ensure_not_in_use(db, secrets, item, &project_id).await?;
         }
     }
     Ok(())
 }
 
-pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
+pub async fn list(db: &Db, secrets: Option<&SecretsManager>) -> Result<Vec<InfraItem>> {
     let access = store::shared_access::all(db).await?;
     let mut out = Vec::new();
     let all = store::services::list_all(db).await?;
@@ -118,7 +179,7 @@ pub async fn list(db: &Db) -> Result<Vec<InfraItem>> {
         let mut running_by_project = std::collections::BTreeMap::new();
         for (server, project_id) in &access {
             if *server == svc.id {
-                let names = running_in(db, &all, project_id, svc).await?;
+                let names = running_in(db, secrets, &all, project_id, svc).await?;
                 if !names.is_empty() {
                     running_by_project.insert(project_id.clone(), names);
                 }
@@ -383,8 +444,12 @@ mod tests {
         let pg = store::services::get(&db, "svc_pg").await.unwrap().unwrap();
 
         // O projeto tem acesso e um banco, mas o api não recebe a conexão: excluir pode.
-        assert!(list(&db).await.unwrap()[0].running_by_project.is_empty());
-        ensure_item_unused(&db, &pg).await.unwrap();
+        assert!(
+            list(&db, None).await.unwrap()[0]
+                .running_by_project
+                .is_empty()
+        );
+        ensure_item_unused(&db, None, &pg).await.unwrap();
 
         // A variável do banco no projeto chega a todos os serviços dele.
         let mut project = store::projects::get(&db, "prj_app").await.unwrap().unwrap();
@@ -395,7 +460,7 @@ mod tests {
         store::projects::update_env_vars(&db, "prj_app", project.env_vars.clone(), vec![])
             .await
             .unwrap();
-        assert!(ensure_item_unused(&db, &pg).await.is_err());
+        assert!(ensure_item_unused(&db, None, &pg).await.is_err());
         store::projects::update_env_vars(&db, "prj_app", vec![], vec![])
             .await
             .unwrap();
@@ -411,12 +476,75 @@ mod tests {
         store::services::update_spec(&db, "svc_api", api.spec)
             .await
             .unwrap();
-        let err = ensure_item_unused(&db, &pg).await.unwrap_err().to_string();
+        let err = ensure_item_unused(&db, None, &pg)
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("svc_api"), "{err}");
         assert_eq!(
-            list(&db).await.unwrap()[0].running_by_project["prj_app"],
+            list(&db, None).await.unwrap()[0].running_by_project["prj_app"],
             ["svc_api"]
         );
+    }
+
+    /// O caso do Chiquitos: o projeto já tinha `DATABASE_URL` (secret apontando para o banco dele
+    /// mesmo) e ganhou um banco de teste num item da Infra com a mesma variável. O nome igual não
+    /// prende o item; o valor apontando para ele, sim.
+    #[tokio::test]
+    async fn variavel_com_o_mesmo_nome_so_prende_se_apontar_para_o_item() {
+        let db = std::sync::Arc::new(estado().await);
+        db.seed_service_for_test("prj_app", "svc_api");
+        mark(&db, "svc_pg", true, true).unwrap();
+        store::shared_access::grant(&db, "svc_pg", "prj_app")
+            .await
+            .unwrap();
+        let running = crate::domain::ServiceStatus::Running;
+        store::services::update_status(&db, "svc_api", &running, None)
+            .await
+            .unwrap();
+        let pg = store::services::get(&db, "svc_pg").await.unwrap().unwrap();
+        let alias = crate::features::deploy::shared_net::alias_of(&pg);
+        let secrets = SecretsManager::new(db.clone()).unwrap();
+        let set_env = |value: crate::domain::EnvVarValue| {
+            let db = db.clone();
+            async move {
+                let env = vec![crate::domain::EnvVar {
+                    key: "DATABASE_URL".into(),
+                    value,
+                }];
+                store::projects::update_env_vars(&db, "prj_app", env, vec![])
+                    .await
+                    .unwrap();
+            }
+        };
+        // Texto que aponta para outro banco: não prende.
+        set_env(crate::domain::EnvVarValue::Plain(
+            "postgres://u:p@rp_db:5432/db".into(),
+        ))
+        .await;
+        ensure_item_unused(&db, Some(&secrets), &pg).await.unwrap();
+        // Texto que aponta para o item: prende.
+        let url = format!("postgres://u:p@{alias}:5432/loja");
+        set_env(crate::domain::EnvVarValue::Plain(url.clone())).await;
+        assert!(ensure_item_unused(&db, Some(&secrets), &pg).await.is_err());
+
+        // Secret que aponta para outro banco: não prende.
+        secrets
+            .set("prj_app", "DATABASE_URL", "postgres://u:p@rp_db:5432/db")
+            .await
+            .unwrap();
+        set_env(crate::domain::EnvVarValue::Secret("DATABASE_URL".into())).await;
+        ensure_item_unused(&db, Some(&secrets), &pg).await.unwrap();
+        assert!(
+            list(&db, Some(&secrets)).await.unwrap()[0]
+                .running_by_project
+                .is_empty()
+        );
+        // Sem como decifrar, conta como uso.
+        assert!(ensure_item_unused(&db, None, &pg).await.is_err());
+        // Secret que aponta para o item: prende.
+        secrets.set("prj_app", "DATABASE_URL", &url).await.unwrap();
+        assert!(ensure_item_unused(&db, Some(&secrets), &pg).await.is_err());
     }
 
     #[tokio::test]
@@ -425,10 +553,13 @@ mod tests {
         let before = db.infra().snapshot();
         let plan = adopt_plan(&db, "svc_pg").await.unwrap();
         assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
-        assert!(list(&db).await.unwrap().is_empty(), "a prévia não grava");
+        assert!(
+            list(&db, None).await.unwrap().is_empty(),
+            "a prévia não grava"
+        );
 
         adopt(&db, "svc_pg").await.unwrap();
-        let items = list(&db).await.unwrap();
+        let items = list(&db, None).await.unwrap();
         assert_eq!(items[0].resources[0].name, "loja");
         // Quem já existia não passa a receber variável nenhuma.
         assert!(delivered_names(&db, "prj_app").await.is_empty());
@@ -457,12 +588,12 @@ mod tests {
             .await
             .unwrap();
         // fora da Infra: como sempre foi
-        ensure_not_in_use(&db, &item().await, "prj_app")
+        ensure_not_in_use(&db, None, &item().await, "prj_app")
             .await
             .unwrap();
         adopt(&db, "svc_pg").await.unwrap();
         assert!(
-            ensure_not_in_use(&db, &item().await, "prj_app")
+            ensure_not_in_use(&db, None, &item().await, "prj_app")
                 .await
                 .is_err()
         );
@@ -470,7 +601,7 @@ mod tests {
         store::services::update_status(&db, "svc_api", &stopped, None)
             .await
             .unwrap();
-        ensure_not_in_use(&db, &item().await, "prj_app")
+        ensure_not_in_use(&db, None, &item().await, "prj_app")
             .await
             .unwrap();
     }
@@ -488,7 +619,7 @@ mod tests {
         store::services::update_spec(&db, "svc_pg", spec)
             .await
             .unwrap();
-        assert_eq!(list(&db).await.unwrap().len(), 1);
+        assert_eq!(list(&db, None).await.unwrap().len(), 1);
     }
 
     #[tokio::test]
