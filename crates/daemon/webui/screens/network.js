@@ -193,6 +193,16 @@ document.addEventListener("alpine:init", () => {
       if (this.networkService) parts.push(this.networkService.spec.name);
       return parts.join("  ›  ");
     },
+    /** A origem do assistente "Importar para…": o projeto ou serviço aberto. */
+    get importOrigin() {
+      if (!this.server || !this.networkProjectId) return null;
+      return {
+        serverId: this.networkServerId,
+        projectId: this.networkProjectId,
+        serviceId: this.networkService ? this.networkService.id : "",
+        label: this.breadcrumb.split("  ›  ").slice(1).join("  ›  "),
+      };
+    },
     get serviceRows() {
       return this.networkServices.map((service) => ({
         id: service.id,
@@ -363,13 +373,27 @@ document.addEventListener("alpine:init", () => {
       return location;
     },
 
-    async openImport() {
+    // `from` (só no painel de outro servidor): { serverId, projectId, serviceId, label }.
+    // A origem vem dada e a pessoa só escolhe para onde trazer.
+    importFrom: null,
+
+    async openImport(from) {
+      this.importFrom = from && from.serverId ? from : null;
       this.importStep = "source";
       this.importProblem = "";
       this.importVariables = [];
       this.importSecrets = [];
       this.importResult = [];
       this.importReplace = false;
+      if (this.importFrom) {
+        this.importServerId = this.importFrom.serverId;
+        this.importSourceProjectId = this.importFrom.projectId;
+        this.importSourceServiceId = this.importFrom.serviceId || "";
+        this.importDestProjectId = "";
+        this.importDestServiceId = "";
+        this.importOpen = true;
+        return;
+      }
       if (scope === "service") {
         this.importDestServiceId = this.store.selectedServiceId || "";
         const entry = (this.store.snap?.services || []).find((item) => item.service.id === this.importDestServiceId);

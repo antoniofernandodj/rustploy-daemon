@@ -209,7 +209,8 @@ Comandos, por área (campos entre chaves):
   `DeployDelete{deployment_id}` · `RecentDeployments{limit}` ·
   `GetBuildLogs{deployment_id}` · `DeployEngineStatus` ·
   `DeployQueuePromote{deployment_id}` · `DeployQueueReorder{order}` ·
-  `DeployQueuePause{paused}`. A fila também leva **execuções de job** (`jrun_…`) e **aquecimentos**
+  `DeployQueuePause{paused}` (a pausa e a espera de cada deploy por suas dependências **sobrevivem a um reinício**;
+  parar o daemon é gracioso: encerra as conexões, aborta os deploys em andamento e sai em segundos). A fila também leva **execuções de job** (`jrun_…`) e **aquecimentos**
   (`jwarm_…`): em `DeployEngineStatus` cada item traz `kind` (`Deploy`, `Job` ou `Warm`) e o `deployment_id`
   é o id do item, que serve a `DeployQueuePromote`/`Reorder` e a `DeployAbort` (cancela o job, na fila ou
   rodando; `jwarm_…` só sai da fila antes de começar). `DeployRollback` só **consulta** o deploy Live
@@ -381,7 +382,8 @@ Comandos, por área (campos entre chaves):
 - **Provedores git**: `GitProviderList` · `GitProviderCreate{…}` ·
   `GitProviderDelete{id, force?}` (**recusa** com `InUse` e a lista enquanto serviços ou jobs ainda usam a conta; `force: true` remove mesmo assim — eles deixam de clonar até serem reapontados) · `GitRepoList{provider_id}` ·
   `GitBranchList{provider_id, repo_full_name}`
-- **Daemon**: `Ping` · `DaemonStatus` · `CheckUpdate{force?}` (há release nova? só
+- **Daemon**: `Ping` · `DaemonStatus` (traz `server_time`: o horário **do servidor**, ISO 8601 com o fuso dele, para você
+  não confiar no relógio de quem pergunta; a ferramenta `status` já devolve isso em `daemon`) · `CheckUpdate{force?}` (há release nova? só
   consulta, nunca instala; cache de horas) · `Snapshot` (o painel inteiro, JSON
   dentro de uma string) · `GetDaemonSettings` ·
   `SetDaemonSettings{acme_email?, registry_domain?}` · `EnvBackupList` ·
@@ -424,7 +426,10 @@ Comandos, por área (campos entre chaves):
   variáveis e os nomes dos secrets de um projeto ou serviço remoto, cada um com `here`
   `absent`/`same`/`different` ou `exists_here` no destino daqui) e `RemoteEnvImport{source,
   destination, variables, secrets, on_exists?}` (traz os escolhidos por nome; secrets selados, padrão
-  `Keep`; uma variável `secret:X` sem o X aqui falha sozinha: traga o secret junto) · `RemoteLinkPlan{service_id, remote_server_id,
+  `Keep`; uma variável `secret:X` sem o X aqui falha sozinha: traga o secret junto). Exemplo: `RemoteEnvImportPlan{source:
+  {remote_server_id:"rserver_…", project_id:"prj_…", service_id?}, destination:{project_id:"prj_…", service_id?}}`,
+  depois `RemoteEnvImport` com as mesmas duas pontas e as chaves escolhidas (as mesmas operações do botão
+  "Importar variáveis e secrets para…" da GUI/webui) · `RemoteLinkPlan{service_id, remote_server_id,
   remote_project_id, remote_service_id, endpoint?, env_prefix?, env_names?, secret_name?}` (prévia) ·
   `RemoteLinkSet{service_id, link, allow_plain?}` e `RemoteLinkDelete{service_id, remote_server_id,
   remote_service_id}` (o link entrega `<PREFIXO>_URL`, `_HOST`, `_PORT` e `_API_KEY` no próximo deploy).

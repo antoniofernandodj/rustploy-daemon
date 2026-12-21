@@ -1463,6 +1463,8 @@ export default {
   "Importar de outro servidor": "Import from another server",
   "De onde (um servidor da Rede)": "From (a server in the Network)",
   "Para onde (aqui)": "To (here)",
+  "Importar variáveis e secrets para…": "Import variables and secrets to…",
+  "Para onde (um projeto ou serviço deste servidor)": "To (a project or service on this server)",
   "Nenhum servidor na Rede. Cadastre um em Rede para importar dele.": "No server in the Network. Add one under Network to import from it.",
   "Servidor": "Server",
   "(o projeto inteiro)": "(the whole project)",
