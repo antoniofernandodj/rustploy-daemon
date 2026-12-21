@@ -43,7 +43,7 @@ async fn project_view(db: &Db, project_id: &str, item: &Service) -> Result<Proje
 /// endereço do item na rede. Só ter acesso não conta: o acesso é do projeto, não do serviço.
 fn uses(svc: &Service, item: &Service, view: &ProjectView) -> bool {
     if svc.spec.links.iter().any(|l| l.service_id == item.id)
-        || svc.spec.depends_on.iter().any(|d| *d == item.id)
+        || svc.spec.depends_on.contains(&item.id)
     {
         return true;
     }

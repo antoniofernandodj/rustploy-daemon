@@ -492,7 +492,8 @@ document.addEventListener("alpine:init", () => {
         if (!this.titleFocused) this.syncTitleFields();
         return;
       }
-      const response = isReservedProjectName(name)
+      const response = isReservedProjectName(name) &&
+          !(project.infra_host || isReservedProjectName(project.name))
         ? { ok: false, error: reservedProjectNameError() }
         : await this.store.api.rpcChecked({
           ProjectUpdate: { id: project.id, name, description: description || null },

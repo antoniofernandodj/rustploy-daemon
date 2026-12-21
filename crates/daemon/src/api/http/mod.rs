@@ -1497,6 +1497,17 @@ mod tests {
         )
         .await;
         assert_eq!(r["Project"]["name"], "Infraestrutura", "{r}");
+        // Um projeto que já se chamava "Infra" antes da regra (o Chiquitos tem um,
+        // sem `infra_host`) continua editável: trocar a descrição manda o mesmo nome.
+        let antigo = crate::store::projects::create(&state.db, "Infra".into(), None)
+            .await
+            .unwrap();
+        let r = como_mestra(
+            &state,
+            json!({"ProjectUpdate":{"id":antigo.id,"name":"Infra","description":"nova"}}),
+        )
+        .await;
+        assert_eq!(r["Project"]["description"], "nova", "{r}");
     }
 
     #[tokio::test]

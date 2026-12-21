@@ -732,7 +732,10 @@ document.addEventListener("alpine:init", () => {
     },
 
     async updateProject(projectId, name, description) {
-      if (isReservedProjectName(name)) {
+      // Só se recusa PASSAR a se chamar "Infra": quem já tinha o nome (o
+      // hospedeiro, ou um projeto antigo) continua editável.
+      const current = (this.snap?.projects || []).find((project) => project.id === projectId);
+      if (isReservedProjectName(name) && !(current && (current.infra_host || isReservedProjectName(current.name)))) {
         const refused = { ok: false, error: reservedProjectNameError() };
         this.toastResult(refused, "");
         return refused;
