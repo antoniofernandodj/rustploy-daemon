@@ -124,6 +124,8 @@ document.addEventListener("alpine:init", () => {
     // carrega métricas por container nem do host (ver onStreamEvent).
     metricsById: {}, // service_id -> ContainerMetricsPoint
     hostCpu: "—",
+    // Relógio do servidor, no fuso dele (vazio até a primeira amostra, ou num daemon antigo).
+    serverClock: "",
     hostMemory: "—",
     hostDisk: "—",
     hostLoad: "—",
@@ -580,6 +582,8 @@ document.addEventListener("alpine:init", () => {
         if (containerMetrics.service_id) this.metricsById[containerMetrics.service_id] = containerMetrics;
       } else if (busEvent.SystemMetrics) {
         const systemMetrics = busEvent.SystemMetrics;
+        // A hora vem do texto, sem `new Date`: ele converteria para o fuso do navegador.
+        this.serverClock = /T(\d\d:\d\d:\d\d)/.exec(systemMetrics.server_time || "")?.[1] || "";
         this.hostCpu = `${(systemMetrics.cpu_percent || 0).toFixed(0)}%`;
         this.hostMemory = `${formatBytes(systemMetrics.mem_used_bytes)} / ${formatBytes(systemMetrics.mem_total_bytes)}`;
         this.hostDisk = `${formatBytes(systemMetrics.disk_used_bytes)} / ${formatBytes(systemMetrics.disk_total_bytes)}`;

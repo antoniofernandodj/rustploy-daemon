@@ -162,7 +162,10 @@ pub async fn run(state: AppState, cfg: ApiConfig, tls: Option<Arc<TlsManager>>) 
     );
 
     loop {
-        let (stream, peer) = match listener.accept().await {
+        let (stream, peer) = match tokio::select! {
+            accepted = listener.accept() => accepted,
+            () = crate::platform::shutdown::global().requested() => break,
+        } {
             Ok(v) => v,
             Err(e) => {
                 warn!(error = %e, "API: accept falhou");
@@ -192,10 +195,8 @@ where
     I: hyper::rt::Read + hyper::rt::Write + Unpin + 'static,
 {
     let svc = service_fn(move |req| handle(req, state.clone(), auth.clone(), peer));
-    if let Err(e) = hyper::server::conn::http1::Builder::new()
-        .serve_connection(io, svc)
-        .await
-    {
+    let connection = hyper::server::conn::http1::Builder::new().serve_connection(io, svc);
+    if let Err(e) = crate::platform::shutdown::global().drive(connection).await {
         // Long-lived SSE connections end with an error when the client
         // drops — expected, so keep it at debug.
         tracing::debug!(peer = %peer, error = %e, "API: conexão encerrada");
@@ -1104,6 +1105,8 @@ fn sse_response(mut rx: tokio::sync::mpsc::Receiver<Bytes>) -> Response<ApiBody>
                     None => break,
                 },
                 _ = beat.tick() => Bytes::from_static(b": keepalive\n\n"),
+                // O SSE não termina sozinho: sem isto ele seguraria o encerramento até o prazo.
+                () = crate::platform::shutdown::global().requested() => break,
             };
             if out_tx.send(chunk).await.is_err() {
                 break;

@@ -1132,3 +1132,31 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 .remote-import__here    { font-size: 12px; color: var(--muted); }
 .remote-import__result  { font-size: 13px; }
 .remote-import__problem { font-size: 13px; color: var(--error); }
+
+/* ── Settings, Runtime, Ingress e Monitoring com a cara do Explorador ──────
+   O mesmo visual do workspace.gss da GUI, só nas telas marcadas com `.ws`:
+   linha #30363D, cantos de 4px, escolhido #18283E com texto azul, botões
+   chapados. Fica no fim do arquivo para ganhar dos blocos acima. */
+.content.ws { padding: 16px 20px; gap: 14px; background: #0D1117; }
+.ws .page-head__title    { font-size: 18px; }
+.ws .page-head__subtitle { font-size: 12px; }
+.ws .stat-card { padding: 6px 12px; gap: 2px; border-radius: 4px; border-color: #30363D; background: var(--raised); box-shadow: none; }
+.ws .stat-card__num { font-size: 15px; }
+.ws .tabs__tab { padding: 8px 12px; border-radius: 4px; background: #0D1117; color: var(--muted); }
+.ws .tabs__tab:hover:not(.tabs__tab--active) { background: #1C2128; }
+.ws .tabs__tab--active { background: #18283E; color: var(--accent); font-weight: 700; }
+.ws .panel, .ws .panel--fill { background: #0D1117; border-color: #30363D; border-radius: 4px; padding: 1px; box-shadow: none; }
+.ws .table__head { padding: 10px 14px; border-radius: 0; background: var(--raised); }
+.ws .table__head-cell { font-size: 12px; font-weight: 400; color: var(--muted); }
+.ws .table__row { padding: 9px 14px; border-color: #30363D; }
+.ws .env__head, .ws .env__toolbar { padding: 8px 12px; gap: 12px; }
+.ws .btn--primary, .ws .btn--danger, .ws .btn--ghost, .ws .btn--blue { border-radius: 4px; border: 1px solid #30363D; }
+.ws .btn--ghost  { background: #21262D; }
+.ws .btn--primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ws .btn--danger  { background: #0D1117; color: var(--error); }
+.ws .btn--danger:hover { background: #2A1618; filter: none; }
+.ws .form-panel { padding: 16px; border-radius: 4px; border-color: #30363D; background: var(--raised); box-shadow: none; }
+.ws .settings__nav { padding: 8px; border-radius: 4px; background: var(--raised); }
+.ws .settings__nav-item { border-radius: 4px; border-color: transparent; background: transparent; }
+.ws .settings__nav-item:not(.settings__nav-item--active):hover { background: #1C2128; }
+.ws .settings__nav-item--active { background: #18283E; color: var(--accent); }

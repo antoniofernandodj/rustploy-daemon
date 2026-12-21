@@ -13,14 +13,14 @@ use crate::engine;
 use crate::features::ingress::{IngressController, TlsManager};
 use crate::features::{deploy, jobs, registry};
 use crate::platform::config::RustployConfig;
-use crate::platform::{event_bus::EventBus, secrets};
+use crate::platform::{event_bus::EventBus, secrets, shutdown};
 use crate::protocol::Event;
 use crate::store;
 use anyhow::Result;
 use std::{path::PathBuf, sync::Arc};
 use tracing::{error, info, warn};
 
-/// Sobe o daemon inteiro e segura o processo (encerramento é o sinal do systemd).
+/// Sobe o daemon inteiro e segura o processo até o SIGTERM/SIGINT.
 pub async fn run() -> Result<()> {
     let config = RustployConfig::global();
 
@@ -255,6 +255,13 @@ pub async fn run() -> Result<()> {
         Err(e) => warn!(error = %e, "falha ao fechar execuções de job interrompidas"),
     }
 
+    // A pausa e as dependências de lote voltam antes dos deploys (e do worker).
+    if let Err(e) =
+        deploy::queue_state::restore(&state.db, &state.deploy_queue, &deploys_to_requeue).await
+    {
+        warn!(error = %e, "não restaurei a pausa/dependências da fila de deploys");
+    }
+
     // Re-enfileira os deploys que estavam na fila antes do restart (na ordem de criação
     // devolvida pelo recovery); o worker é spawnado em `workers::spawn_stateful`.
     for dep_id in deploys_to_requeue {
@@ -284,9 +291,33 @@ pub async fn run() -> Result<()> {
     }
     listeners::spawn(config, &state, &ingress, &tls, registry_storage);
 
-    // Todo listener do daemon roda em `tokio::spawn`, então sem isto a
-    // `main` retornaria e o processo morreria no boot: este pending existe só
-    // para segurar o processo. Encerramento é o sinal do systemd (SIGTERM).
-    std::future::pending::<()>().await;
-    Ok(())
+    // Todo listener do daemon roda em `tokio::spawn`: a `main` fica aqui até o sinal de parada.
+    let mut signals = shutdown::StopSignals::listen()?;
+    let received = signals.recv().await;
+    info!(signal = received, "encerrando");
+    tokio::select! {
+        () = stop(&state) => info!("rustployd encerrado"),
+        _ = signals.recv() => warn!("segundo sinal: saindo sem esperar"),
+    }
+    // `exit` e não `return`: derrubar o runtime esperaria as tarefas bloqueantes em andamento.
+    std::process::exit(0)
+}
+
+/// Para de aceitar trabalho, espera os pedidos em andamento e descarrega o que está em buffer.
+async fn stop(state: &AppState) {
+    // Só em memória (a pausa do usuário não muda): o worker não puxa o próximo.
+    state.deploy_queue.set_paused(true);
+    // O deploy em andamento é interrompido aqui e fica no estado em que está; o `recovery` do
+    // próximo boot decide o que fazer com ele.
+    if let Ok(active) = state.active_deploys.lock() {
+        active.values().for_each(|task| task.abort());
+    }
+    let shutdown = shutdown::global();
+    shutdown.trigger();
+    if !shutdown.drain(shutdown::DRAIN_TIMEOUT).await {
+        warn!("prazo de encerramento esgotado com conexões ainda abertas");
+    }
+    if let Some(log_store) = crate::platform::log_store::global() {
+        let _ = tokio::task::spawn_blocking(move || log_store.flush()).await;
+    }
 }

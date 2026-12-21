@@ -12,4 +12,5 @@ pub mod log_sink;
 pub mod log_store;
 pub mod s3;
 pub mod secrets;
+pub mod shutdown;
 pub mod ttl_cache;

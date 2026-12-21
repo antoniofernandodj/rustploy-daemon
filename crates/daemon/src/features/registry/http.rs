@@ -47,7 +47,10 @@ pub async fn run(db: Arc<Db>, storage: Arc<RegistryStorage>, port: u16) {
 /// bindar em `127.0.0.1:0` e descobrir a porta real via `local_addr()`.
 pub async fn serve(listener: tokio::net::TcpListener, db: Arc<Db>, storage: Arc<RegistryStorage>) {
     loop {
-        let (stream, peer) = match listener.accept().await {
+        let (stream, peer) = match tokio::select! {
+            accepted = listener.accept() => accepted,
+            () = crate::platform::shutdown::global().requested() => break,
+        } {
             Ok(c) => c,
             Err(e) => {
                 warn!(error = %e, "registry: accept error");
@@ -61,10 +64,8 @@ pub async fn serve(listener: tokio::net::TcpListener, db: Arc<Db>, storage: Arc<
                 let (db, storage) = (db.clone(), storage.clone());
                 async move { Ok::<_, Infallible>(route(req, db, storage).await) }
             });
-            if let Err(e) = hyper::server::conn::http1::Builder::new()
-                .serve_connection(io, svc)
-                .await
-            {
+            let connection = hyper::server::conn::http1::Builder::new().serve_connection(io, svc);
+            if let Err(e) = crate::platform::shutdown::global().drive(connection).await {
                 tracing::debug!(peer = %peer, error = %e, "registry: conexão encerrada");
             }
         });

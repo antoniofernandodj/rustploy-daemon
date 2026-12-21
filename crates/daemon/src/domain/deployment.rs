@@ -228,6 +228,8 @@ pub struct DaemonStatus {
     pub uptime_secs: u64,
     pub services_running: usize,
     pub services_total: usize,
+    /// Relógio do servidor no fuso dele (RFC 3339 com o offset).
+    pub server_time: chrono::DateTime<chrono::FixedOffset>,
 }
 
 /// O que um item da fila global é: um deploy, a execução de um job avulso (Agendamentos) ou o

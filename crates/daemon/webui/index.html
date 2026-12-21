@@ -146,6 +146,8 @@
                  x-model="$store.app.search" @input="$store.app.searchChanged($event.target.value)" />
         </row>
         <text class="u-muted topbar__status" :title="location.origin" x-text="'● ' + location.host + ' · daemon v' + $store.app.daemonVersion"></text>
+        <text class="u-muted topbar__status" x-show="$store.app.serverClock" title="Horário do servidor" x-t:title
+          x-text="'◷ ' + $store.app.serverClock"></text>
         <!-- (legado: o seletor de idioma ficava aqui; agora mora em Configurações → Idioma,
              como na GUI — home/settings/language.component.gv)
         <row class="language-switch">
@@ -537,7 +539,7 @@
       </column>
 
       <!-- ── Monitoring ───────────────────────────────────────────────── -->
-      <column class="content" x-data="monitoring" x-show="$store.app.view === 'monitoring'">
+      <column class="content ws" x-data="monitoring" x-show="$store.app.view === 'monitoring'">
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title" x-t>Monitoring</text>
@@ -595,7 +597,7 @@
       </column>
 
       <!-- ── Ingress ──────────────────────────────────────────────────── -->
-      <column class="content" x-data="ingress" x-show="$store.app.view === 'ingress'">
+      <column class="content ws" x-data="ingress" x-show="$store.app.view === 'ingress'">
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title">Ingress</text>
@@ -1028,7 +1030,7 @@
         </column>
       </column>
 
-      <column class="content" x-data="runtime" x-show="$store.app.view === 'runtime'">
+      <column class="content ws" x-data="runtime" x-show="$store.app.view === 'runtime'">
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title">Runtime</text>
@@ -2034,7 +2036,7 @@
       </column>
 
       <!-- ── Settings ─────────────────────────────────────────────────── -->
-      <column class="content" x-data="settings" x-show="$store.app.view === 'settings'">
+      <column class="content ws" x-data="settings" x-show="$store.app.view === 'settings'">
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title" x-t>Settings</text>

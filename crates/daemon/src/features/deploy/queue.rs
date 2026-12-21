@@ -13,6 +13,9 @@
 //! tem (pegá-la de novo travaria o deploy esperando a si mesmo). A pausa da fila
 //! segura os dois. Ver `docs/arquivo/plano-jobs-na-fila-de-deploy.md`.
 //!
+//! A pausa e as dependências de um lote também vão para o banco (`queue_state`), para
+//! sobreviverem a um restart.
+//!
 //! A ordem "verdadeira" da fila vive na `VecDeque` em memória (não no banco);
 //! num restart ela é reconstruída da ordem de criação dos `Pending`
 //! (`recovery::recover`). O worker roda o executor como *task* (não `await`
@@ -65,8 +68,8 @@ struct QueueInner {
     /// Fila pausada — o worker não puxa o próximo até retomar.
     paused: bool,
     /// Deploys de um lote (`DeployWithDependencies`/`ProjectDeploy`): `deployment_id` → os deployments
-    /// de que ele depende. Se algum deles não terminou bem, este **não roda** (ver `run_one`). Só em
-    /// memória: depois de um reinício do daemon o deploy pendente roda sem essa trava.
+    /// de que ele depende. Se algum deles não terminou bem, este **não roda** (ver `run_one`).
+    /// Persistido por `queue_state`, que o devolve aqui no boot.
     waits: std::collections::HashMap<String, Vec<String>>,
 }
 
@@ -340,7 +343,14 @@ pub async fn run_worker(state: DeployContext) {
         match queue.take_task(&dep_id) {
             // Job ou aquecimento: roda com a vaga que o worker já tem.
             Some(task) => (task.run)().await,
-            None => run_one(&state, &dep_id).await,
+            None => {
+                run_one(&state, &dep_id).await;
+                if let Err(e) =
+                    crate::features::deploy::queue_state::forget_waits(&state.db, &dep_id).await
+                {
+                    warn!(deployment_id = %dep_id, error = %e, "deploy queue: não apaguei as dependências");
+                }
+            }
         }
         queue.clear_running();
         // Solta a vaga só depois de limpar `running`: quem entra em seguida (um

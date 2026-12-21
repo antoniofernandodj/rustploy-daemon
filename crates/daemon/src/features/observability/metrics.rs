@@ -102,6 +102,7 @@ fn collect_system_metrics(sys: &mut System, disks: &mut Disks) -> SystemMetricsP
         load_avg_5: load.five,
         load_avg_15: load.fifteen,
         timestamp: Utc::now(),
+        server_time: chrono::Local::now().fixed_offset(),
     }
 }
 

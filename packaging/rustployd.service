@@ -14,6 +14,10 @@ ExecStart=/usr/bin/rustployd
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
+# No stop, o SIGTERM vai só para o daemon, que encerra com calma (até 10 s); o que sobrar de filho
+# (docker build/compose) é morto depois. Com o padrão, o filho morria junto e o deploy em andamento
+# reagia como a uma falha.
+KillMode=mixed
 
 RuntimeDirectory=rustploy
 RuntimeDirectoryMode=0755

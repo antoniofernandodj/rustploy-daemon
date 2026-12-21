@@ -290,6 +290,7 @@ export default {
   "Migração concluída — o banco antigo foi mantido (parado) para rollback.": "Migration finished — the old database was kept (stopped) for rollback.",
   "Migração iniciada": "Migration started",
   "Mostrar": "Show",
+  "Horário do servidor": "Server time",
   "Mostrar/ocultar o menu": "Show/hide the menu",
   "MÉTODO": "METHOD",
   "NA FILA (": "QUEUED (",

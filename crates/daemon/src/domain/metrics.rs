@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,4 +26,7 @@ pub struct SystemMetricsPoint {
     pub load_avg_5: f64,
     pub load_avg_15: f64,
     pub timestamp: DateTime<Utc>,
+    /// Relógio do servidor **no fuso dele** (RFC 3339 com o offset): é o que os clientes mostram,
+    /// sem converter para o fuso de quem olha.
+    pub server_time: DateTime<FixedOffset>,
 }

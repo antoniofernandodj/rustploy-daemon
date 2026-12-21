@@ -23,5 +23,6 @@ pub async fn handle(state: AppState) -> RpResponse {
         uptime_secs: state.started_at.elapsed().as_secs(),
         services_running: services.len(),
         services_total: total,
+        server_time: chrono::Local::now().fixed_offset(),
     })
 }

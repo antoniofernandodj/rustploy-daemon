@@ -196,6 +196,11 @@ async fn start(
     // (`crate::features::deploy::queue::run_worker`) puxa serialmente, marca o serviço
     // como `Deploying` e roda o `DeployExecutor`.
     info!(deployment_id = %dep.id, "deploy_start: enfileirando deploy");
+    if let Err(e) =
+        crate::features::deploy::queue_state::save_waits(&state.db, &dep.id, &waits).await
+    {
+        warn!(deployment_id = %dep.id, error = %e, "deploy_start: dependências do lote só em memória");
+    }
     state.deploy_queue.set_waits(&dep.id, waits);
     state.deploy_queue.enqueue(dep.id.clone());
     state.bus.publish(Event::DeployQueueChanged);

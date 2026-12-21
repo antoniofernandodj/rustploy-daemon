@@ -108,6 +108,17 @@ pub async fn sql_get(db: &Db, key: &str) -> Result<Option<String>> {
     Ok(row)
 }
 
+/// Chaves de **runtime** (tabela) que começam com `prefix`.
+pub async fn keys_with_prefix(db: &Db, prefix: &str) -> Result<Vec<String>> {
+    let keys = sqlx::query_scalar::<_, String>(
+        "SELECT key FROM daemon_settings WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+    )
+    .bind(prefix)
+    .fetch_all(db.pool())
+    .await?;
+    Ok(keys)
+}
+
 /// DEPRECADA: a base pública passou a ser derivada de `[api] domain`/`port`
 /// (ver `AppState::public_base_url`), então esta chave não é mais lida nem
 /// escrita. Linhas remanescentes em bancos de instalações antigas são inertes.

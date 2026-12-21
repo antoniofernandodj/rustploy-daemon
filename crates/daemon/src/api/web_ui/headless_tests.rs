@@ -1851,14 +1851,15 @@ async fn settings_menu_becomes_tabs_when_narrow() {
         assert_eq!(eval_str(&page, ARRANJO).await, esperado, "em {largura}px");
     }
 
-    // a aba ativa continua azul no modo de abas (o fundo das inativas vem depois)
+    // a aba ativa continua destacada no modo de abas (o fundo das inativas vem depois): o azul
+    // escuro do Explorador, que é o do visual `.ws`
     assert_eq!(
         eval_str(
             &page,
             "getComputedStyle(document.querySelector('.settings__nav-item--active')).backgroundColor"
         )
         .await,
-        "rgb(31, 111, 235)"
+        "rgb(24, 40, 62)"
     );
 
     assert_eq!(

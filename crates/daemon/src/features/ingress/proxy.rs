@@ -65,7 +65,10 @@ pub async fn start_proxy(
     let redirect_https = tls.is_some();
 
     loop {
-        let (stream, _) = match listener.accept().await {
+        let (stream, _) = match tokio::select! {
+            accepted = listener.accept() => accepted,
+            () = crate::platform::shutdown::global().requested() => break,
+        } {
             Ok(s) => s,
             Err(e) => {
                 warn!(error = %e, "HTTP accept error");
@@ -102,7 +105,8 @@ async fn serve_http_connection(
         async move { handle_http(req, routes, challenges, redirect_https).await }
     });
 
-    if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
+    let connection = http1::Builder::new().serve_connection(io, svc);
+    if let Err(e) = crate::platform::shutdown::global().drive(connection).await {
         debug!(error = %e, "HTTP proxy connection closed");
     }
 }
@@ -183,7 +187,10 @@ async fn start_https_listener(
     info!(%addr, "HTTPS ingress proxy listening");
 
     loop {
-        let (stream, _) = match listener.accept().await {
+        let (stream, _) = match tokio::select! {
+            accepted = listener.accept() => accepted,
+            () = crate::platform::shutdown::global().requested() => break,
+        } {
             Ok(s) => s,
             Err(e) => {
                 warn!(error = %e, "HTTPS accept error");
@@ -215,7 +222,8 @@ async fn serve_https_connection(
         async move { handle(req, routes, false).await }
     });
 
-    if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
+    let connection = http1::Builder::new().serve_connection(io, svc);
+    if let Err(e) = crate::platform::shutdown::global().drive(connection).await {
         debug!(error = %e, "HTTPS proxy connection closed");
     }
 }
@@ -384,7 +392,10 @@ pub async fn serve_port_proxy(
     };
     info!(port, "port proxy: listening");
     loop {
-        let (stream, _) = match listener.accept().await {
+        let (stream, _) = match tokio::select! {
+            accepted = listener.accept() => accepted,
+            () = crate::platform::shutdown::global().requested() => break,
+        } {
             Ok(s) => s,
             Err(e) => {
                 warn!(port, error = %e, "port proxy: accept error");
