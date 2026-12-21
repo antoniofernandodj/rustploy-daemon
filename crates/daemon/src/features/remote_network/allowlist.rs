@@ -29,6 +29,9 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::JobList { .. }
         | Command::DeployEngineStatus
         | Command::GitProviderList
+        // A Infra do outro servidor (nomes, produto, estado e a que projetos serve; nenhum valor): a
+        // pasta "Infra" da Rede, só leitura.
+        | Command::InfraList
         | Command::SecretsPublicKey => Ok(()),
         // O pacote **sem valores** (só os nomes `${CHAVE}`): é o "Exportar para cá".
         Command::ServiceExport {
@@ -200,7 +203,6 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::SharedAccessList { .. }
         | Command::SharedAccessGrant { .. }
         | Command::SharedAccessRevoke { .. }
-        | Command::InfraList
         | Command::InfraCreate(_)
         | Command::InfraAdoptPlan { .. }
         | Command::InfraAdopt { .. }
@@ -259,6 +261,17 @@ mod tests {
                 on_exists: SecretOnExists::Keep,
             })
             .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_lista_da_infra_passa_mas_criar_nela_nao() {
+        assert!(check(&Command::InfraList).is_ok());
+        assert!(
+            check(&Command::InfraRelease {
+                service_id: "s".into()
+            })
+            .is_err()
         );
     }
 

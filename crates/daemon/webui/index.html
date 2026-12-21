@@ -903,6 +903,7 @@
           <button class="btn btn--ghost btn--xs" type="button" x-show="networkServerId" @click="up()" x-t>← Voltar</button>
           <text class="u-label-cap" x-text="breadcrumb"></text>
           <column class="u-grow"></column>
+          <button class="btn btn--ghost btn--xs" type="button" @click="store.openImportWin({})" x-t>Importar de outro servidor…</button>
           <button class="btn btn--ghost btn--xs" type="button" @click="store.openRemoteLinkWin({})" x-t>Conectar serviço remoto</button>
           <button class="btn btn--ghost btn--xs" type="button" @click="store.nav('settings'); store.settingsTab = 'servers'" x-t>Gerenciar servidores</button>
         </row>
@@ -922,12 +923,30 @@
               </button>
             </template>
           </column>
-          <column class="volumes-list" x-show="networkServerId && !networkProjectId">
-            <text class="u-muted" x-show="!networkLoading && networkProjects.length === 0" x-t>Nenhum projeto neste servidor.</text>
+          <column class="volumes-list" x-show="networkServerId && !networkProjectId && !networkInfraOpen">
+            <text class="u-muted" x-show="!networkLoading && networkProjects.length === 0 && networkInfra === null" x-t>Nenhum projeto neste servidor.</text>
             <template x-for="project in networkProjects" :key="project.id">
               <button type="button" class="environments__pair network__row" @click="openProject(project.id)">
                 <text class="env__key" x-text="'📁 ' + project.name"></text>
               </button>
+            </template>
+            <!-- A Infra de lá, como a pasta de sistema Infra da GUI (só leitura). -->
+            <button type="button" class="environments__pair network__row" x-show="networkInfra !== null" @click="networkInfraOpen = true">
+              <row class="environments__pair-head">
+                <text class="env__key">🗄 Infra</text>
+                <text class="u-muted" x-text="networkInfra ? networkInfra.length + ' ' + $t('item(ns)') : ''"></text>
+              </row>
+            </button>
+          </column>
+          <column class="volumes-list" x-show="networkServerId && networkInfraOpen && !networkProjectId">
+            <text class="u-muted" x-t>Só leitura: estes itens se gerenciam no servidor dele.</text>
+            <text class="u-muted" x-show="infraRows.length === 0" x-t>Nenhum item na Infra deste servidor.</text>
+            <template x-for="row in infraRows" :key="row.id">
+              <row class="environments__pair">
+                <text class="env__key" x-text="'🛢 ' + row.name"></text>
+                <text class="u-muted" x-text="row.product + ' · ' + row.category"></text>
+                <text class="u-muted" x-text="row.status"></text>
+              </row>
             </template>
           </column>
           <column class="volumes-list" x-show="networkProjectId && !networkService">
@@ -969,86 +988,35 @@
               </row>
             </column>
           </template>
-          <!-- Importar variáveis e secrets daqui para um projeto ou serviço deste servidor
-               (o mesmo assistente da GUI: components/remote_env_import, com a origem dada). -->
-          <column class="remote-import" x-show="importOrigin" x-data="remoteEnvImport('remote')" x-effect="(importOrigin && importOrigin.label); closeImport()">
-            <row x-show="!importOpen">
-              <button class="btn btn--ghost" type="button" :disabled="offline" @click="openImport(importOrigin)" x-t>Importar variáveis e secrets para…</button>
+          <!-- Variáveis e secrets do projeto/serviço remoto aberto (só leitura), com "Importar…". -->
+          <column class="form-panel" x-show="networkProjectId">
+            <row class="env__head">
+              <text class="u-label-cap" x-t>VARIÁVEIS E SECRETS</text>
+              <column class="u-grow"></column>
+              <button class="btn btn--ghost btn--xs" type="button" @click="chooseAllRemoteEnv(true)" x-t>Marcar tudo</button>
+              <button class="btn btn--ghost btn--xs" type="button" @click="chooseAllRemoteEnv(false)" x-t>Desmarcar tudo</button>
             </row>
-            <column class="remote-import__panel" x-show="importOpen">
-              <row class="remote-import__head">
-                <text class="remote-import__title" x-t>Importar variáveis e secrets para…</text>
-                <span style="flex:1"></span>
-                <button class="btn btn--ghost" type="button" @click="closeImport()">✕</button>
-              </row>
-              <template x-if="importStep === 'source'">
-                <column style="gap:10px">
-                  <text class="remote-import__label" x-t>De onde (um servidor da Rede)</text>
-                  <text x-text="importFrom && importFrom.label"></text>
-                  <text class="remote-import__label" x-t>Para onde (um projeto ou serviço deste servidor)</text>
-                  <row class="remote-import__fields">
-                    <select class="form-select" x-model="importDestProjectId" @change="pickImportDestProject()">
-                      <option value="" x-t>Projeto</option>
-                      <template x-for="project in importLocalProjects" :key="project.id"><option :value="project.id" x-text="project.name" :selected="project.id === importDestProjectId"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importDestServiceId">
-                      <option value="" x-t>(o projeto inteiro)</option>
-                      <template x-for="service in importLocalServices" :key="service.id"><option :value="service.id" x-text="service.name" :selected="service.id === importDestServiceId"></option></template>
-                    </select>
-                  </row>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--primary" type="button" @click="loadImportPlan()" x-t>Ver o que dá para trazer</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'choose'">
-                <column style="gap:8px">
-                  <row class="remote-import__actions">
-                    <span style="flex:1"></span>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(true)" x-t>Marcar tudo</button>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(false)" x-t>Desmarcar tudo</button>
-                  </row>
-                  <text class="remote-import__label" x-t>Variáveis</text>
-                  <text class="u-muted" x-show="!importVariables.length" x-t>Nenhuma variável na origem.</text>
-                  <template x-for="row in importVariables" :key="row.key">
-                    <label class="remote-import__row">
-                      <input type="checkbox" :checked="row.chosen" @change="toggleImportVariable(row, $event.target.checked)" />
-                      <span class="u-mono" x-text="row.key"></span>
-                      <span class="remote-import__value" x-text="row.valueLabel"></span>
-                      <span class="remote-import__here" x-text="row.hereLabel"></span>
-                    </label>
-                  </template>
-                  <text class="remote-import__label" x-t>Secrets (o valor viaja cifrado, entre os servidores)</text>
-                  <text class="u-muted" x-show="!importSecrets.length" x-t>Nenhum secret na origem.</text>
-                  <template x-for="row in importSecrets" :key="row.name">
-                    <label class="remote-import__row">
-                      <input type="checkbox" x-model="row.chosen" />
-                      <span class="u-mono" x-text="row.name"></span>
-                      <span class="remote-import__value" x-text="row.scopeLabel"></span>
-                      <span class="remote-import__here" x-text="row.existsHere ? $t('já existe aqui') : ''"></span>
-                    </label>
-                  </template>
-                  <label class="remote-import__row">
-                    <input type="checkbox" x-model="importReplace" />
-                    <span x-t>Substituir o que já existe aqui (sem marcar, fica como está)</span>
-                  </label>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Voltar</button>
-                    <button class="btn btn--primary" type="button" @click="runImport()" x-t>Importar</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'done'">
-                <column style="gap:6px">
-                  <template x-for="line in importResult" :key="line"><text class="remote-import__result" x-text="line"></text></template>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Importar mais</button>
-                    <button class="btn btn--primary" type="button" @click="closeImport()" x-t>Fechar</button>
-                  </row>
-                </column>
-              </template>
-              <text class="remote-import__problem" x-show="importProblem" x-text="importProblem"></text>
-            </column>
+            <text class="u-muted" x-t>Marque o que trazer e use Importar. O valor dos secrets nunca é mostrado.</text>
+            <text class="u-label-cap" x-t>Variáveis</text>
+            <text class="u-muted" x-show="!networkEnvRows.length" x-t>Nenhuma variável na origem.</text>
+            <template x-for="row in networkEnvRows" :key="row.key">
+              <label class="remote-import__row">
+                <input type="checkbox" x-model="row.chosen" />
+                <span class="u-mono" x-text="row.key"></span>
+                <span class="remote-import__value" x-text="row.valueLabel"></span>
+              </label>
+            </template>
+            <text class="u-label-cap">Secrets</text>
+            <text class="u-muted" x-show="!networkSecretRows.length" x-t>Nenhum secret na origem.</text>
+            <template x-for="row in networkSecretRows" :key="row.name">
+              <label class="remote-import__row">
+                <input type="checkbox" x-model="row.chosen" />
+                <span class="u-mono" x-text="row.name"></span>
+              </label>
+            </template>
+            <row class="form-panel__actions">
+              <button class="btn btn--primary" type="button" :disabled="offline" @click="importSelected()" x-t>Importar variáveis e secrets para…</button>
+            </row>
           </column>
         </column>
       </column>
@@ -3235,100 +3203,6 @@
 
         <!-- Variáveis do projeto -->
         <column class="env" x-show="projectTab === 'env'">
-          <!-- Importar de outro servidor (o mesmo assistente da GUI: components/remote_env_import). -->
-          <column class="remote-import" x-data="remoteEnvImport('project')">
-            <row x-show="!importOpen">
-              <button class="btn btn--ghost" type="button" @click="openImport()" x-t>Importar de outro servidor…</button>
-            </row>
-            <column class="remote-import__panel" x-show="importOpen">
-              <row class="remote-import__head">
-                <text class="remote-import__title" x-t>Importar de outro servidor</text>
-                <span style="flex:1"></span>
-                <button class="btn btn--ghost" type="button" @click="closeImport()">✕</button>
-              </row>
-              <template x-if="importStep === 'source'">
-                <column style="gap:10px">
-                  <text class="remote-import__label" x-t>De onde (um servidor da Rede)</text>
-                  <text class="u-muted" x-show="!importServers.length" x-t>Nenhum servidor na Rede. Cadastre um em Rede para importar dele.</text>
-                  <row class="remote-import__fields">
-                    <select class="form-select" x-model="importServerId" @change="pickImportServer()">
-                      <option value="" x-t>Servidor</option>
-                      <template x-for="server in importServers" :key="server.id"><option :value="server.id" x-text="server.name"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importSourceProjectId" @change="pickImportSourceProject()">
-                      <option value="" x-t>Projeto</option>
-                      <template x-for="project in importProjects" :key="project.id"><option :value="project.id" x-text="project.name"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importSourceServiceId">
-                      <option value="" x-t>(o projeto inteiro)</option>
-                      <template x-for="service in importServices" :key="service.id"><option :value="service.id" x-text="service.name"></option></template>
-                    </select>
-                  </row>
-                  <text class="remote-import__label" x-t>Para onde (aqui)</text>
-                  <row class="remote-import__fields">
-                    <select class="form-select" x-model="importDestProjectId" @change="pickImportDestProject()">
-                      <option value="" x-t>Projeto</option>
-                      <template x-for="project in importLocalProjects" :key="project.id"><option :value="project.id" x-text="project.name" :selected="project.id === importDestProjectId"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importDestServiceId">
-                      <option value="" x-t>(o projeto inteiro)</option>
-                      <template x-for="service in importLocalServices" :key="service.id"><option :value="service.id" x-text="service.name" :selected="service.id === importDestServiceId"></option></template>
-                    </select>
-                  </row>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--primary" type="button" @click="loadImportPlan()" x-t>Ver o que dá para trazer</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'choose'">
-                <column style="gap:8px">
-                  <row class="remote-import__actions">
-                    <span style="flex:1"></span>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(true)" x-t>Marcar tudo</button>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(false)" x-t>Desmarcar tudo</button>
-                  </row>
-                  <text class="remote-import__label" x-t>Variáveis</text>
-                  <text class="u-muted" x-show="!importVariables.length" x-t>Nenhuma variável na origem.</text>
-                  <template x-for="row in importVariables" :key="row.key">
-                    <label class="remote-import__row">
-                      <input type="checkbox" :checked="row.chosen" @change="toggleImportVariable(row, $event.target.checked)" />
-                      <span class="u-mono" x-text="row.key"></span>
-                      <span class="remote-import__value" x-text="row.valueLabel"></span>
-                      <span class="remote-import__here" x-text="row.hereLabel"></span>
-                    </label>
-                  </template>
-                  <text class="remote-import__label" x-t>Secrets (o valor viaja cifrado, entre os servidores)</text>
-                  <text class="u-muted" x-show="!importSecrets.length" x-t>Nenhum secret na origem.</text>
-                  <template x-for="row in importSecrets" :key="row.name">
-                    <label class="remote-import__row">
-                      <input type="checkbox" x-model="row.chosen" />
-                      <span class="u-mono" x-text="row.name"></span>
-                      <span class="remote-import__value" x-text="row.scopeLabel"></span>
-                      <span class="remote-import__here" x-text="row.existsHere ? $t('já existe aqui') : ''"></span>
-                    </label>
-                  </template>
-                  <label class="remote-import__row">
-                    <input type="checkbox" x-model="importReplace" />
-                    <span x-t>Substituir o que já existe aqui (sem marcar, fica como está)</span>
-                  </label>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Voltar</button>
-                    <button class="btn btn--primary" type="button" @click="runImport()" x-t>Importar</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'done'">
-                <column style="gap:6px">
-                  <template x-for="line in importResult" :key="line"><text class="remote-import__result" x-text="line"></text></template>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Importar mais</button>
-                    <button class="btn btn--primary" type="button" @click="closeImport()" x-t>Fechar</button>
-                  </row>
-                </column>
-              </template>
-              <text class="remote-import__problem" x-show="importProblem" x-text="importProblem"></text>
-            </column>
-          </column>
           <!-- Ordem da GUI (shell/project_env.component.gv): cabeçalho, "mover para o
                serviço", form de adição (com o modo "usar secret") e a lista. -->
           <row class="env__head">
@@ -3426,100 +3300,6 @@
              avisos, o formulário (nome | valor | salvar numa linha só) e, só com
              algum secret na lista, "mover para o serviço" logo acima dela. -->
         <column class="env" x-show="projectTab === 'secrets'">
-          <!-- Importar de outro servidor (o mesmo assistente da GUI: components/remote_env_import). -->
-          <column class="remote-import" x-data="remoteEnvImport('project')">
-            <row x-show="!importOpen">
-              <button class="btn btn--ghost" type="button" @click="openImport()" x-t>Importar de outro servidor…</button>
-            </row>
-            <column class="remote-import__panel" x-show="importOpen">
-              <row class="remote-import__head">
-                <text class="remote-import__title" x-t>Importar de outro servidor</text>
-                <span style="flex:1"></span>
-                <button class="btn btn--ghost" type="button" @click="closeImport()">✕</button>
-              </row>
-              <template x-if="importStep === 'source'">
-                <column style="gap:10px">
-                  <text class="remote-import__label" x-t>De onde (um servidor da Rede)</text>
-                  <text class="u-muted" x-show="!importServers.length" x-t>Nenhum servidor na Rede. Cadastre um em Rede para importar dele.</text>
-                  <row class="remote-import__fields">
-                    <select class="form-select" x-model="importServerId" @change="pickImportServer()">
-                      <option value="" x-t>Servidor</option>
-                      <template x-for="server in importServers" :key="server.id"><option :value="server.id" x-text="server.name"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importSourceProjectId" @change="pickImportSourceProject()">
-                      <option value="" x-t>Projeto</option>
-                      <template x-for="project in importProjects" :key="project.id"><option :value="project.id" x-text="project.name"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importSourceServiceId">
-                      <option value="" x-t>(o projeto inteiro)</option>
-                      <template x-for="service in importServices" :key="service.id"><option :value="service.id" x-text="service.name"></option></template>
-                    </select>
-                  </row>
-                  <text class="remote-import__label" x-t>Para onde (aqui)</text>
-                  <row class="remote-import__fields">
-                    <select class="form-select" x-model="importDestProjectId" @change="pickImportDestProject()">
-                      <option value="" x-t>Projeto</option>
-                      <template x-for="project in importLocalProjects" :key="project.id"><option :value="project.id" x-text="project.name" :selected="project.id === importDestProjectId"></option></template>
-                    </select>
-                    <select class="form-select" x-model="importDestServiceId">
-                      <option value="" x-t>(o projeto inteiro)</option>
-                      <template x-for="service in importLocalServices" :key="service.id"><option :value="service.id" x-text="service.name" :selected="service.id === importDestServiceId"></option></template>
-                    </select>
-                  </row>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--primary" type="button" @click="loadImportPlan()" x-t>Ver o que dá para trazer</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'choose'">
-                <column style="gap:8px">
-                  <row class="remote-import__actions">
-                    <span style="flex:1"></span>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(true)" x-t>Marcar tudo</button>
-                    <button class="btn btn--ghost" type="button" @click="chooseAllImport(false)" x-t>Desmarcar tudo</button>
-                  </row>
-                  <text class="remote-import__label" x-t>Variáveis</text>
-                  <text class="u-muted" x-show="!importVariables.length" x-t>Nenhuma variável na origem.</text>
-                  <template x-for="row in importVariables" :key="row.key">
-                    <label class="remote-import__row">
-                      <input type="checkbox" :checked="row.chosen" @change="toggleImportVariable(row, $event.target.checked)" />
-                      <span class="u-mono" x-text="row.key"></span>
-                      <span class="remote-import__value" x-text="row.valueLabel"></span>
-                      <span class="remote-import__here" x-text="row.hereLabel"></span>
-                    </label>
-                  </template>
-                  <text class="remote-import__label" x-t>Secrets (o valor viaja cifrado, entre os servidores)</text>
-                  <text class="u-muted" x-show="!importSecrets.length" x-t>Nenhum secret na origem.</text>
-                  <template x-for="row in importSecrets" :key="row.name">
-                    <label class="remote-import__row">
-                      <input type="checkbox" x-model="row.chosen" />
-                      <span class="u-mono" x-text="row.name"></span>
-                      <span class="remote-import__value" x-text="row.scopeLabel"></span>
-                      <span class="remote-import__here" x-text="row.existsHere ? $t('já existe aqui') : ''"></span>
-                    </label>
-                  </template>
-                  <label class="remote-import__row">
-                    <input type="checkbox" x-model="importReplace" />
-                    <span x-t>Substituir o que já existe aqui (sem marcar, fica como está)</span>
-                  </label>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Voltar</button>
-                    <button class="btn btn--primary" type="button" @click="runImport()" x-t>Importar</button>
-                  </row>
-                </column>
-              </template>
-              <template x-if="importStep === 'done'">
-                <column style="gap:6px">
-                  <template x-for="line in importResult" :key="line"><text class="remote-import__result" x-text="line"></text></template>
-                  <row class="remote-import__actions">
-                    <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Importar mais</button>
-                    <button class="btn btn--primary" type="button" @click="closeImport()" x-t>Fechar</button>
-                  </row>
-                </column>
-              </template>
-              <text class="remote-import__problem" x-show="importProblem" x-text="importProblem"></text>
-            </column>
-          </column>
           <column class="prose">
             <text class="u-muted-grow" x-t>Valores sensíveis (tokens, senhas, chaves de API) cifrados com a chave do servidor. Para ver um valor use o botão 👁 (o acesso fica registrado na auditoria); para trocá-lo, salve um novo com o mesmo nome.</text>
             <text class="u-muted-grow" x-t>Para usar num serviço: na aba Variáveis, ligue "usar secret" e escolha o nome; ou escreva &lt;secret:NOME&gt; (ou secret:NOME) como valor, no editor .env do projeto ou do serviço. Para clonar um repositório Git privado, use o nome do secret puro, sem prefixo, no campo Credentials da aba General do serviço.</text>
@@ -4207,6 +3987,123 @@
         </column>
       </column>
 
+      <!-- ── Janela: importar variáveis e secrets de outro servidor (screens/network.js) ── -->
+      <column class="modal__backdrop" x-data="remoteEnvImport" x-show="$store.app.importWin">
+        <column class="modal__box" x-win="'env_import'" data-w="720" data-h="640">
+          <row class="modal__head">
+            <text class="u-label-cap" x-t>IMPORTAR DE OUTRO SERVIDOR</text>
+            <button class="btn btn--ghost" type="button" @click="closeImport()" x-t>Fechar</button>
+          </row>
+          <column class="modal__body" style="gap:12px">
+            <text class="u-muted" x-t>Traga variáveis e secrets de um projeto ou serviço de outro servidor da Rede.</text>
+            <row class="remote-import__steps">
+              <text :class="importStepNumber === 1 ? 'remote-import__step remote-import__step--on' : 'remote-import__step'" x-t>1 · De onde</text>
+              <text class="u-muted">›</text>
+              <text :class="importStepNumber === 2 ? 'remote-import__step remote-import__step--on' : 'remote-import__step'" x-t>2 · Para onde</text>
+              <text class="u-muted">›</text>
+              <text :class="importStepNumber === 3 ? 'remote-import__step remote-import__step--on' : 'remote-import__step'" x-t>3 · O quê</text>
+              <text class="u-muted">›</text>
+              <text :class="importStepNumber === 4 ? 'remote-import__step remote-import__step--on' : 'remote-import__step'" x-t>4 · Resumo</text>
+            </row>
+            <template x-if="importStep === 'source'">
+              <column style="gap:10px">
+                <text class="u-muted" x-t>Escolha o servidor da Rede, o projeto e, se quiser só um serviço, o serviço.</text>
+                <text class="u-muted" x-show="!importServers.length" x-t>Nenhum servidor na Rede. Cadastre um em Rede para importar dele.</text>
+                <text class="remote-import__label" x-t>Servidor</text>
+                <select class="form-select" x-model="importServerId" @change="pickImportServer()">
+                  <option value="" x-t>Servidor</option>
+                  <template x-for="server in importServers" :key="server.id"><option :value="server.id" x-text="server.name"></option></template>
+                </select>
+                <text class="remote-import__label" x-t>Projeto</text>
+                <select class="form-select" x-model="importSourceProjectId" @change="pickImportSourceProject()">
+                  <option value="" x-t>Projeto</option>
+                  <template x-for="project in importProjects" :key="project.id"><option :value="project.id" x-text="project.name"></option></template>
+                </select>
+                <text class="remote-import__label" x-t>Serviço (opcional)</text>
+                <select class="form-select" x-model="importSourceServiceId">
+                  <option value="" x-t>(o projeto inteiro)</option>
+                  <template x-for="service in importServices" :key="service.id"><option :value="service.id" x-text="service.name"></option></template>
+                </select>
+                <row class="remote-import__actions">
+                  <button class="btn btn--ghost" type="button" @click="closeImport()" x-t>Cancelar</button>
+                  <button class="btn btn--primary" type="button" @click="toImportDestination()" x-t>Avançar</button>
+                </row>
+              </column>
+            </template>
+            <template x-if="importStep === 'destination'">
+              <column style="gap:10px">
+                <text class="remote-import__label" x-t>De onde (um servidor da Rede)</text>
+                <text x-text="importLabel"></text>
+                <text class="u-muted" x-t>Escolha o projeto daqui e, se for o caso, um serviço dele: as variáveis vão para o serviço em vez de ir para o projeto.</text>
+                <text class="remote-import__label" x-t>Projeto</text>
+                <select class="form-select" x-model="importDestProjectId" @change="pickImportDestProject()">
+                  <option value="" x-t>Projeto</option>
+                  <template x-for="project in importLocalProjects" :key="project.id"><option :value="project.id" x-text="project.name"></option></template>
+                </select>
+                <text class="remote-import__label" x-t>Serviço (opcional)</text>
+                <select class="form-select" x-model="importDestServiceId">
+                  <option value="" x-t>(o projeto inteiro)</option>
+                  <template x-for="service in importLocalServices" :key="service.id"><option :value="service.id" x-text="service.name"></option></template>
+                </select>
+                <row class="remote-import__actions">
+                  <button class="btn btn--ghost" type="button" x-show="!importFixed" @click="importBack()" x-t>Voltar</button>
+                  <button class="btn btn--ghost" type="button" @click="closeImport()" x-t>Cancelar</button>
+                  <button class="btn btn--primary" type="button" @click="loadImportPlan()" x-t>Ver o que dá para trazer</button>
+                </row>
+              </column>
+            </template>
+            <template x-if="importStep === 'choose'">
+              <column style="gap:8px">
+                <row class="remote-import__actions">
+                  <span style="flex:1"></span>
+                  <button class="btn btn--ghost" type="button" @click="chooseAllImport(true)" x-t>Marcar tudo</button>
+                  <button class="btn btn--ghost" type="button" @click="chooseAllImport(false)" x-t>Desmarcar tudo</button>
+                </row>
+                <text class="remote-import__label" x-t>Variáveis</text>
+                <text class="u-muted" x-show="!importVariables.length" x-t>Nenhuma variável na origem.</text>
+                <template x-for="row in importVariables" :key="row.key">
+                  <label class="remote-import__row">
+                    <input type="checkbox" :checked="row.chosen" @change="toggleImportVariable(row, $event.target.checked)" />
+                    <span class="u-mono" x-text="row.key"></span>
+                    <span class="remote-import__value" x-text="row.valueLabel"></span>
+                    <span class="remote-import__here" x-text="row.hereLabel"></span>
+                  </label>
+                </template>
+                <text class="remote-import__label" x-t>Secrets (o valor viaja cifrado, entre os servidores)</text>
+                <text class="u-muted" x-show="!importSecrets.length" x-t>Nenhum secret na origem.</text>
+                <template x-for="row in importSecrets" :key="row.name">
+                  <label class="remote-import__row">
+                    <input type="checkbox" x-model="row.chosen" />
+                    <span class="u-mono" x-text="row.name"></span>
+                    <span class="remote-import__value" x-text="row.scopeLabel"></span>
+                    <span class="remote-import__here" x-text="row.existsHere ? $t('já existe aqui') : ''"></span>
+                  </label>
+                </template>
+                <label class="remote-import__row">
+                  <input type="checkbox" x-model="importReplace" />
+                  <span x-t>Substituir o que já existe aqui (sem marcar, fica como está)</span>
+                </label>
+                <row class="remote-import__actions">
+                  <button class="btn btn--ghost" type="button" @click="importBack()" x-t>Voltar</button>
+                  <button class="btn btn--ghost" type="button" @click="closeImport()" x-t>Cancelar</button>
+                  <button class="btn btn--primary" type="button" @click="runImport()" x-t>Importar</button>
+                </row>
+              </column>
+            </template>
+            <template x-if="importStep === 'done'">
+              <column style="gap:6px">
+                <template x-for="line in importResult" :key="line"><text class="remote-import__result" x-text="line"></text></template>
+                <row class="remote-import__actions">
+                  <button class="btn btn--ghost" type="button" @click="importBack()" x-t>Importar mais</button>
+                  <button class="btn btn--primary" type="button" @click="closeImport()" x-t>Fechar</button>
+                </row>
+              </column>
+            </template>
+            <text class="remote-import__problem" x-show="importProblem" x-text="importProblem"></text>
+          </column>
+        </column>
+      </column>
+
       <!-- ── Janela: conectar serviço remoto (screens/network.js) ───────────── -->
       <column class="modal__backdrop" x-data="remoteLinkWindow" x-show="$store.app.remoteLinkWin">
         <column class="modal__box" x-win="'remote_link'" data-w="680" data-h="720">
@@ -4890,100 +4787,6 @@
 
             <!-- Environment -->
             <column class="env" x-show="store.serviceTab === 'environment'">
-              <!-- Importar de outro servidor (o mesmo assistente da GUI: components/remote_env_import). -->
-              <column class="remote-import" x-data="remoteEnvImport('service')" @rustploy-env-imported.window="loadServiceSecrets()">
-                <row x-show="!importOpen">
-                  <button class="btn btn--ghost" type="button" @click="openImport()" x-t>Importar de outro servidor…</button>
-                </row>
-                <column class="remote-import__panel" x-show="importOpen">
-                  <row class="remote-import__head">
-                    <text class="remote-import__title" x-t>Importar de outro servidor</text>
-                    <span style="flex:1"></span>
-                    <button class="btn btn--ghost" type="button" @click="closeImport()">✕</button>
-                  </row>
-                  <template x-if="importStep === 'source'">
-                    <column style="gap:10px">
-                      <text class="remote-import__label" x-t>De onde (um servidor da Rede)</text>
-                      <text class="u-muted" x-show="!importServers.length" x-t>Nenhum servidor na Rede. Cadastre um em Rede para importar dele.</text>
-                      <row class="remote-import__fields">
-                        <select class="form-select" x-model="importServerId" @change="pickImportServer()">
-                          <option value="" x-t>Servidor</option>
-                          <template x-for="server in importServers" :key="server.id"><option :value="server.id" x-text="server.name"></option></template>
-                        </select>
-                        <select class="form-select" x-model="importSourceProjectId" @change="pickImportSourceProject()">
-                          <option value="" x-t>Projeto</option>
-                          <template x-for="project in importProjects" :key="project.id"><option :value="project.id" x-text="project.name"></option></template>
-                        </select>
-                        <select class="form-select" x-model="importSourceServiceId">
-                          <option value="" x-t>(o projeto inteiro)</option>
-                          <template x-for="service in importServices" :key="service.id"><option :value="service.id" x-text="service.name"></option></template>
-                        </select>
-                      </row>
-                      <text class="remote-import__label" x-t>Para onde (aqui)</text>
-                      <row class="remote-import__fields">
-                        <select class="form-select" x-model="importDestProjectId" @change="pickImportDestProject()">
-                          <option value="" x-t>Projeto</option>
-                          <template x-for="project in importLocalProjects" :key="project.id"><option :value="project.id" x-text="project.name" :selected="project.id === importDestProjectId"></option></template>
-                        </select>
-                        <select class="form-select" x-model="importDestServiceId">
-                          <option value="" x-t>(o projeto inteiro)</option>
-                          <template x-for="service in importLocalServices" :key="service.id"><option :value="service.id" x-text="service.name" :selected="service.id === importDestServiceId"></option></template>
-                        </select>
-                      </row>
-                      <row class="remote-import__actions">
-                        <button class="btn btn--primary" type="button" @click="loadImportPlan()" x-t>Ver o que dá para trazer</button>
-                      </row>
-                    </column>
-                  </template>
-                  <template x-if="importStep === 'choose'">
-                    <column style="gap:8px">
-                      <row class="remote-import__actions">
-                        <span style="flex:1"></span>
-                        <button class="btn btn--ghost" type="button" @click="chooseAllImport(true)" x-t>Marcar tudo</button>
-                        <button class="btn btn--ghost" type="button" @click="chooseAllImport(false)" x-t>Desmarcar tudo</button>
-                      </row>
-                      <text class="remote-import__label" x-t>Variáveis</text>
-                      <text class="u-muted" x-show="!importVariables.length" x-t>Nenhuma variável na origem.</text>
-                      <template x-for="row in importVariables" :key="row.key">
-                        <label class="remote-import__row">
-                          <input type="checkbox" :checked="row.chosen" @change="toggleImportVariable(row, $event.target.checked)" />
-                          <span class="u-mono" x-text="row.key"></span>
-                          <span class="remote-import__value" x-text="row.valueLabel"></span>
-                          <span class="remote-import__here" x-text="row.hereLabel"></span>
-                        </label>
-                      </template>
-                      <text class="remote-import__label" x-t>Secrets (o valor viaja cifrado, entre os servidores)</text>
-                      <text class="u-muted" x-show="!importSecrets.length" x-t>Nenhum secret na origem.</text>
-                      <template x-for="row in importSecrets" :key="row.name">
-                        <label class="remote-import__row">
-                          <input type="checkbox" x-model="row.chosen" />
-                          <span class="u-mono" x-text="row.name"></span>
-                          <span class="remote-import__value" x-text="row.scopeLabel"></span>
-                          <span class="remote-import__here" x-text="row.existsHere ? $t('já existe aqui') : ''"></span>
-                        </label>
-                      </template>
-                      <label class="remote-import__row">
-                        <input type="checkbox" x-model="importReplace" />
-                        <span x-t>Substituir o que já existe aqui (sem marcar, fica como está)</span>
-                      </label>
-                      <row class="remote-import__actions">
-                        <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Voltar</button>
-                        <button class="btn btn--primary" type="button" @click="runImport()" x-t>Importar</button>
-                      </row>
-                    </column>
-                  </template>
-                  <template x-if="importStep === 'done'">
-                    <column style="gap:6px">
-                      <template x-for="line in importResult" :key="line"><text class="remote-import__result" x-text="line"></text></template>
-                      <row class="remote-import__actions">
-                        <button class="btn btn--ghost" type="button" @click="importStep = 'source'" x-t>Importar mais</button>
-                        <button class="btn btn--primary" type="button" @click="closeImport()" x-t>Fechar</button>
-                      </row>
-                    </column>
-                  </template>
-                  <text class="remote-import__problem" x-show="importProblem" x-text="importProblem"></text>
-                </column>
-              </column>
               <row class="env__head">
                 <text class="u-muted-grow" x-text="(svc ? svc.spec.env_vars.length : 0) + $t(' variável(eis)')"></text>
                 <button class="btn btn--export" type="button" @click="openEnvText()" x-show="!envTextOpen">.env</button>

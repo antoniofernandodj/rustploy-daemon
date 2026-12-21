@@ -153,11 +153,17 @@ document.addEventListener("alpine:init", () => {
     networkServerId: "",
     networkProjectId: "",
     networkProjects: [],
+    // A Infra do servidor aberto (InfraList), como a pasta Infra da GUI; null se o servidor não respondeu.
+    networkInfra: null,
+    networkInfraOpen: false,
     networkServices: [],
     networkService: null,
     networkLoading: false,
     networkError: "",
     networkImportProjectId: "",
+    // As variáveis e os nomes dos secrets do projeto/serviço remoto aberto, com caixa de marcar (só leitura).
+    networkEnvRows: [],
+    networkSecretRows: [],
 
     init() {
       this.$watch(() => this.store.view, (view) => {
@@ -189,19 +195,10 @@ document.addEventListener("alpine:init", () => {
     get breadcrumb() {
       const parts = [t("Rede")];
       if (this.server) parts.push(this.server.name);
+      if (this.networkInfraOpen) parts.push("Infra");
       if (this.project) parts.push(this.project.name);
       if (this.networkService) parts.push(this.networkService.spec.name);
       return parts.join("  ›  ");
-    },
-    /** A origem do assistente "Importar para…": o projeto ou serviço aberto. */
-    get importOrigin() {
-      if (!this.server || !this.networkProjectId) return null;
-      return {
-        serverId: this.networkServerId,
-        projectId: this.networkProjectId,
-        serviceId: this.networkService ? this.networkService.id : "",
-        label: this.breadcrumb.split("  ›  ").slice(1).join("  ›  "),
-      };
     },
     get serviceRows() {
       return this.networkServices.map((service) => ({
@@ -238,8 +235,33 @@ document.addEventListener("alpine:init", () => {
       this.networkProjectId = "";
       this.networkService = null;
       this.networkServices = [];
+      this.networkInfra = null;
+      this.networkInfraOpen = false;
       const projectsResponse = await this.load("projects", () => remoteRpc(this.store.api, remoteServerId, "ProjectList"));
-      this.networkProjects = ((projectsResponse.ok && projectsResponse.value?.Projects) || []).filter((project) => !project.infra_host);
+      const projects = (projectsResponse.ok && projectsResponse.value?.Projects) || [];
+      // O hospedeiro da Infra de lá não é projeto de ninguém: vira a pasta Infra, como na GUI. Em servidor
+      // antigo (sem a marca) é o projeto que só tem itens da Infra; com outro serviço dentro, continua à vista.
+      const visible = [];
+      for (const project of projects) {
+        if (project.infra_host) continue;
+        const servicesResponse = await remoteRpc(this.store.api, remoteServerId, { ServiceList: { project_id: project.id } });
+        const services = (servicesResponse.ok && servicesResponse.value?.Services) || [];
+        const onlyInfra = services.length > 0 && services.every((record) => record.spec?.shared?.infra === true);
+        if (!onlyInfra) visible.push(project);
+      }
+      this.networkProjects = visible;
+      const infraResponse = await remoteRpc(this.store.api, remoteServerId, "InfraList");
+      this.networkInfra = infraResponse.ok ? infraResponse.value?.Infra || [] : null;
+    },
+
+    get infraRows() {
+      return (this.networkInfra || []).map((item) => ({
+        id: item.service_id,
+        name: item.name,
+        product: item.product,
+        category: item.category,
+        status: item.status,
+      }));
     },
 
     async openProject(projectId) {
@@ -248,6 +270,7 @@ document.addEventListener("alpine:init", () => {
       const servicesResponse = await this.load("services", () =>
         remoteRpc(this.store.api, this.networkServerId, { ServiceList: { project_id: projectId } }));
       this.networkServices = (servicesResponse.ok && servicesResponse.value?.Services) || [];
+      await this.loadRemoteEnv();
     },
 
     async openService(serviceId) {
@@ -255,10 +278,45 @@ document.addEventListener("alpine:init", () => {
         remoteRpc(this.store.api, this.networkServerId, { ServiceGet: { id: serviceId } }));
       this.networkService = (serviceResponse.ok && serviceResponse.value?.Service) || null;
       this.networkImportProjectId = this.store.selectedProjectId || this.localProjects[0]?.id || "";
+      await this.loadRemoteEnv();
+    },
+
+    /** As variáveis e os nomes dos secrets do que está aberto (o valor de um secret nunca vem). */
+    async loadRemoteEnv() {
+      const service = this.networkService;
+      const envVars = service ? service.spec.env_vars || [] : this.project?.env_vars || [];
+      this.networkEnvRows = envVars.map((envVar) => ({
+        key: envVar.key,
+        valueLabel: envVar.value?.Secret ? "secret: " + envVar.value.Secret : envVar.value?.Plain ?? "",
+        chosen: false,
+      }));
+      this.networkSecretRows = [];
+      if (!this.networkProjectId) return;
+      const secretsResponse = await remoteRpc(this.store.api, this.networkServerId, {
+        SecretList: { project_id: this.networkProjectId, ...(service ? { service_id: service.id } : {}) },
+      });
+      const names = (secretsResponse.ok && secretsResponse.value?.SecretNames) || [];
+      this.networkSecretRows = [...names].sort().map((name) => ({ name, chosen: false }));
+    },
+    chooseAllRemoteEnv(chosen) {
+      for (const row of this.networkEnvRows) row.chosen = chosen;
+      for (const row of this.networkSecretRows) row.chosen = chosen;
+    },
+    /** "Importar…": abre o assistente com este item como origem e o que foi marcado. */
+    importSelected() {
+      this.store.openImportWin({
+        serverId: this.networkServerId,
+        projectId: this.networkProjectId,
+        serviceId: this.networkService ? this.networkService.id : "",
+        label: this.breadcrumb.split("  ›  ").slice(1).join("  ›  "),
+        variables: this.networkEnvRows.filter((row) => row.chosen).map((row) => row.key),
+        secrets: this.networkSecretRows.filter((row) => row.chosen).map((row) => row.name),
+      });
     },
 
     up() {
-      if (this.networkService) this.networkService = null;
+      if (this.networkInfraOpen) this.networkInfraOpen = false;
+      else if (this.networkService) this.networkService = null;
       else if (this.networkProjectId) this.networkProjectId = "";
       else this.networkServerId = "";
     },
@@ -328,17 +386,20 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
-  // ── Importar de outro servidor (Variáveis/Secrets do projeto, Ambiente do serviço) ──
-  // O mesmo assistente da GUI (components/remote_env_import): de onde (servidor da
-  // Rede, projeto, serviço opcional) → o que trazer → resumo. Prévia por
-  // `RemoteEnvImportPlan`, gravação por `RemoteEnvImport`; o valor dos secrets vai
-  // selado de servidor para servidor. docs/plano-importar-env-e-secrets-entre-servidores.md.
-  Alpine.data("remoteEnvImport", (scope) => ({
+  // ── Importar de outro servidor (modal) ────────────────────────────────
+  // O assistente da GUI (components/remote_env_import), em quatro passos: De onde → Para onde → O quê →
+  // Resumo. Abre pelo botão "Importar de outro servidor…" da tela Rede (começa em "De onde") e pelas
+  // listas de variáveis/secrets de um projeto ou serviço de outro servidor (a origem vem dada e começa em
+  // "Para onde", com o que foi marcado). Prévia por `RemoteEnvImportPlan`, gravação por `RemoteEnvImport`;
+  // o valor dos secrets vai selado de servidor para servidor.
+  // docs/plano-importar-env-e-secrets-entre-servidores.md.
+  Alpine.data("remoteEnvImport", () => ({
     get store() {
       return Alpine.store("app");
     },
-    importOpen: false,
     importStep: "source",
+    importFixed: false,
+    importLabel: "",
     importProblem: "",
     importServers: [],
     importServerId: "",
@@ -348,13 +409,22 @@ document.addEventListener("alpine:init", () => {
     importSourceServiceId: "",
     importDestProjectId: "",
     importDestServiceId: "",
+    importPreVariables: [],
+    importPreSecrets: [],
     importVariables: [],
     importSecrets: [],
     importReplace: false,
     importResult: [],
 
+    init() {
+      this.$watch("$store.app.importWin", (win) => (win ? this.start(win) : null));
+    },
+
+    get importStepNumber() {
+      return { source: 1, destination: 2, choose: 3, done: 4 }[this.importStep];
+    },
     get importLocalProjects() {
-      return (this.store.snap?.projects || []).map((project) => ({ id: project.id, name: project.name }));
+      return (this.store.snap?.projects || []).filter((project) => !project.infra_host).map((project) => ({ id: project.id, name: project.name }));
     },
     get importLocalServices() {
       return (this.store.snap?.services || [])
@@ -373,42 +443,39 @@ document.addEventListener("alpine:init", () => {
       return location;
     },
 
-    // `from` (só no painel de outro servidor): { serverId, projectId, serviceId, label }.
-    // A origem vem dada e a pessoa só escolhe para onde trazer.
-    importFrom: null,
-
-    async openImport(from) {
-      this.importFrom = from && from.serverId ? from : null;
-      this.importStep = "source";
+    async start(win) {
       this.importProblem = "";
       this.importVariables = [];
       this.importSecrets = [];
       this.importResult = [];
       this.importReplace = false;
-      if (this.importFrom) {
-        this.importServerId = this.importFrom.serverId;
-        this.importSourceProjectId = this.importFrom.projectId;
-        this.importSourceServiceId = this.importFrom.serviceId || "";
-        this.importDestProjectId = "";
-        this.importDestServiceId = "";
-        this.importOpen = true;
+      this.importDestProjectId = "";
+      this.importDestServiceId = "";
+      this.importPreVariables = win.variables || [];
+      this.importPreSecrets = win.secrets || [];
+      if (win.serverId) {
+        // Aberto numa lista de outro servidor: a origem é dele, falta dizer para onde.
+        this.importFixed = true;
+        this.importServerId = win.serverId;
+        this.importSourceProjectId = win.projectId || "";
+        this.importSourceServiceId = win.serviceId || "";
+        this.importLabel = win.label || "";
+        this.importStep = "destination";
         return;
       }
-      if (scope === "service") {
-        this.importDestServiceId = this.store.selectedServiceId || "";
-        const entry = (this.store.snap?.services || []).find((item) => item.service.id === this.importDestServiceId);
-        this.importDestProjectId = entry ? entry.service.spec.project_id : "";
-      } else {
-        this.importDestProjectId = this.store.selectedProjectId || "";
-        this.importDestServiceId = "";
-      }
-      this.importOpen = true;
+      this.importFixed = false;
+      this.importStep = "source";
+      this.importServerId = "";
+      this.importSourceProjectId = "";
+      this.importSourceServiceId = "";
+      this.importProjects = [];
+      this.importServices = [];
       const listResponse = await this.store.api.rpcChecked("RemoteServerList");
       this.importServers = listResponse.ok ? listResponse.value?.RemoteServers || [] : [];
       if (!listResponse.ok) this.importProblem = listResponse.error || "";
     },
     closeImport() {
-      this.importOpen = false;
+      this.store.importWin = null;
     },
     async pickImportServer() {
       this.importProjects = [];
@@ -441,6 +508,22 @@ document.addEventListener("alpine:init", () => {
     pickImportDestProject() {
       this.importDestServiceId = "";
     },
+    toImportDestination() {
+      if (!this.importServerId || !this.importSourceProjectId) {
+        this.importProblem = t("escolha o servidor e o projeto de origem");
+        return;
+      }
+      const server = this.importServers.find((item) => item.id === this.importServerId);
+      const project = this.importProjects.find((item) => item.id === this.importSourceProjectId);
+      const service = this.importServices.find((item) => item.id === this.importSourceServiceId);
+      this.importLabel = [server?.name, project?.name, service?.name].filter(Boolean).join("  ›  ");
+      this.importProblem = "";
+      this.importStep = "destination";
+    },
+    importBack() {
+      this.importProblem = "";
+      this.importStep = this.importStep === "destination" && !this.importFixed ? "source" : "destination";
+    },
     importSource() {
       return this.importLocation(this.importServerId, this.importSourceProjectId, this.importSourceServiceId);
     },
@@ -448,10 +531,6 @@ document.addEventListener("alpine:init", () => {
       return this.importLocation(null, this.importDestProjectId, this.importDestServiceId);
     },
     async loadImportPlan() {
-      if (!this.importServerId || !this.importSourceProjectId) {
-        this.importProblem = t("escolha o servidor e o projeto de origem");
-        return;
-      }
       if (!this.importDestProjectId) {
         this.importProblem = t("escolha o projeto daqui");
         return;
@@ -481,6 +560,13 @@ document.addEventListener("alpine:init", () => {
         existsHere: secret.exists_here,
         chosen: false,
       }));
+      // O que já estava marcado na lista de onde se veio (uma variável com secret marca o secret junto).
+      for (const row of this.importVariables) {
+        if (this.importPreVariables.includes(row.key)) this.toggleImportVariable(row, true);
+      }
+      for (const row of this.importSecrets) {
+        if (this.importPreSecrets.includes(row.name)) row.chosen = true;
+      }
       this.importProblem = "";
       this.importStep = "choose";
     },

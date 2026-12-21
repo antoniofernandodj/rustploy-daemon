@@ -194,6 +194,8 @@ document.addEventListener("alpine:init", () => {
     // Rede de servidores (screens/network.js): os remotos cadastrados neste daemon (sem token),
     // a janela "Conectar serviço remoto" e o pacote que o "Exportar para cá" entrega ao Importar.
     remoteServers: [],
+    // O assistente "Importar de outro servidor": null (fechado) | { serverId?, projectId?, serviceId?, label?, variables?, secrets? }
+    importWin: null,
     remoteLinkWin: null, // null | { serviceId?, remoteServerId?, remoteProjectId?, remoteServiceId? }
     pendingImportYaml: "",
     logWin: false, // janela de logs ao vivo do serviço aberto (wm.js)
@@ -821,6 +823,9 @@ document.addEventListener("alpine:init", () => {
       const listResponse = await this.api?.rpc("RemoteServerList");
       if (listResponse?.ok) this.remoteServers = listResponse.value?.RemoteServers || [];
       return null;
+    },
+    openImportWin(options) {
+      this.importWin = { ...(options || {}) };
     },
     openRemoteLinkWin(options) {
       this.remoteLinkWin = { ...(options || {}) };

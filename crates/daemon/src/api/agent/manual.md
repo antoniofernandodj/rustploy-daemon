@@ -414,7 +414,7 @@ Comandos, por área (campos entre chaves):
   nunca aparece): `RemoteServerList` (cadastrados, com `last_status`) · `RemoteServerTest{id}` ·
   `RemoteServerSave{id?, name?, access_key?, scheme?}` e `RemoteServerDelete{id}` (cadastro: peça o
   token de conexão a uma pessoa, não o invente) · `RemoteRpc{remote_server_id, command}` (executa no
-  remoto um comando de uma lista fechada: leitura, `ProjectCreate`, `ServiceCreate`, `ServiceUpdate`,
+  remoto um comando de uma lista fechada: leitura (inclui `InfraList`, a Infra de lá), `ProjectCreate`, `ServiceCreate`, `ServiceUpdate`,
   `ServiceImport`, `SecretGenerate`, `DeployStart`, `DeployWithDependencies`, `ProjectDeploy`; apagar,
   revelar e restaurar ficam fora) · `RemoteSecretCopy{source, destination, name, destination_name?,
   generate_if_missing?, kind?, on_exists?}` (cada ponta é `{remote_server_id?, project_id,
