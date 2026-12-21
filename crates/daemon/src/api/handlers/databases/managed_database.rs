@@ -321,6 +321,15 @@ pub async fn update(state: AppState, req: ManagedDatabaseUpdateReq) -> RpRespons
     views(&state, &svc, engine).await
 }
 
+/// Por que não dá para excluir o recurso agora, e as duas saídas.
+fn stopped_message(server: &crate::domain::Service, resource: &str) -> String {
+    format!(
+        "\"{server}\" está parado e \"{resource}\" mora dentro dele: faça o deploy de \"{server}\" \
+         para excluir só \"{resource}\", ou exclua \"{server}\" inteiro",
+        server = server.spec.name,
+    )
+}
+
 pub async fn delete(state: AppState, id: String) -> RpResponse {
     let row = match store::managed_database::get(&state.db, &id).await {
         Ok(Some(r)) => r,
@@ -346,7 +355,7 @@ pub async fn delete(state: AppState, id: String) -> RpResponse {
     {
         if kind == InfraResourceKind::Vhost {
             let Some(cid) = shared_net::server_container(&state.docker.inner, &svc).await else {
-                return RpResponse::err("NotRunning", "o broker não está no ar");
+                return RpResponse::err("NotRunning", stopped_message(&svc, &row.name));
             };
             let sh = format!(
                 "rabbitmqctl -q delete_vhost {n} && rabbitmqctl -q delete_user {n}",
@@ -365,8 +374,10 @@ pub async fn delete(state: AppState, id: String) -> RpResponse {
         Ok(v) => v,
         Err(r) => return r,
     };
+    // Parado, o banco não tem como ser apagado lá dentro; tirar só o registro deixaria os dados
+    // órfãos no servidor. A mensagem diz as duas saídas.
     let Some(cid) = shared_net::server_container(&state.docker.inner, &svc).await else {
-        return RpResponse::err("NotRunning", "o servidor compartilhado não está no ar");
+        return RpResponse::err("NotRunning", stopped_message(&svc, &row.name));
     };
     if let Err(e) = shared_db::exec(engine, &cid, &shared_db::drop_script(engine, &row.name)).await
     {
