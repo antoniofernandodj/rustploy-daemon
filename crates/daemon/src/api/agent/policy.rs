@@ -143,7 +143,8 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::ComposeInsertExternalVolume { .. }
         | Command::RemoteServerList
         | Command::SecretsPublicKey
-        | Command::RemoteLinkPlan { .. } => Level::Observer,
+        | Command::RemoteLinkPlan { .. }
+        | Command::RemoteEnvImportPlan { .. } => Level::Observer,
         // O nível de um comando remoto é o do comando de dentro: um observador daqui não vira
         // admin de lá por acidente.
         Command::RemoteRpc { command, .. } => required_level(command),
@@ -193,6 +194,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::SecretSealedSet { .. }
         | Command::RemoteSecretCopy { .. }
         | Command::RemoteServiceSecretsCopy { .. }
+        | Command::RemoteEnvImport { .. }
         | Command::RemoteLinkSet { .. }
         | Command::RemoteLinkDelete { .. } => Level::Operator,
         Command::ProjectCreate { .. }

@@ -61,6 +61,27 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             )
             .await
         }
+        Command::RemoteEnvImportPlan {
+            source,
+            destination,
+        } => remote_secret_copy::env_import_plan(state, source, destination).await,
+        Command::RemoteEnvImport {
+            source,
+            destination,
+            variables,
+            secrets,
+            on_exists,
+        } => {
+            remote_secret_copy::env_import(
+                state,
+                source,
+                destination,
+                variables,
+                secrets,
+                on_exists,
+            )
+            .await
+        }
         Command::RemoteServiceSecretsCopy {
             remote_server_id,
             remote_service_id,

@@ -22,7 +22,7 @@ pub fn referenced_secrets(service: &Service) -> Vec<String> {
     names.into_iter().collect()
 }
 
-async fn remote_call(
+pub(super) async fn remote_call(
     ctx: &RemoteNetworkContext,
     remote_server_id: &str,
     command: Command,

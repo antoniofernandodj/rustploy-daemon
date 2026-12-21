@@ -936,6 +936,74 @@ impl SecretsManager {
         })
     }
 
+    /// Grava variáveis trazidas de outro servidor (`RemoteEnvImport`) no projeto ou no serviço,
+    /// numa transação só. Uma que não existe entra no fim da lista; uma igual fica; uma diferente
+    /// só é trocada com `replace`. Uma que aponta para um secret que não existe no escopo (ou no
+    /// projeto, para um serviço) falha sozinha, sem impedir as outras.
+    pub async fn import_env_vars<'a>(
+        &self,
+        project_id: &str,
+        scope: impl Into<Scope<'a>>,
+        vars: &[EnvVar],
+        replace: bool,
+    ) -> Result<Vec<(String, EnvImportResult)>> {
+        let scope = scope.into();
+        if matches!(scope, Scope::Job(_)) {
+            bail!("importar para um job não é suportado");
+        }
+        self.db.infra().update(|st| {
+            let p = project_mut(st, project_id)?;
+            let project_secrets: Vec<String> = p.secrets.iter().map(|s| s.key.clone()).collect();
+            let own_secrets: Vec<String> = match scope {
+                Scope::Service(sid) => service_mut(p, sid)?
+                    .secrets
+                    .iter()
+                    .map(|s| s.key.clone())
+                    .collect(),
+                _ => vec![],
+            };
+            let list = match scope {
+                Scope::Service(sid) => &mut service_mut(p, sid)?.spec.env_vars,
+                _ => &mut p.env_vars,
+            };
+            let mut out = Vec::with_capacity(vars.len());
+            for var in vars {
+                if let Some(reason) =
+                    crate::platform::env_validation::validate(std::slice::from_ref(var))
+                {
+                    out.push((var.key.clone(), EnvImportResult::Failed(reason)));
+                    continue;
+                }
+                if let EnvVarValue::Secret(name) = &var.value
+                    && !project_secrets.contains(name)
+                    && !own_secrets.contains(name)
+                {
+                    out.push((
+                        var.key.clone(),
+                        EnvImportResult::Failed(format!(
+                            "aponta para o secret '{name}', que não existe aqui: traga-o junto"
+                        )),
+                    ));
+                    continue;
+                }
+                let result = match list.iter_mut().find(|e| e.key == var.key) {
+                    None => {
+                        list.push(var.clone());
+                        EnvImportResult::Imported
+                    }
+                    Some(e) if e.value == var.value => EnvImportResult::Kept,
+                    Some(e) if replace => {
+                        e.value = var.value.clone();
+                        EnvImportResult::Replaced
+                    }
+                    Some(_) => EnvImportResult::Kept,
+                };
+                out.push((var.key.clone(), result));
+            }
+            Ok(out)
+        })
+    }
+
     /// Renomeia um **secret** (do projeto, ou de um serviço) e, na mesma transação, reaponta as
     /// envs `Secret(from)` que resolviam para ele. O valor cifrado não é lido nem reescrito.
     ///
@@ -1165,6 +1233,15 @@ fn secret_list_mut<'a>(
         Scope::Service(sid) => Ok(&mut service_mut(p, sid)?.secrets),
         Scope::Job(jid) => Ok(&mut job_mut(p, jid)?.secrets),
     }
+}
+
+/// O que [`SecretsManager::import_env_vars`] fez com cada variável.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnvImportResult {
+    Imported,
+    Replaced,
+    Kept,
+    Failed(String),
 }
 
 /// De quem é um secret/env: do projeto, de um serviço ou de um job.

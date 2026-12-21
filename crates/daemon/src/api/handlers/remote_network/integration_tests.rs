@@ -435,3 +435,261 @@ async fn exportar_para_ca_leva_os_secrets_do_servico_remoto() {
         other => panic!("{other:?}"),
     }
 }
+
+/// "Importar de outro servidor": o B (destino) traz do A (origem) as variáveis e os secrets de um
+/// projeto e de um serviço. docs/plano-importar-env-e-secrets-entre-servidores.md.
+#[tokio::test]
+async fn importa_variaveis_e_secrets_de_projeto_e_de_servico() {
+    use crate::domain::{
+        EnvVar, EnvVarValue, RemoteEnvHere, RemoteEnvImportItem, RemoteEnvImportOutcome,
+    };
+    let (destino, _) = daemon("token-b").await;
+    let (origem, port_origem) = daemon("token-a").await;
+    let plain = |k: &str, v: &str| EnvVar {
+        key: k.into(),
+        value: EnvVarValue::Plain(v.into()),
+    };
+    let secret = |k: &str, n: &str| EnvVar {
+        key: k.into(),
+        value: EnvVarValue::Secret(n.into()),
+    };
+
+    // Origem: projeto com FOO=1 e DB=secret:DB_PASS; serviço s1 com KEY=secret:API_KEY (secret
+    // do serviço), PORT=80 e URL=secret:DB_PASS (secret do projeto).
+    origem
+        .secrets
+        .set("p1", "DB_PASS", "senha-do-a")
+        .await
+        .unwrap();
+    origem
+        .secrets
+        .set_scoped("p1", Some("s1"), "API_KEY", "chave-do-a")
+        .await
+        .unwrap();
+    crate::store::projects::update_env_vars(
+        &origem.db,
+        "p1",
+        vec![plain("FOO", "1"), secret("DB", "DB_PASS")],
+        vec![],
+    )
+    .await
+    .unwrap();
+    let mut s1 = crate::store::services::get(&origem.db, "s1")
+        .await
+        .unwrap()
+        .unwrap();
+    s1.spec.env_vars = vec![
+        secret("KEY", "API_KEY"),
+        plain("PORT", "80"),
+        secret("URL", "DB_PASS"),
+    ];
+    crate::store::services::update_spec(&origem.db, "s1", s1.spec)
+        .await
+        .unwrap();
+    // Destino: o projeto já tem FOO com outro valor.
+    crate::store::projects::update_env_vars(&destino.db, "p1", vec![plain("FOO", "2")], vec![])
+        .await
+        .unwrap();
+
+    let server = match call(
+        &destino,
+        Command::RemoteServerSave {
+            id: None,
+            name: Some("origem".into()),
+            access_key: Some(access_key(port_origem, "token-a")),
+            scheme: None,
+        },
+    )
+    .await
+    {
+        Response::RemoteServer(server) => server.id,
+        other => panic!("{other:?}"),
+    };
+    let from_project = RemoteSecretLocation {
+        remote_server_id: Some(server.clone()),
+        project_id: "p1".into(),
+        service_id: None,
+    };
+    let to_project = RemoteSecretLocation {
+        remote_server_id: None,
+        project_id: "p1".into(),
+        service_id: None,
+    };
+
+    // Prévia: FOO diferente, DB ausente, DB_PASS ainda não existe aqui.
+    let plan = match call(
+        &destino,
+        Command::RemoteEnvImportPlan {
+            source: from_project.clone(),
+            destination: to_project.clone(),
+        },
+    )
+    .await
+    {
+        Response::RemoteEnvImportPlan(plan) => plan,
+        other => panic!("{other:?}"),
+    };
+    let here = |k: &str| plan.variables.iter().find(|v| v.key == k).unwrap().here;
+    assert_eq!(here("FOO"), RemoteEnvHere::Different);
+    assert_eq!(here("DB"), RemoteEnvHere::Absent);
+    assert_eq!(plan.secrets.len(), 1);
+    assert!(!plan.secrets[0].exists_here);
+    // A prévia não grava.
+    assert!(destino.secrets.list_names("p1").await.unwrap().is_empty());
+
+    let import = |variables: Vec<&str>, secrets: Vec<&str>, on_exists, source, destination| {
+        let destino = destino.clone();
+        let command = Command::RemoteEnvImport {
+            source,
+            destination,
+            variables: variables.into_iter().map(String::from).collect(),
+            secrets: secrets.into_iter().map(String::from).collect(),
+            on_exists,
+        };
+        async move {
+            match call(&destino, command).await {
+                Response::RemoteEnvImported(items) => items,
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    let outcome = |items: &[RemoteEnvImportItem], name: &str| {
+        items.iter().find(|i| i.name == name).unwrap().outcome
+    };
+
+    // Sem o secret: DB falha sozinha; FOO (diferente) fica, porque o padrão é manter.
+    let items = import(
+        vec!["FOO", "DB"],
+        vec![],
+        None,
+        from_project.clone(),
+        to_project.clone(),
+    )
+    .await;
+    assert_eq!(outcome(&items, "FOO"), RemoteEnvImportOutcome::Kept);
+    assert_eq!(outcome(&items, "DB"), RemoteEnvImportOutcome::Failed);
+
+    // Com o secret junto: os dois entram, e o valor do secret chega selado.
+    let items = import(
+        vec!["DB"],
+        vec!["DB_PASS"],
+        None,
+        from_project.clone(),
+        to_project.clone(),
+    )
+    .await;
+    assert_eq!(outcome(&items, "DB_PASS"), RemoteEnvImportOutcome::Imported);
+    assert_eq!(outcome(&items, "DB"), RemoteEnvImportOutcome::Imported);
+    assert_eq!(
+        destino
+            .secrets
+            .resolve("p1", None, "DB_PASS")
+            .await
+            .unwrap(),
+        "senha-do-a"
+    );
+
+    // Substituir troca o FOO.
+    let items = import(
+        vec!["FOO"],
+        vec![],
+        Some(SecretOnExists::Replace),
+        from_project.clone(),
+        to_project.clone(),
+    )
+    .await;
+    assert_eq!(outcome(&items, "FOO"), RemoteEnvImportOutcome::Replaced);
+    let project = crate::store::projects::get(&destino.db, "p1")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        project.env_vars,
+        vec![plain("FOO", "1"), secret("DB", "DB_PASS")]
+    );
+
+    // Serviço → serviço: o secret do serviço vai para o escopo do serviço daqui.
+    let from_service = RemoteSecretLocation {
+        service_id: Some("s1".into()),
+        ..from_project.clone()
+    };
+    let to_service = RemoteSecretLocation {
+        service_id: Some("s2".into()),
+        ..to_project.clone()
+    };
+    let plan = match call(
+        &destino,
+        Command::RemoteEnvImportPlan {
+            source: from_service.clone(),
+            destination: to_service.clone(),
+        },
+    )
+    .await
+    {
+        Response::RemoteEnvImportPlan(plan) => plan,
+        other => panic!("{other:?}"),
+    };
+    let scopes: Vec<(String, String)> = plan
+        .secrets
+        .iter()
+        .map(|s| (s.name.clone(), s.source_scope.clone()))
+        .collect();
+    assert_eq!(
+        scopes,
+        vec![
+            ("API_KEY".to_string(), "service".to_string()),
+            ("DB_PASS".to_string(), "project".to_string())
+        ]
+    );
+    let items = import(
+        vec!["KEY", "PORT"],
+        vec!["API_KEY"],
+        None,
+        from_service,
+        to_service,
+    )
+    .await;
+    assert!(
+        items
+            .iter()
+            .all(|i| i.outcome == RemoteEnvImportOutcome::Imported),
+        "{items:?}"
+    );
+    assert_eq!(
+        destino
+            .secrets
+            .resolve("p1", Some("s2"), "API_KEY")
+            .await
+            .unwrap(),
+        "chave-do-a"
+    );
+    assert!(
+        destino
+            .secrets
+            .list_names("p1")
+            .await
+            .unwrap()
+            .iter()
+            .all(|n| n != "API_KEY"),
+        "o secret do serviço não vai para o projeto"
+    );
+    let s2 = crate::store::services::get(&destino.db, "s2")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        s2.spec.env_vars,
+        vec![secret("KEY", "API_KEY"), plain("PORT", "80")]
+    );
+
+    // A origem precisa ser da Rede, e o destino, daqui.
+    let wrong = call(
+        &destino,
+        Command::RemoteEnvImportPlan {
+            source: to_project.clone(),
+            destination: to_project,
+        },
+    )
+    .await;
+    assert!(matches!(wrong, Response::Err { .. }), "{wrong:?}");
+}

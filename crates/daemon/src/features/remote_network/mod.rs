@@ -5,6 +5,7 @@
 
 pub mod allowlist;
 pub mod client;
+pub mod env_import;
 pub mod links;
 pub mod registry;
 pub mod secret_transfer;

@@ -1118,3 +1118,17 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
 .network__row:hover {
   outline: 1px solid var(--muted);
 }
+
+/* ── Importar de outro servidor (o mesmo assistente da GUI) ──────────────── */
+.remote-import          { width: 100%; flex-shrink: 0; gap: 8px; }
+.remote-import__panel   { width: 100%; gap: 10px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; flex-shrink: 0; }
+.remote-import__head    { width: 100%; align-items: center; }
+.remote-import__title   { font-size: 15px; }
+.remote-import__label   { font-size: 13px; color: var(--muted); }
+.remote-import__fields  { width: 100%; gap: 8px; flex-wrap: wrap; }
+.remote-import__actions { width: 100%; gap: 8px; align-items: center; }
+.remote-import__row     { display: flex; width: 100%; gap: 12px; align-items: center; cursor: pointer; }
+.remote-import__value   { flex: 1; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-import__here    { font-size: 12px; color: var(--muted); }
+.remote-import__result  { font-size: 13px; }
+.remote-import__problem { font-size: 13px; color: var(--error); }

@@ -327,3 +327,74 @@ mod tests {
         assert!(link.secret_name.is_empty() && link.env_names.is_empty());
     }
 }
+
+// ── Importar variáveis e secrets de outro servidor ───────────────────────────
+// `RemoteEnvImportPlan` / `RemoteEnvImport` (docs/plano-importar-env-e-secrets-entre-servidores.md).
+
+/// Como uma variável da origem está no destino.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteEnvHere {
+    /// Não existe no destino.
+    #[default]
+    Absent,
+    /// Existe com o mesmo valor.
+    Same,
+    /// Existe com outro valor.
+    Different,
+}
+
+/// Uma variável que a origem tem. O valor é o da origem (`Plain` em texto, ou `Secret(NOME)`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteEnvImportVariable {
+    pub key: String,
+    pub value: crate::domain::EnvVarValue,
+    pub here: RemoteEnvHere,
+}
+
+/// Um secret que a origem tem. Só o nome: o valor nunca sai do daemon de origem em claro.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteEnvImportSecret {
+    pub name: String,
+    /// De onde sai na origem: `service` ou `project` (secret do projeto que a env do serviço usa).
+    pub source_scope: String,
+    /// Já existe um secret com este nome no escopo de destino (o valor não é comparado).
+    pub exists_here: bool,
+}
+
+/// A prévia: o que a origem tem e como cada coisa está no destino.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteEnvImportPlan {
+    pub variables: Vec<RemoteEnvImportVariable>,
+    pub secrets: Vec<RemoteEnvImportSecret>,
+}
+
+/// O que aconteceu com uma variável ou um secret pedido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteEnvImportOutcome {
+    /// Não existia e foi criado.
+    Imported,
+    /// Existia com outro valor e foi trocado (`on_exists: Replace`).
+    Replaced,
+    /// Ficou como estava (já igual, ou existia e `on_exists` mandou manter).
+    Kept,
+    /// Não deu: o motivo está em `error`.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteEnvImportItem {
+    /// `variable` ou `secret`.
+    pub kind: String,
+    pub name: String,
+    pub outcome: RemoteEnvImportOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}

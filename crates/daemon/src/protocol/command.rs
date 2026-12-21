@@ -1171,6 +1171,30 @@ pub enum Command {
         #[serde(default)]
         on_exists: Option<SecretOnExists>,
     },
+    /// Prévia do "Importar de outro servidor": as variáveis (com valor) e os nomes dos secrets de
+    /// `source` (um projeto ou um serviço de um servidor da Rede), cada um marcado com como está
+    /// em `destination` (projeto ou serviço **daqui**). Não grava nada.
+    /// Resposta: `RemoteEnvImportPlan`.
+    RemoteEnvImportPlan {
+        source: RemoteSecretLocation,
+        destination: RemoteSecretLocation,
+    },
+    /// Traz de `source` para `destination` as variáveis `variables` e os secrets `secrets` (por
+    /// nome). Os secrets vão selados como no `RemoteSecretCopy` (o valor não passa por cliente);
+    /// as variáveis vão com o valor da origem. `on_exists`: `Keep` (padrão) deixa o que já existe
+    /// aqui; `Replace` troca. Uma variável que aponta para um secret que não existe aqui falha
+    /// sozinha (traga o secret junto). Resposta: `RemoteEnvImported`.
+    RemoteEnvImport {
+        source: RemoteSecretLocation,
+        destination: RemoteSecretLocation,
+        #[serde(default)]
+        variables: Vec<String>,
+        #[serde(default)]
+        secrets: Vec<String>,
+        /// `None` = `Keep`.
+        #[serde(default)]
+        on_exists: Option<SecretOnExists>,
+    },
     /// O que `RemoteLinkSet` gravaria no serviço local `service_id`: endereços oferecidos pelo
     /// serviço remoto, variáveis entregues e se o secret local já existe. Não grava nada.
     /// Resposta: `RemoteLinkPlan`.

@@ -56,3 +56,46 @@ pub async fn service_secrets(
         Err(e) => e.into_response(),
     }
 }
+
+/// `Command::RemoteEnvImportPlan`: a prévia do "Importar de outro servidor".
+/// Ver `features::remote_network::env_import`.
+pub async fn env_import_plan(
+    state: AppState,
+    source: RemoteSecretLocation,
+    destination: RemoteSecretLocation,
+) -> Response {
+    match crate::features::remote_network::env_import::plan(
+        &state.remote_network_ctx(),
+        &source,
+        &destination,
+    )
+    .await
+    {
+        Ok(plan) => Response::RemoteEnvImportPlan(plan),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// `Command::RemoteEnvImport`: traz as variáveis e os secrets escolhidos.
+pub async fn env_import(
+    state: AppState,
+    source: RemoteSecretLocation,
+    destination: RemoteSecretLocation,
+    variables: Vec<String>,
+    secrets: Vec<String>,
+    on_exists: Option<SecretOnExists>,
+) -> Response {
+    match crate::features::remote_network::env_import::import(
+        &state.remote_network_ctx(),
+        &source,
+        &destination,
+        &variables,
+        &secrets,
+        on_exists.unwrap_or(SecretOnExists::Keep),
+    )
+    .await
+    {
+        Ok(items) => Response::RemoteEnvImported(items),
+        Err(e) => e.into_response(),
+    }
+}

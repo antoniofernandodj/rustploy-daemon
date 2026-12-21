@@ -318,6 +318,217 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
+  // ── Importar de outro servidor (Variáveis/Secrets do projeto, Ambiente do serviço) ──
+  // O mesmo assistente da GUI (components/remote_env_import): de onde (servidor da
+  // Rede, projeto, serviço opcional) → o que trazer → resumo. Prévia por
+  // `RemoteEnvImportPlan`, gravação por `RemoteEnvImport`; o valor dos secrets vai
+  // selado de servidor para servidor. docs/plano-importar-env-e-secrets-entre-servidores.md.
+  Alpine.data("remoteEnvImport", (scope) => ({
+    get store() {
+      return Alpine.store("app");
+    },
+    importOpen: false,
+    importStep: "source",
+    importProblem: "",
+    importServers: [],
+    importServerId: "",
+    importProjects: [],
+    importSourceProjectId: "",
+    importServices: [],
+    importSourceServiceId: "",
+    importDestProjectId: "",
+    importDestServiceId: "",
+    importVariables: [],
+    importSecrets: [],
+    importReplace: false,
+    importResult: [],
+
+    get importLocalProjects() {
+      return (this.store.snap?.projects || []).map((project) => ({ id: project.id, name: project.name }));
+    },
+    get importLocalServices() {
+      return (this.store.snap?.services || [])
+        .filter((entry) => entry.service.spec.project_id === this.importDestProjectId)
+        .map((entry) => ({ id: entry.service.id, name: entry.service.spec.name }));
+    },
+    importHereLabel(here) {
+      if (here === "same") return t("já existe aqui, igual");
+      if (here === "different") return t("já existe aqui, com outro valor");
+      return "";
+    },
+    importLocation(serverId, projectId, serviceId) {
+      const location = { project_id: projectId };
+      if (serverId) location.remote_server_id = serverId;
+      if (serviceId) location.service_id = serviceId;
+      return location;
+    },
+
+    async openImport() {
+      this.importStep = "source";
+      this.importProblem = "";
+      this.importVariables = [];
+      this.importSecrets = [];
+      this.importResult = [];
+      this.importReplace = false;
+      if (scope === "service") {
+        this.importDestServiceId = this.store.selectedServiceId || "";
+        const entry = (this.store.snap?.services || []).find((item) => item.service.id === this.importDestServiceId);
+        this.importDestProjectId = entry ? entry.service.spec.project_id : "";
+      } else {
+        this.importDestProjectId = this.store.selectedProjectId || "";
+        this.importDestServiceId = "";
+      }
+      this.importOpen = true;
+      const listResponse = await this.store.api.rpcChecked("RemoteServerList");
+      this.importServers = listResponse.ok ? listResponse.value?.RemoteServers || [] : [];
+      if (!listResponse.ok) this.importProblem = listResponse.error || "";
+    },
+    closeImport() {
+      this.importOpen = false;
+    },
+    async pickImportServer() {
+      this.importProjects = [];
+      this.importServices = [];
+      this.importSourceProjectId = "";
+      this.importSourceServiceId = "";
+      if (!this.importServerId) return;
+      const projectsResponse = await remoteRpc(this.store.api, this.importServerId, "ProjectList");
+      if (!projectsResponse.ok) {
+        this.importProblem = projectsResponse.error || "";
+        return;
+      }
+      this.importProblem = "";
+      // O hospedeiro da Infra de lá não é projeto de ninguém (a árvore também o esconde).
+      this.importProjects = (projectsResponse.value?.Projects || []).filter((project) => !project.infra_host);
+    },
+    async pickImportSourceProject() {
+      this.importServices = [];
+      this.importSourceServiceId = "";
+      if (!this.importServerId || !this.importSourceProjectId) return;
+      const servicesResponse = await remoteRpc(this.store.api, this.importServerId, {
+        ServiceList: { project_id: this.importSourceProjectId },
+      });
+      if (!servicesResponse.ok) {
+        this.importProblem = servicesResponse.error || "";
+        return;
+      }
+      this.importServices = (servicesResponse.value?.Services || []).map((record) => ({ id: record.id, name: record.spec.name }));
+    },
+    pickImportDestProject() {
+      this.importDestServiceId = "";
+    },
+    importSource() {
+      return this.importLocation(this.importServerId, this.importSourceProjectId, this.importSourceServiceId);
+    },
+    importDestination() {
+      return this.importLocation(null, this.importDestProjectId, this.importDestServiceId);
+    },
+    async loadImportPlan() {
+      if (!this.importServerId || !this.importSourceProjectId) {
+        this.importProblem = t("escolha o servidor e o projeto de origem");
+        return;
+      }
+      if (!this.importDestProjectId) {
+        this.importProblem = t("escolha o projeto daqui");
+        return;
+      }
+      const planResponse = await this.store.api.rpcChecked({
+        RemoteEnvImportPlan: { source: this.importSource(), destination: this.importDestination() },
+      });
+      const plan = planResponse.value?.RemoteEnvImportPlan;
+      if (!planResponse.ok || !plan) {
+        this.importProblem = planResponse.error || t("resposta inválida do daemon");
+        return;
+      }
+      this.importVariables = (plan.variables || []).map((variable) => {
+        const secret = variable.value?.Secret ?? "";
+        return {
+          key: variable.key,
+          secret,
+          valueLabel: secret ? "secret: " + secret : variable.value?.Plain ?? "",
+          here: variable.here,
+          hereLabel: this.importHereLabel(variable.here),
+          chosen: false,
+        };
+      });
+      this.importSecrets = (plan.secrets || []).map((secret) => ({
+        name: secret.name,
+        scopeLabel: secret.source_scope === "service" ? t("do serviço") : t("do projeto"),
+        existsHere: secret.exists_here,
+        chosen: false,
+      }));
+      this.importProblem = "";
+      this.importStep = "choose";
+    },
+    /** Marcar uma variável que aponta para um secret marca o secret junto. */
+    toggleImportVariable(row, chosen) {
+      row.chosen = chosen;
+      if (chosen && row.secret) {
+        for (const secret of this.importSecrets) if (secret.name === row.secret) secret.chosen = true;
+      }
+    },
+    chooseAllImport(chosen) {
+      for (const row of this.importVariables) row.chosen = chosen;
+      for (const row of this.importSecrets) row.chosen = chosen;
+    },
+    async runImport() {
+      const variables = this.importVariables.filter((row) => row.chosen);
+      const secrets = this.importSecrets.filter((row) => row.chosen);
+      if (!variables.length && !secrets.length) {
+        this.importProblem = t("marque pelo menos uma variável ou secret");
+        return;
+      }
+      const conflict = variables.some((row) => row.here === "different") || secrets.some((row) => row.existsHere);
+      if (
+        this.importReplace &&
+        conflict &&
+        !confirm(
+          t("Substituir o que já existe aqui?") +
+            "\n\n" +
+            t("As variáveis e os secrets marcados que já existem aqui ficam com o valor da origem. Quem os usa só recebe o novo no próximo deploy."),
+        )
+      ) {
+        return;
+      }
+      const importResponse = await this.store.api.rpcChecked({
+        RemoteEnvImport: {
+          source: this.importSource(),
+          destination: this.importDestination(),
+          variables: variables.map((row) => row.key),
+          secrets: secrets.map((row) => row.name),
+          on_exists: this.importReplace ? "Replace" : "Keep",
+        },
+      });
+      const items = importResponse.value?.RemoteEnvImported;
+      if (!importResponse.ok || !items) {
+        this.importProblem = importResponse.error || t("resposta inválida do daemon");
+        return;
+      }
+      const outcome = {
+        imported: t("importado"),
+        replaced: t("substituído"),
+        kept: t("mantido como estava"),
+        failed: t("falhou"),
+      };
+      this.importResult = items.map(
+        (item) =>
+          (item.kind === "secret" ? t("secret") : t("variável")) +
+          " " +
+          item.name +
+          ": " +
+          (outcome[item.outcome] || item.outcome) +
+          (item.error ? " (" + item.error + ")" : ""),
+      );
+      const failed = items.filter((item) => item.outcome === "failed").length;
+      if (failed) this.store.toastWarn(t`Importação concluída, ${failed} com falha`);
+      else this.store.toastOk(t("Importação concluída"));
+      this.importProblem = "";
+      this.importStep = "done";
+      await this.store.refreshNow();
+      window.dispatchEvent(new CustomEvent("rustploy-env-imported"));
+    },
+  }));
+
   // ── Janela: Conectar serviço remoto ───────────────────────────────────
   Alpine.data("remoteLinkWindow", () => ({
     get store() {

@@ -116,6 +116,10 @@ pub enum Response {
     RemoteSecretCopied(RemoteSecretCopyResult),
     /// Resposta de `RemoteServiceSecretsCopy`: um item por secret que o serviço remoto usa.
     RemoteServiceSecretsCopied(Vec<RemoteServiceSecretCopy>),
+    /// Prévia do `RemoteEnvImportPlan`.
+    RemoteEnvImportPlan(RemoteEnvImportPlan),
+    /// Resultado do `RemoteEnvImport`, um item por variável e por secret pedido.
+    RemoteEnvImported(Vec<RemoteEnvImportItem>),
     /// Resposta de `RemoteLinkPlan`.
     RemoteLinkPlan(Box<RemoteLinkPlan>),
     /// Situação da sincronização do estado com o git.

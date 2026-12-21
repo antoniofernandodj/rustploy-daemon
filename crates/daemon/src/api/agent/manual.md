@@ -420,7 +420,11 @@ Comandos, por área (campos entre chaves):
   digitais são conferidas: **você nunca vê o valor**) · `RemoteServiceSecretsCopy{remote_server_id,
   remote_service_id, project_id, on_exists?}` (todos os secrets que o serviço remoto usa vão, selados,
   para o projeto daqui; padrão `Keep`, um que já exista com outro valor volta com `error`: use-o junto
-  do `ServiceExport`→`ServiceImport` ao copiar um serviço de lá para cá) · `RemoteLinkPlan{service_id, remote_server_id,
+  do `ServiceExport`→`ServiceImport` ao copiar um serviço de lá para cá) · `RemoteEnvImportPlan{source, destination}` (prévia: as
+  variáveis e os nomes dos secrets de um projeto ou serviço remoto, cada um com `here`
+  `absent`/`same`/`different` ou `exists_here` no destino daqui) e `RemoteEnvImport{source,
+  destination, variables, secrets, on_exists?}` (traz os escolhidos por nome; secrets selados, padrão
+  `Keep`; uma variável `secret:X` sem o X aqui falha sozinha: traga o secret junto) · `RemoteLinkPlan{service_id, remote_server_id,
   remote_project_id, remote_service_id, endpoint?, env_prefix?, env_names?, secret_name?}` (prévia) ·
   `RemoteLinkSet{service_id, link, allow_plain?}` e `RemoteLinkDelete{service_id, remote_server_id,
   remote_service_id}` (o link entrega `<PREFIXO>_URL`, `_HOST`, `_PORT` e `_API_KEY` no próximo deploy).
