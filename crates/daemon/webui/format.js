@@ -733,6 +733,7 @@ export function deployEngineActiveRows(active) {
     const [label, kind] = isDeploy ? stateLabelKind(info.state) : [t("EXECUTANDO"), "info"];
     return {
       service: itemLabel(info),
+      isWarm: info.kind === "Warm",
       isDeploy,
       project: info.project_name,
       stateLabel: label,
@@ -754,6 +755,7 @@ export function deployEngineQueuedRows(queued) {
     pos: index + 1,
     serviceId: info.service_id,
     service: itemLabel(info),
+      isWarm: info.kind === "Warm",
     project: info.project_name,
   }));
 }
@@ -972,9 +974,9 @@ export function retentionHours(text) {
 /** Rótulo/cor do aquecimento de um job. `warm` é o `JobWarmStatus` do daemon
  * (fonte única da verdade: aqui só se formata, nunca se deduz). */
 export function jobWarmLabel(warm) {
-  if (warm?.warming) return [t("aquecendo…"), "warn"];
-  if (warm?.warm) return [t("quente"), "ok"];
-  return [t("frio"), "muted"];
+  if (warm?.warming) return [t("aquecendo…"), "warm"];
+  if (warm?.warm) return [t("quente"), "warm"];
+  return [t("frio"), "cold"];
 }
 
 /** Rótulo/cor do aquecimento de um serviço com build. `warm` é o
@@ -1002,7 +1004,7 @@ export function warmReasonText(reason) {
 }
 
 export function serviceWarmLabel(warm) {
-  if (!warm) return ["", "muted"];
+  if (!warm) return ["", ""];
   return jobWarmLabel(warm);
 }
 
@@ -1162,6 +1164,7 @@ export function deployEngineRecentRows(recent) {
       icon,
       serviceId: info.service_id,
       service: itemLabel(info),
+      isWarm: info.kind === "Warm",
       project: info.project_name,
       stateLabel: label,
       stateKind: kind,

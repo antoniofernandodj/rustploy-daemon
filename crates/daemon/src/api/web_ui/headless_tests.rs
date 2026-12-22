@@ -1746,7 +1746,7 @@ async fn job_card_shows_actions_and_warm_status() {
     )
     .await;
     assert!(
-        visible(&page, ".job-card .state-cell--ok").await,
+        visible(&page, ".job-card .state-cell--warm").await,
         "a janela relê o estado do snapshot ao vivo"
     );
     eval_str(

@@ -401,7 +401,7 @@
                     <span class="drag-grip" title="Arraste para reordenar" x-t:title>⠿</span>
                     <row class="table__col-svc">
                       <text class="table__cell table__cell--key" x-text="queuedDeployment.pos + '.'" style="margin-right:6px"></text>
-                      <button class="table-link" @click="$store.app.openService(queuedDeployment.serviceId)" x-text="queuedDeployment.service"></button>
+                      <button class="table-link" @click="$store.app.openService(queuedDeployment.serviceId)" :class="{ 'u-warm': queuedDeployment.isWarm }" x-text="queuedDeployment.service"></button>
                     </row>
                     <text class="table__cell table__col-start" x-text="queuedDeployment.project"></text>
                     <button class="btn btn--copy" type="button" @click="store.queuePromote(queuedDeployment.deploymentId)" x-t>↑ topo</button>
@@ -433,7 +433,7 @@
               <template x-for="activeDeployment in active" :key="activeDeployment.serviceId">
                 <column class="list-row">
                   <row class="table__row">
-                    <button class="table-link table__col-svc" @click="$store.app.openService(activeDeployment.serviceId)" x-text="activeDeployment.service"></button>
+                    <button class="table-link table__col-svc" @click="$store.app.openService(activeDeployment.serviceId)" :class="{ 'u-warm': activeDeployment.isWarm }" x-text="activeDeployment.service"></button>
                     <text class="table__cell table__col-proj" x-text="activeDeployment.project"></text>
                     <row class="state-cell table__col-state" :class="'state-cell--' + activeDeployment.stateKind">
                       <text class="status-dot">●</text>
@@ -488,7 +488,7 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__col-icon" x-text="recentDeployment.icon"></text>
-                    <button class="table-link table__col-svc" @click="$store.app.openService(recentDeployment.serviceId)" x-text="recentDeployment.service"></button>
+                    <button class="table-link table__col-svc" @click="$store.app.openService(recentDeployment.serviceId)" :class="{ 'u-warm': recentDeployment.isWarm }" x-text="recentDeployment.service"></button>
                     <text class="table__cell table__col-proj" x-text="recentDeployment.project"></text>
                     <row class="state-cell table__col-state" :class="'state-cell--' + recentDeployment.stateKind">
                       <text class="status-dot">●</text>
@@ -1523,7 +1523,7 @@
                       @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
                 <text class="u-muted" x-text="row.owner"></text>
                 <text class="u-muted" x-show="$store.app.repoRef(row.id).reason" x-text="$store.app.repoRef(row.id).reason"></text>
-                <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
+                <text class="u-cold" x-show="row.warmReason" x-text="row.warmReason"></text>
                 <hr class="rule" />
                 <row class="job-card__stats">
                   <column class="job-card__stat">
@@ -1544,7 +1544,7 @@
                   <button class="card__action card__action--icon" type="button" x-show="row.hasRecurrence"
                           :title="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"
                           @click="store.jobToggle(row.id)" x-text="row.enabled ? '‖' : '⏵'"></button>
-                  <button class="card__action card__action--icon" type="button" :disabled="row.isWarming"
+                  <button class="card__action card__action--icon u-warm" type="button" :disabled="row.isWarming"
                           title="Aquecer" x-t:title @click="store.jobWarm(row.id)">◐</button>
                   <button class="card__action card__action--icon" type="button" x-show="row.isWarm" :disabled="row.isWarming"
                           title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
@@ -1578,7 +1578,7 @@
               <text class="u-muted u-fill" x-text="row.owner"></text>
               <button class="btn btn--primary" type="button" x-show="!row.running" @click="store.jobRunNow(row.id)" x-t>▶ Rodar agora</button>
               <button class="btn btn--danger" type="button" x-show="row.running" @click="store.jobRunCancel(row.lastRunId)" x-t>■ Cancelar execução</button>
-              <button class="btn btn--ghost" type="button" :disabled="row.isWarming" @click="store.jobWarm(row.id)" x-t>◐ Aquecer</button>
+              <button class="btn btn--ghost u-warm" type="button" :disabled="row.isWarming" @click="store.jobWarm(row.id)" x-t>◐ Aquecer</button>
               <button class="btn btn--ghost" type="button" x-show="row.isWarm" :disabled="row.isWarming" @click="store.jobRebuild(row.id)" x-t>↻ Reconstruir (sem cache)</button>
               <button class="btn btn--ghost" type="button" x-show="row.hasRecurrence" @click="store.jobToggle(row.id)"
                       x-text="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"></button>
@@ -3548,7 +3548,7 @@
                       x-text="descriptionOpenJob === row.id ? row.description : row.descriptionLine"
                       @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
                 <text class="u-muted" x-show="$store.app.repoRef(row.id).reason" x-text="$store.app.repoRef(row.id).reason"></text>
-                <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
+                <text class="u-cold" x-show="row.warmReason" x-text="row.warmReason"></text>
                 <hr class="rule" />
                 <row class="job-card__stats">
                   <column class="job-card__stat">
@@ -3569,7 +3569,7 @@
                   <button class="card__action card__action--icon" type="button" x-show="row.hasRecurrence"
                           :title="row.enabled ? $t('Pausar agendamento') : $t('Retomar agendamento')"
                           @click="store.jobToggle(row.id)" x-text="row.enabled ? '‖' : '⏵'"></button>
-                  <button class="card__action card__action--icon" type="button" :disabled="row.isWarming"
+                  <button class="card__action card__action--icon u-warm" type="button" :disabled="row.isWarming"
                           title="Aquecer" x-t:title @click="store.jobWarm(row.id)">◐</button>
                   <button class="card__action card__action--icon" type="button" x-show="row.isWarm" :disabled="row.isWarming"
                           title="Reconstruir (sem cache)" x-t:title @click="store.jobRebuild(row.id)">↻</button>
@@ -4397,7 +4397,7 @@
             <text class="u-muted" x-show="descriptionMessage" x-text="descriptionMessage"></text>
             <text class="u-muted" x-show="store.repoRef(svc?.id).reason" x-text="store.repoRef(svc?.id).reason"></text>
             <text class="u-muted" x-show="store.repoRef(svc?.id).reference" x-text="$t('Referência do repositório:') + ' ' + store.repoRef(svc?.id).reference"></text>
-            <text class="u-muted" x-show="warm?.reason && !warm?.warming" x-text="$t('frio:') + ' ' + warmReason"></text>
+            <text class="u-cold" x-show="warm?.reason && !warm?.warming" x-text="$t('frio:') + ' ' + warmReason"></text>
             <text class="u-muted" x-show="store.serviceMessage" x-text="store.serviceMessage"></text>
             <template x-if="svc"><row class="service__actions service__actions--compact">
               <button class="btn btn--primary" type="button" title="Deploy" @click="store.deployStart()">▶</button>
@@ -4406,7 +4406,7 @@
               <button class="btn btn--blue" type="button" title="Rollback" @click="store.deployRollback()">↩</button> -->
               <button class="btn btn--blue" type="button" title="Rebuild" @click="store.deployStart()">⚙</button>
               <button class="btn btn--danger" type="button" title="Stop" x-t:title @click="store.serviceStop()">■</button>
-              <button class="btn btn--ghost" type="button" x-show="warm" :disabled="warm?.warming"
+              <button class="btn btn--ghost u-warm" type="button" x-show="warm" :disabled="warm?.warming"
                       title="Aquecer: constrói a imagem para o próximo deploy achar o cache, sem mexer no container no ar" x-t:title
                       @click="store.serviceWarm(store.selectedServiceId)">◐</button>
               <button class="btn btn--ghost" type="button" title="Exportar serviço" x-t:title
@@ -4420,7 +4420,7 @@
             <button class="btn btn--blue" type="button" @click="store.deployRollback()">Rollback</button> -->
             <button class="btn btn--blue" type="button" @click="store.deployStart()">Rebuild</button>
             <button class="btn btn--danger" type="button" @click="store.serviceStop()" x-t>Stop</button>
-            <button class="btn btn--ghost" type="button" x-show="warm" :disabled="warm?.warming"
+            <button class="btn btn--ghost u-warm" type="button" x-show="warm" :disabled="warm?.warming"
                     title="Constrói a imagem para o próximo deploy achar o cache, sem mexer no container no ar" x-t:title
                     @click="store.serviceWarm(store.selectedServiceId)" x-t>Aquecer</button>
             <button class="btn btn--ghost" type="button" title="Gera um arquivo para recriar este serviço em outro servidor" x-t:title
