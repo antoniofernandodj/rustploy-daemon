@@ -381,7 +381,11 @@ Comandos, por área (campos entre chaves):
   "Carregar arquivo de recuperação" preenche os quatro campos.
 - **Provedores git**: `GitProviderList` · `GitProviderCreate{…}` ·
   `GitProviderDelete{id, force?}` (**recusa** com `InUse` e a lista enquanto serviços ou jobs ainda usam a conta; `force: true` remove mesmo assim — eles deixam de clonar até serem reapontados) · `GitRepoList{provider_id}` ·
-  `GitBranchList{provider_id, repo_full_name}`
+  `GitBranchList{provider_id, repo_full_name}` · `GitRepoRefList` (cada repositório em uso e se está
+  referenciado por **ID**; `Ready` = ainda só por URL, `Renamed` = por ID, com a URL no nome antigo) · `GitRepoRefPin{pins: [{id, is_job, repo_id}]}` (grava
+  os IDs, sem redeploy; mostre a lista à pessoa antes). Com `repo_id` na fonte Git, um rename no provedor não
+  quebra o serviço: a URL é atualizada no próximo clone, no `GitRepoList`/`GitBranchList` ou no `GitRepoRefPin`. Para apontar para **outro** repositório, troque a
+  `url`: o `repo_id` antigo é descartado sozinho
 - **Daemon**: `Ping` · `DaemonStatus` (traz `server_time`: o horário **do servidor**, ISO 8601 com o fuso dele, para você
   não confiar no relógio de quem pergunta; a ferramenta `status` já devolve isso em `daemon`) · `CheckUpdate{force?}` (há release nova? só
   consulta, nunca instala; cache de horas) · `Snapshot` (o painel inteiro, JSON

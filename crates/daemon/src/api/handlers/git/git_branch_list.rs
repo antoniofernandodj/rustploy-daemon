@@ -2,6 +2,7 @@
 //! conectado.
 
 use crate::bootstrap::state::AppState;
+use crate::features::git_providers::repo_ref;
 use crate::protocol::Response;
 
 pub async fn handle(state: AppState, provider_id: String, repo_full_name: String) -> Response {
@@ -24,7 +25,10 @@ pub async fn handle(state: AppState, provider_id: String, repo_full_name: String
     )
     .await
     {
-        Ok(branches) => Response::GitBranches(branches),
+        Ok(branches) => {
+            repo_ref::sync_named(&state.db, &state.secrets, &provider, &repo_full_name).await;
+            Response::GitBranches(branches)
+        }
         Err(first) => {
             match crate::features::git_providers::refresh_access_token(
                 &state.db,
@@ -41,7 +45,11 @@ pub async fn handle(state: AppState, provider_id: String, repo_full_name: String
                 )
                 .await
                 {
-                    Ok(branches) => Response::GitBranches(branches),
+                    Ok(branches) => {
+                        repo_ref::sync_named(&state.db, &state.secrets, &provider, &repo_full_name)
+                            .await;
+                        Response::GitBranches(branches)
+                    }
                     Err(e) => Response::err("GitApiError", e.to_string()),
                 },
                 None => Response::err("GitApiError", first.to_string()),

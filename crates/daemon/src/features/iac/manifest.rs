@@ -232,6 +232,7 @@ impl SourceManifest {
                 build_stage: g.build_stage.clone(),
                 credentials: g.credentials.clone(),
                 username: g.username.clone(),
+                repo_id: None, // o arquivo não leva o ID: a origem criada o ganha ao ser gravada
                 provider_id: g
                     .provider
                     .as_ref()

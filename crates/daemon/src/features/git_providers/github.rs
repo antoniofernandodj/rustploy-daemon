@@ -48,6 +48,7 @@ struct UserResponse {
 
 #[derive(Deserialize)]
 struct RepoResponse {
+    id: u64,
     full_name: String,
     clone_url: String,
     #[serde(default)]
@@ -90,7 +91,7 @@ pub fn web_base(base_url: &str) -> String {
 
 /// REST API host. github.com uses the dedicated `api.github.com`; Enterprise
 /// serves the API under `{base}/api/v3`.
-fn api_base(base_url: &str) -> String {
+pub(super) fn api_base(base_url: &str) -> String {
     if is_dotcom(base_url) {
         "https://api.github.com".to_string()
     } else {
@@ -214,6 +215,7 @@ pub async fn list_repos(base_url: &str, token: &str) -> Result<Vec<GitRepo>> {
         let repos: Vec<RepoResponse> = resp.json().await.context("repos response inválido")?;
         let n = repos.len();
         out.extend(repos.into_iter().map(|r| GitRepo {
+            id: Some(r.id.to_string()),
             full_name: r.full_name,
             clone_url: r.clone_url,
             default_branch: r.default_branch,

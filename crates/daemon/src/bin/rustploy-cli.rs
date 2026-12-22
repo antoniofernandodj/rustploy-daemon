@@ -1,6 +1,6 @@
-//! `rustploy-cli`: ferramentas de linha de comando que **não precisam do daemon rodando**.
+//! `rustploy-cli`: ferramentas de linha de comando do servidor.
 //!
-//! Hoje serve ao fluxo de segredos do plano `docs/arquivo/plano-backup-estado-em-git.md` (R5/R6): dá para
+//! `repos` conversa com o daemon pela API. O resto **não precisa do daemon rodando** e serve ao fluxo de segredos do plano `docs/arquivo/plano-backup-estado-em-git.md` (R5/R6): dá para
 //! editar o YAML de infra à mão (ou pelo git) numa máquina que não tem a chave privada, cifrando o
 //! valor só com a chave **pública** do servidor.
 //!
@@ -8,12 +8,16 @@
 //! rustploy-cli keygen                         gera uma identidade age (privada + pública)
 //! rustploy-cli secret encrypt [-r age1…]…     lê o valor do stdin e imprime ENC[age:…]
 //! rustploy-cli secret decrypt [ENC[age:…]]    decifra (identidade via -i/--identity-file ou config)
+//! rustploy-cli repos check                    lista os repositórios em uso e o ID de cada um
+//! rustploy-cli repos fix [ID…]                grava os IDs conferidos (sem parar serviço nenhum)
 //! ```
 //! O valor **nunca** é aceito como argumento (iria para o histórico do shell e para o `ps`).
 
 // O formato é o mesmo código que o daemon usa para ler: o que o CLI cifra o daemon decifra.
 #[path = "../platform/age_format.rs"]
 mod age_format;
+#[path = "rustploy_cli/repos.rs"]
+mod repos;
 // `-i` aceita também o arquivo de recuperação (`.rpkit`) que a interface baixa.
 #[path = "../features/data_backup/recovery_kit.rs"]
 #[allow(dead_code)]
@@ -27,12 +31,19 @@ use std::path::PathBuf;
 
 const DEFAULT_CONFIG: &str = "/etc/rustploy/config.toml";
 
-const USAGE: &str = "rustploy-cli — ferramentas de segredos do rustploy
+const USAGE: &str = "rustploy-cli — ferramentas de servidor do rustploy
 
 USO:
   rustploy-cli keygen
   rustploy-cli secret encrypt [-r|--recipient age1…]… [-c|--config ARQUIVO]
   rustploy-cli secret decrypt [ENC[age:…]] [-i|--identity-file ARQUIVO] [-c|--config ARQUIVO]
+  rustploy-cli repos check [--server URL] [-c|--config ARQUIVO]
+  rustploy-cli repos fix [ID_DO_SERVIÇO_OU_JOB…] [--yes] [--server URL] [-c|--config ARQUIVO]
+
+repos check  não grava nada: lista cada repositório em uso e o ID dele no provedor.
+repos fix    mostra a mesma lista, pede confirmação e grava os IDs e os nomes novos. Não para serviço
+             nenhum nem dispara deploy. O endereço e a chave da API vêm do config.toml
+             ([api]); para outro servidor, use --server e a variável RUSTPLOY_TOKEN.
 
 O valor a cifrar vem do stdin (ou é pedido no terminal) — nunca como argumento.
 Sem --recipient, os destinatários vêm do config.toml ([secrets] age_identity e
@@ -58,6 +69,7 @@ fn main() {
 fn run(args: &[String]) -> Result<String> {
     match args.first().map(String::as_str) {
         Some("keygen") => Ok(keygen()),
+        Some("repos") => repos::run(&args[1..]),
         Some("secret") => match args.get(1).map(String::as_str) {
             Some("encrypt") => secret_encrypt(&args[2..]),
             Some("decrypt") => secret_decrypt(&args[2..]),

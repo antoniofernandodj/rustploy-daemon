@@ -6,6 +6,7 @@ pub mod git_provider_create;
 pub mod git_provider_delete;
 pub mod git_provider_list;
 pub mod git_repo_list;
+pub mod git_repo_refs;
 
 use crate::bootstrap::state::AppState;
 use crate::protocol::{Command, Response as RpResponse};
@@ -43,6 +44,8 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
             provider_id,
             repo_full_name,
         } => git_branch_list::handle(state, provider_id, repo_full_name).await,
+        Command::GitRepoRefList => git_repo_refs::list(state).await,
+        Command::GitRepoRefPin { pins } => git_repo_refs::pin(state, pins).await,
         _ => RpResponse::err("NotImplemented", "command not yet implemented"),
     }
 }

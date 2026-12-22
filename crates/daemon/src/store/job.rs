@@ -184,7 +184,9 @@ pub async fn update(
         j.main_service = main_service.to_string();
         j.enabled = enabled;
         j.recurrence = recurrence;
-        j.git_source = git_source.cloned();
+        let mut new_source = git_source.cloned();
+        crate::domain::merge_job_repo_id(j.git_source.as_ref(), new_source.as_mut());
+        j.git_source = new_source;
         j.env_vars = env_vars.to_vec();
         j.env_comments = env_comments.to_vec();
         Ok(true)

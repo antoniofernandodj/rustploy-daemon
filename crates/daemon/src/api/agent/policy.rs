@@ -121,6 +121,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::GitProviderList
         | Command::GitRepoList { .. }
         | Command::GitBranchList { .. }
+        | Command::GitRepoRefList
         | Command::WizardCatalog { .. }
         | Command::Snapshot
         | Command::RegistryStatus
@@ -246,6 +247,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::GitProviderCreate { .. }
         | Command::GitProviderDelete { .. }
         | Command::GitOAuthStart { .. }
+        | Command::GitRepoRefPin { .. }
         | Command::WizardCreate(_)
         | Command::RegistryTagDelete { .. }
         | Command::RegistryRepoDelete { .. }

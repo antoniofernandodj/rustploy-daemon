@@ -1008,6 +1008,12 @@ pub enum Command {
         provider_id: String,
         repo_full_name: String,
     },
+    /// Os repositórios em uso por serviços e jobs e se cada um está referenciado por ID. Só consulta.
+    GitRepoRefList,
+    /// Grava os IDs conferidos. Não redeploya nem reinicia nada.
+    GitRepoRefPin {
+        pins: Vec<GitRepoPin>,
+    },
 
     // Wizard "Novo serviço" (catálogos + criação server-side). O cliente Luau
     // só dirige a UI; o daemon monta o ServiceSpec via `crate::domain::wizard` (que tem

@@ -15,6 +15,7 @@ use super::prune::{self as runtime_prune, BuildCachePrune};
 use crate::domain::{Service, ServiceSource, ServiceWarmStatus, WarmTargetKind};
 use crate::engine::images;
 use crate::features::deploy::git;
+use crate::features::git_providers::repo_ref::{self, RepoOrigin, RepoOwner};
 use crate::features::jobs::warm::cache_pruned_since;
 use crate::protocol::Event;
 use crate::store::{self, Db, daemon_settings};
@@ -373,10 +374,17 @@ async fn build_in_dir(
 ) -> Result<String> {
     let (context, dockerfile_path): (PathBuf, String) = match &svc.spec.source {
         ServiceSource::Git(source) => {
+            let resolved = repo_ref::resolve_for_clone(
+                &state.db,
+                &state.secrets,
+                &RepoOwner::Service(svc.id.clone()),
+                &RepoOrigin::of_service(source, &svc.spec.project_id),
+            )
+            .await?;
             let (token, username) = git::resolve_clone_credentials(
                 &state.db,
                 &state.secrets,
-                &source.url,
+                &resolved.url,
                 source.provider_id.as_deref(),
                 source.credentials.as_deref(),
                 source.username.as_deref(),
@@ -385,7 +393,7 @@ async fn build_in_dir(
             .await;
             git::clone(
                 git::CloneOptions {
-                    url: &source.url,
+                    url: &resolved.url,
                     branch: &source.branch,
                     token: token.as_deref(),
                     username: username.as_deref(),

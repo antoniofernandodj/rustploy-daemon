@@ -504,9 +504,12 @@ async fn verificar_servico_congelado(
     let Ok(Some(atual)) = crate::store::services::get(&state.db, id).await else {
         return Ok(()); // serviço que não existe: o handler responde NotFound
     };
+    // Cliente que não conhece o `repo_id` não está mudando a fonte: compara com o que seria gravado.
+    let mut novo = novo.clone();
+    crate::domain::merge_service_repo_id(&atual.spec.source, &mut novo.source);
     let (a, n) = (
         serde_json::to_value(&atual.spec).unwrap_or(Value::Null),
-        serde_json::to_value(novo).unwrap_or(Value::Null),
+        serde_json::to_value(&novo).unwrap_or(Value::Null),
     );
     let mudou = super::policy::frozen_spec_changes(&a, &n);
     if mudou.is_empty() {
@@ -534,6 +537,8 @@ async fn verificar_job_congelado(
     let Ok(Some(atual)) = crate::store::job::get(&state.db, id).await else {
         return Ok(());
     };
+    let mut git_source = git_source.clone();
+    crate::domain::merge_job_repo_id(atual.git_source.as_ref(), git_source.as_mut());
     let a = serde_json::to_value(&atual).unwrap_or(Value::Null);
     let n = json!({ "compose": compose, "git_source": git_source, "main_service": main_service });
     let mudou = super::policy::frozen_job_changes(&a, &n);

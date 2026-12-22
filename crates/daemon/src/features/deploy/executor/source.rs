@@ -1,6 +1,7 @@
 //! Estágios de obtenção da imagem: pull do registry, clone do Git e build.
 
 use super::*;
+use crate::features::git_providers::repo_ref::{RepoOrigin, RepoOwner};
 
 impl DeployExecutor {
     pub(super) async fn step_pulling_image(
@@ -49,10 +50,23 @@ impl DeployExecutor {
             branch = %git.branch,
             "step[CloningRepo]: resolvendo credenciais"
         );
+        // Pelo ID do repositório, se houver: a URL gravada pode ser de antes de um rename. Vem antes da
+        // credencial porque a consulta pode renovar o token OAuth.
+        let resolved = crate::features::git_providers::repo_ref::resolve_for_clone(
+            &self.db,
+            &self.secrets,
+            &RepoOwner::Service(svc.id.clone()),
+            &RepoOrigin::of_service(git, &svc.spec.project_id),
+        )
+        .await?;
+        if let Some(notice) = &resolved.notice {
+            self.log_step(&dep.id, &svc.id, &format!("--> {notice}"))
+                .await;
+        }
         let (token, clone_username) = crate::features::deploy::git::resolve_clone_credentials(
             &self.db,
             &self.secrets,
-            &git.url,
+            &resolved.url,
             git.provider_id.as_deref(),
             git.credentials.as_deref(),
             git.username.as_deref(),
@@ -68,13 +82,13 @@ impl DeployExecutor {
         info!(
             deployment_id = %dep.id,
             dir = %dir.display(),
-            git_url = &git.url,
+            git_url = &resolved.url,
             "step[CloningRepo]: clonando para diretório"
         );
 
         crate::features::deploy::git::clone(
             crate::features::deploy::git::CloneOptions {
-                url: &git.url,
+                url: &resolved.url,
                 branch: &git.branch,
                 token: token.as_deref(),
                 username: clone_username.as_deref(),

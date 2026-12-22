@@ -5,6 +5,7 @@
 
 pub mod gitea;
 pub mod github;
+pub mod repo_ref;
 
 use crate::domain::{GitAccount, GitBranch, GitProviderKind, GitRepo};
 use crate::platform::secrets::SecretsManager;
@@ -165,6 +166,19 @@ pub fn https_authority(url: &str) -> Option<(String, u16)> {
     };
     let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
     (!host.is_empty() && !host.chars().any(char::is_whitespace)).then_some((host, port))
+}
+
+/// A URL sem usuário/senha embutidos: uma URL digitada como `https://user:token@host/…` não pode sair
+/// numa listagem.
+pub fn without_userinfo(url: &str) -> String {
+    let Some(rest) = url.trim().strip_prefix("https://") else {
+        return url.to_string();
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    match rest[..end].rfind('@') {
+        Some(at) => format!("https://{}", &rest[at + 1..]),
+        None => url.to_string(),
+    }
 }
 
 /// O endereço (host e porta) a que a credencial deste provider pertence: o do `base_url`, e

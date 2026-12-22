@@ -33,6 +33,7 @@ pub async fn handle(state: ServicesContext, id: String, mut spec: ServiceSpec) -
     if let Some(stored) = &stored {
         clear_stale_mirror(stored, &mut spec);
         merge_tcp_tls(stored, &mut spec);
+        keep_renamed_repo(&state, stored, &mut spec).await;
     }
     match merge_description(stored.as_ref(), spec.description.as_deref()) {
         Ok(description) => spec.description = description,
@@ -87,10 +88,36 @@ pub async fn handle(state: ServicesContext, id: String, mut spec: ServiceSpec) -
                         .await;
                 });
             }
+            crate::features::services::adopt_repo_id(&state, stored.as_ref(), &s);
             RpResponse::Service(Box::new(s))
         }
         Ok(None) => RpResponse::err("NotFound", "service not found"),
         Err(e) => RpResponse::err("DatabaseError", e.to_string()),
+    }
+}
+
+/// Formulário aberto antes de um rename: a URL que chega é o nome antigo do mesmo repositório. Fica a
+/// gravada, que já é a nova, com o ID.
+async fn keep_renamed_repo(
+    state: &ServicesContext,
+    stored: &ServiceSpec,
+    incoming: &mut ServiceSpec,
+) {
+    use crate::domain::ServiceSource;
+    use crate::features::git_providers::repo_ref::{RepoOrigin, is_former_address};
+    let project_id = stored.project_id.as_str();
+    if let (ServiceSource::Git(old), ServiceSource::Git(new)) =
+        (&stored.source, &mut incoming.source)
+        && is_former_address(
+            &state.db,
+            &state.deploy.secrets,
+            &RepoOrigin::of_service(old, project_id),
+            &RepoOrigin::of_service(new, project_id),
+        )
+        .await
+    {
+        new.url = old.url.clone();
+        new.repo_id = old.repo_id.clone();
     }
 }
 

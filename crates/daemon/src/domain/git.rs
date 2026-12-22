@@ -1,3 +1,4 @@
+use super::{JobGitSource, ServiceSource};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -83,10 +84,108 @@ pub struct GitProvider {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitRepo {
+    /// ID no provedor (ver `GitSource::repo_id`).
+    #[serde(default)]
+    pub id: Option<String>,
     pub full_name: String,
     pub clone_url: String,
     pub default_branch: String,
     pub private: bool,
+}
+
+/// Situação da referência de um repositório em uso.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum GitRepoRefStatus {
+    /// Já referenciado por ID.
+    Pinned,
+    /// Por ID, e o nome mudou no provedor: a URL gravada pode ser atualizada.
+    Renamed,
+    /// Só por URL, e o ID foi encontrado: pode ser gravado.
+    Ready,
+    /// O provedor não tem ID para dar (SSH, `file://`, servidor desconhecido).
+    UrlOnly,
+    NotFound,
+    /// O provedor não respondeu, ou recusou a credencial.
+    Unavailable,
+}
+
+/// Um repositório em uso por um serviço ou job (resposta de `GitRepoRefList`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GitRepoRef {
+    /// `service_id` ou `job_id`.
+    pub id: String,
+    pub is_job: bool,
+    /// `projeto/nome`.
+    pub name: String,
+    pub url: String,
+    pub status: GitRepoRefStatus,
+    pub repo_id: Option<String>,
+    /// `dono/nome` atual, segundo o provedor.
+    pub full_name: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// Um ID conferido por uma pessoa, a gravar com `GitRepoRefPin`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GitRepoPin {
+    pub id: String,
+    #[serde(default)]
+    pub is_job: bool,
+    pub repo_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GitRepoPinResult {
+    pub id: String,
+    pub is_job: bool,
+    /// `None`: gravado.
+    pub error: Option<String>,
+}
+
+/// O `repo_id` que fica gravado quando uma origem é regravada por um cliente.
+///
+/// - mesma URL: vale o que chegou e, se não veio (app antigo, que não conhece o campo), o gravado;
+/// - URL trocada: o ID gravado era do repositório anterior e é descartado, mesmo que o cliente o tenha
+///   devolvido junto com o resto do spec.
+pub fn merge_repo_id(
+    stored_url: &str,
+    stored_id: Option<&str>,
+    url: &str,
+    incoming_id: Option<String>,
+) -> Option<String> {
+    if url.trim() == stored_url.trim() {
+        incoming_id.or_else(|| stored_id.map(String::from))
+    } else {
+        incoming_id.filter(|id| Some(id.as_str()) != stored_id)
+    }
+}
+
+/// [`merge_repo_id`] para a origem de um serviço.
+pub fn merge_service_repo_id(stored: &ServiceSource, incoming: &mut ServiceSource) {
+    if let (ServiceSource::Git(old), ServiceSource::Git(new)) = (stored, incoming) {
+        new.repo_id = merge_repo_id(
+            &old.url,
+            old.repo_id.as_deref(),
+            &new.url,
+            new.repo_id.take(),
+        );
+    }
+}
+
+/// [`merge_repo_id`] para a origem de um job.
+pub fn merge_job_repo_id(stored: Option<&JobGitSource>, incoming: Option<&mut JobGitSource>) {
+    if let (Some(old), Some(new)) = (stored, incoming) {
+        new.repo_id = merge_repo_id(
+            &old.url,
+            old.repo_id.as_deref(),
+            &new.url,
+            new.repo_id.take(),
+        );
+    }
 }
 
 /// A branch listed from a provider's API.

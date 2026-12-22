@@ -75,7 +75,10 @@ pub async fn handle(
         (result, _) => result,
     };
     match created {
-        Ok(job) => RpResponse::Job(Box::new(job)),
+        Ok(job) => {
+            super::adopt_repo_id(&state, None, &job);
+            RpResponse::Job(Box::new(job))
+        }
         Err(e) => RpResponse::err(
             "DatabaseError",
             crate::platform::errors::humanize_db_error(&e, "job"),

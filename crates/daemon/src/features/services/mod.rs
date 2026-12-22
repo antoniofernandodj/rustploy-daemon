@@ -64,3 +64,28 @@ pub(crate) async fn check_depends_on(
             )
         })
 }
+
+/// Referencia por ID o repositório que acabou de ser escolhido: serviço novo, ou URL trocada. Um serviço
+/// antigo salvo com a mesma URL fica como está (é o `rustploy-cli repos fix`, com conferência, que o grava).
+pub(crate) fn adopt_repo_id(
+    state: &ServicesContext,
+    stored: Option<&crate::domain::ServiceSpec>,
+    saved: &crate::domain::Service,
+) {
+    use crate::domain::ServiceSource;
+    use crate::features::git_providers::repo_ref::{self, RepoOrigin, RepoOwner};
+    let ServiceSource::Git(git) = &saved.spec.source else {
+        return;
+    };
+    if let Some(ServiceSource::Git(old)) = stored.map(|spec| &spec.source)
+        && old.url == git.url
+    {
+        return;
+    }
+    repo_ref::adopt_in_background(
+        state.db.clone(),
+        state.deploy.secrets.clone(),
+        RepoOwner::Service(saved.id.clone()),
+        RepoOrigin::of_service(git, &saved.spec.project_id),
+    );
+}

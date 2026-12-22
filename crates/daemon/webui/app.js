@@ -1938,7 +1938,9 @@ document.addEventListener("alpine:init", () => {
           const gitRepoListResponse = await this.api.rpc({ GitRepoList: { provider_id: this.newJobGitProviderId } });
           if (gitRepoListResponse.ok && gitRepoListResponse.value?.GitRepos) {
             this.newJobGitRepos = gitRepoListResponse.value.GitRepos;
-            const match = this.newJobGitRepos.find((repo) => repo.clone_url === job.git_source.url);
+            const match = this.newJobGitRepos.find((repo) =>
+              // Pelo ID, quando há: a URL gravada pode ser de antes de um rename.
+              job.git_source.repo_id && repo.id ? repo.id === job.git_source.repo_id : repo.clone_url === job.git_source.url);
             this.newJobGitRepoFullName = match?.full_name || "";
             if (this.newJobGitRepoFullName) {
               this.newJobGitMessage = t("carregando branches…");

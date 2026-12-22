@@ -183,6 +183,8 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::GitOAuthStart { .. } => "GitOAuthStart",
         Command::GitRepoList { .. } => "GitRepoList",
         Command::GitBranchList { .. } => "GitBranchList",
+        Command::GitRepoRefList => "GitRepoRefList",
+        Command::GitRepoRefPin { .. } => "GitRepoRefPin",
         Command::WizardCatalog { .. } => "WizardCatalog",
         Command::WizardCreate(_) => "WizardCreate",
         Command::Snapshot => "Snapshot",
@@ -273,7 +275,9 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::GitProviderDelete { .. }
         | Command::GitOAuthStart { .. }
         | Command::GitRepoList { .. }
-        | Command::GitBranchList { .. } => handlers::git::dispatch(state, cmd).await,
+        | Command::GitBranchList { .. }
+        | Command::GitRepoRefList
+        | Command::GitRepoRefPin { .. } => handlers::git::dispatch(state, cmd).await,
         Command::ServiceExportPlan { .. }
         | Command::ServiceExport { .. }
         | Command::ServiceImport(_) => handlers::iac::dispatch(state, cmd).await,

@@ -260,7 +260,9 @@ pub async fn update_spec(db: &Db, id: &str, spec: ServiceSpec) -> Result<Option<
         // A marca de Infra só sai pelo `InfraRelease`: um cliente antigo, que não a conhece,
         // não a apaga ao editar o serviço.
         let was_infra = svc.spec.shared.as_ref().is_some_and(|c| c.infra);
-        svc.spec = spec.clone();
+        let mut new_spec = spec.clone();
+        crate::domain::merge_service_repo_id(&svc.spec.source, &mut new_spec.source);
+        svc.spec = new_spec;
         if was_infra && let Some(shared) = svc.spec.shared.as_mut() {
             shared.infra = true;
         }

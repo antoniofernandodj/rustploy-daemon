@@ -2,6 +2,7 @@
 //! OAuth e nova tentativa se o token expirou.
 
 use crate::bootstrap::state::AppState;
+use crate::features::git_providers::repo_ref;
 use crate::protocol::Response;
 
 pub async fn handle(state: AppState, provider_id: String) -> Response {
@@ -17,7 +18,10 @@ pub async fn handle(state: AppState, provider_id: String) -> Response {
     let kind = crate::domain::GitProviderKind::from_str(&provider.kind)
         .unwrap_or(crate::domain::GitProviderKind::Gitea);
     match crate::features::git_providers::list_repos(kind, &provider.base_url, &token).await {
-        Ok(repos) => Response::GitRepos(repos),
+        Ok(repos) => {
+            repo_ref::sync_names(&state.db, &provider, &repos).await;
+            Response::GitRepos(repos)
+        }
         Err(first) => {
             // Token possivelmente expirado: tenta um refresh OAuth e repete.
             match crate::features::git_providers::refresh_access_token(
@@ -35,7 +39,10 @@ pub async fn handle(state: AppState, provider_id: String) -> Response {
                     )
                     .await
                     {
-                        Ok(repos) => Response::GitRepos(repos),
+                        Ok(repos) => {
+                            repo_ref::sync_names(&state.db, &provider, &repos).await;
+                            Response::GitRepos(repos)
+                        }
                         Err(e) => Response::err("GitApiError", e.to_string()),
                     }
                 }

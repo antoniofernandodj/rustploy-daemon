@@ -47,6 +47,7 @@ pub async fn handle(state: ServicesContext, mut spec: ServiceSpec) -> RpResponse
             for port in crate::features::ingress::external_ports::host_ports(&s.spec) {
                 crate::features::ingress::firewall::ensure_allowed_bg(port);
             }
+            crate::features::services::adopt_repo_id(&state, None, &s);
             RpResponse::Service(Box::new(s))
         }
         Err(e) => {

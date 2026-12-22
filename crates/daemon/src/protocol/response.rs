@@ -157,6 +157,8 @@ pub enum Response {
     OAuthUrl(String),
     GitRepos(Vec<GitRepo>),
     GitBranches(Vec<GitBranch>),
+    GitRepoRefs(Vec<GitRepoRef>),
+    GitRepoPins(Vec<GitRepoPinResult>),
 
     PruneResult {
         count: u32,

@@ -82,6 +82,11 @@ pub struct JobGitSource {
     pub credentials: Option<String>,
     /// Caminho do `docker-compose.yml` dentro do repo clonado.
     pub compose_path: String,
+    /// ID do repositório no provedor: a identidade dele, que não muda num rename. Com ele, `url` é só o
+    /// último endereço conhecido, atualizado antes de cada clone. `None`: referência só pela URL. Texto, e
+    /// não número, porque o Luau da GUI só tem ponto flutuante.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_id: Option<String>,
 }
 
 impl Default for JobGitSource {
@@ -93,6 +98,7 @@ impl Default for JobGitSource {
             username: None,
             credentials: None,
             compose_path: "docker-compose.yml".into(),
+            repo_id: None,
         }
     }
 }

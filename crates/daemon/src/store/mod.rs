@@ -17,6 +17,7 @@ pub mod projects;
 pub mod registry;
 pub mod registry_tokens;
 pub mod releases;
+pub mod repo_refs;
 pub mod services;
 pub mod shared_access;
 pub mod state_git_marks;

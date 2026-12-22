@@ -2,7 +2,7 @@
 //! `docs/arquivo/plano-releases-ambientes-rotas-volumes.md` §1.
 
 use crate::bootstrap::state::AppState;
-use crate::domain::{ReleaseImageStatus, ServiceStatus};
+use crate::domain::{ReleaseImageStatus, ServiceSource, ServiceStatus};
 use crate::features::deploy::release;
 use crate::protocol::Response as RpResponse;
 use tracing::info;
@@ -65,6 +65,15 @@ pub async fn rollback(state: AppState, release_id: String) -> RpResponse {
     spec.project_id = service.spec.project_id.clone();
     // A descrição também é a de agora: voltar o código não deve trazer de volta um texto antigo.
     spec.description = service.spec.description.clone().or(Some(String::new()));
+
+    // Mesmo repositório, renomeado depois da release: o endereço também é o de agora.
+    if let (ServiceSource::Git(now), ServiceSource::Git(old)) =
+        (&service.spec.source, &mut spec.source)
+        && now.repo_id.is_some()
+        && now.repo_id == old.repo_id
+    {
+        old.url = now.url.clone();
+    }
 
     info!(
         release_id = %target.id,

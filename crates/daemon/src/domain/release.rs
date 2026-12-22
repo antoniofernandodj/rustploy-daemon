@@ -146,6 +146,8 @@ fn spec_fields(spec: &ServiceSpec) -> BTreeMap<String, String> {
             map.remove(field);
         }
         flatten("", &serde_json::Value::Object(map), &mut out);
+        // O ID é preenchido pelo daemon: gravá-lo não é uma mudança que o usuário fez.
+        out.remove("source.Git.repo_id");
     }
     out
 }

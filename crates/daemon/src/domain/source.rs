@@ -81,6 +81,11 @@ pub struct GitSource {
     /// provider (Gitea OAuth/PAT) instead of (or in addition to) `credentials`.
     #[serde(default)]
     pub provider_id: Option<String>,
+    /// ID do repositório no provedor: a identidade dele, que não muda num rename. Com ele, `url` é só o
+    /// último endereço conhecido, atualizado antes de cada clone. `None`: referência só pela URL. Texto, e
+    /// não número, porque o Luau da GUI só tem ponto flutuante.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_id: Option<String>,
 }
 
 impl Default for GitSource {
@@ -97,6 +102,7 @@ impl Default for GitSource {
             credentials: None,
             username: None,
             provider_id: None,
+            repo_id: None,
         }
     }
 }

@@ -92,3 +92,27 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         _ => RpResponse::err("NotImplemented", "command not yet implemented"),
     }
 }
+
+/// Referencia por ID o repositório que acabou de ser escolhido (job novo, ou URL trocada).
+fn adopt_repo_id(
+    state: &AppState,
+    stored: Option<&crate::domain::Job>,
+    saved: &crate::domain::Job,
+) {
+    use crate::features::git_providers::repo_ref::{self, RepoOrigin, RepoOwner};
+    let Some(git) = &saved.git_source else {
+        return;
+    };
+    if stored
+        .and_then(|job| job.git_source.as_ref())
+        .is_some_and(|old| old.url == git.url)
+    {
+        return;
+    }
+    repo_ref::adopt_in_background(
+        state.db.clone(),
+        state.secrets.clone(),
+        RepoOwner::Job(saved.id.clone()),
+        RepoOrigin::of_job(git, &saved.project_id),
+    );
+}

@@ -227,6 +227,7 @@ mod tests {
                 credentials: None,
                 username: None,
                 provider_id: None,
+                repo_id: None,
             }),
             port: 8888,
             host_port: Some(30123),

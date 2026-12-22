@@ -135,6 +135,8 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         | Command::GitOAuthStart { .. }
         | Command::GitRepoList { .. }
         | Command::GitBranchList { .. }
+        | Command::GitRepoRefList
+        | Command::GitRepoRefPin { .. }
         | Command::EnvBackupList
         | Command::EnvBackupRestore { .. }
         | Command::IngressReconcile { .. }
