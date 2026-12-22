@@ -208,6 +208,21 @@ fn pins(rows: &[Value], only: &[String]) -> Result<Vec<Value>> {
         .collect())
 }
 
+/// Aviso final quando o provedor não respondeu por alguma referência: sem ele, "nada a gravar" pareceria "tudo pronto".
+fn unchecked_warning(rows: &[Value], only: &[String]) -> Option<String> {
+    let count = rows
+        .iter()
+        .filter(|r| text(r, "status") == "Unavailable")
+        .filter(|r| only.is_empty() || only.iter().any(|id| id == text(r, "id")))
+        .count();
+    (count > 0).then(|| {
+        format!(
+            "{count} referência(s) não puderam ser conferidas (motivo acima) e continuam como estavam. \
+             Repita o `repos fix` antes de renomear esses repositórios."
+        )
+    })
+}
+
 fn confirm(count: usize) -> Result<bool> {
     if !std::io::stdin().is_terminal() {
         bail!("sem terminal para confirmar: confira com `repos check` e repita com --yes");
@@ -253,7 +268,11 @@ async fn execute(target: &Target, opts: &Opts, fix: bool) -> Result<String> {
     }
     println!("{}", report.trim());
     let pins = pins(rows, &opts.only)?;
+    let unchecked = unchecked_warning(rows, &opts.only);
     if pins.is_empty() {
+        if let Some(warning) = unchecked {
+            bail!("nada foi gravado: {warning}");
+        }
         return Ok("\nNada a gravar.".into());
     }
     println!();
@@ -271,6 +290,9 @@ async fn execute(target: &Target, opts: &Opts, fix: bool) -> Result<String> {
         .collect();
     let saved = results.len() - failures.len();
     if failures.is_empty() {
+        if let Some(warning) = unchecked {
+            bail!("{saved} referência(s) gravada(s), mas {warning}");
+        }
         return Ok(format!("{saved} referência(s) gravada(s)."));
     }
     bail!(
@@ -314,6 +336,17 @@ mod tests {
         assert_eq!(o.server.as_deref(), Some("http://x:1"));
         assert!(parse(&args(&["--token", "x"])).is_err());
         assert!(run(&args(&["check", "--yes"])).is_err());
+    }
+
+    #[test]
+    fn avisa_quando_o_provedor_nao_respondeu() {
+        let rows = vec![
+            json!({"id":"s1","status":"Unavailable"}),
+            json!({"id":"s2","status":"Pinned"}),
+        ];
+        assert!(unchecked_warning(&rows, &[]).unwrap().starts_with("1 "));
+        assert!(unchecked_warning(&rows, &args(&["s2"])).is_none());
+        assert!(unchecked_warning(&rows[1..], &[]).is_none());
     }
 
     #[test]
