@@ -439,6 +439,7 @@ pub async fn oauth_callback(req: Request<Incoming>, state: AppState) -> Response
         crate::domain::GitProviderKind::Github => "GitHub",
         crate::domain::GitProviderKind::Gitea => "Gitea",
     };
+    state.repo_monitor.recheck_unsettled();
     info!(provider_id = %provider_id, kind = %provider.kind, login = %account.login, "oauth: conta conectada");
     html(
         StatusCode::OK,

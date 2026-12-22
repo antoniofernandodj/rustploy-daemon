@@ -7,6 +7,8 @@ use crate::features::git_providers::repo_ref;
 use crate::protocol::Response;
 
 pub async fn list(state: AppState) -> Response {
+    // Quem confere costuma ter acabado de consertar algo: as telas acompanham.
+    state.repo_monitor.recheck_unsettled();
     Response::GitRepoRefs(repo_ref::check_all(&state.db, &state.secrets).await)
 }
 
@@ -20,5 +22,6 @@ pub async fn pin(state: AppState, pins: Vec<GitRepoPin>) -> Response {
             error: result.err().map(|e| e.to_string()),
         })
         .collect();
+    state.repo_monitor.recheck_unsettled();
     Response::GitRepoPins(results)
 }

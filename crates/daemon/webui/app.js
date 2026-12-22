@@ -53,6 +53,7 @@ import {
   deployStateTerminal,
   hourMinuteJoin,
   hourMinuteSplit,
+  repoRefView,
   jobSummaryRows,
   retentionHours,
   isReservedProjectName,
@@ -144,6 +145,7 @@ document.addEventListener("alpine:init", () => {
     registryTokens: [],
 
     // ── Jobs (one-shot) ──────────────────────────────────────────────────
+    repoRefsById: {}, // service_id ou job_id -> GitRepoRef (situação do repositório)
     serviceWarmById: {}, // service_id -> ServiceWarmStatus (só serviços com build)
     selectedJobId: "",
     jobTab: "general",
@@ -659,6 +661,9 @@ document.addEventListener("alpine:init", () => {
       const warmById = {};
       for (const warm of snapshot.service_warm || []) warmById[warm.service_id] = warm;
       this.serviceWarmById = warmById;
+      const repoRefs = {};
+      for (const repoRef of snapshot.repo_refs || []) repoRefs[repoRef.id] = repoRef;
+      this.repoRefsById = repoRefs;
       if (snapshot.update && snapshot.update.checked_at !== this.updateCheckedAt) {
         this.applyUpdateInfo(snapshot.update);
       }
@@ -2206,6 +2211,19 @@ document.addEventListener("alpine:init", () => {
         return t`Commits suspensos: ${status.blocked_by_plaintext} valor(es) em claro. Abra Settings → Sincronização.`;
       }
       return "";
+    },
+
+    /** A situação do repositório de um serviço ou job, pronta para a tela. */
+    repoRef(id) {
+      return repoRefView(this.repoRefsById[id]);
+    },
+
+    /** Faixa do topo: quem o próximo deploy não vai conseguir clonar ("" = ninguém). */
+    get repoAlertMessage() {
+      const broken = Object.values(this.repoRefsById).filter((repoRef) => repoRef.health === "Broken");
+      if (!broken.length) return "";
+      const names = broken.map((repoRef) => repoRef.name).join(", ");
+      return t`Repositório inacessível em ${names}. O próximo deploy vai falhar.`;
     },
 
     /** "dd/mm HH:MM:SS" local de um instante RFC 3339 do status, ou "—". */

@@ -1006,6 +1006,33 @@ export function serviceWarmLabel(warm) {
   return jobWarmLabel(warm);
 }
 
+/** A situação do repositório Git de um serviço ou job (`repo_refs` do snapshot). Quem julga é o
+ * daemon (`health`); aqui só se escreve. Igual a `presentation/repo_refs.luau` na GUI. */
+export function repoRefView(repoRef) {
+  const view = { hasProblem: false, label: "", kind: "", reason: "", reference: "" };
+  if (!repoRef) return view;
+  const pinned = repoRef.status === "Pinned" || repoRef.status === "Renamed";
+  view.reference = pinned ? t`por ID (${repoRef.repo_id || ""})` : t("só por URL");
+  if (repoRef.health === "Broken") {
+    view.hasProblem = true;
+    view.label = t("repositório inacessível");
+    view.kind = "bad";
+    if (repoRef.status === "Unavailable") {
+      view.reason = t("O provedor Git recusou a credencial. O próximo deploy vai falhar: reconecte a conta Git.");
+    } else if ((repoRef.detail || "").includes("OUTRO")) {
+      view.reason = t("O endereço gravado agora é de outro repositório. O próximo deploy vai ser interrompido: confira a origem.");
+    } else {
+      view.reason = t("Repositório não encontrado: foi apagado, ou a conta Git não tem acesso a ele. O próximo deploy vai falhar.");
+    }
+  } else if (repoRef.health === "Attention") {
+    view.hasProblem = true;
+    view.label = t("conferir repositório");
+    view.kind = "warn";
+    view.reason = t`O endereço gravado redireciona para ${repoRef.full_name || "?"}. Se é o repositório certo, rode no servidor: sudo rustploy-cli repos fix`;
+  }
+  return view;
+}
+
 /** Tela global "Jobs": uma linha por job, de todos os projetos.
  * `inflight` (opcional): `store.jobsInflight` — job_id → true entre o click
  * em "Rodar agora" e a confirmação do servidor (ver app.js::jobRunNow). Sem

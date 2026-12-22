@@ -110,7 +110,21 @@ pub enum GitRepoRefStatus {
     Unavailable,
 }
 
-/// Um repositório em uso por um serviço ou job (resposta de `GitRepoRefList`).
+/// O que a situação de um repositório significa para o próximo deploy.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum GitRepoRefHealth {
+    /// Nada a avisar (inclusive quando o provedor não respondeu, que não diz nada).
+    #[default]
+    Ok,
+    /// Funciona, mas uma pessoa precisa conferir (`rustploy-cli repos fix`).
+    Attention,
+    /// O próximo deploy vai falhar: sem acesso, apagado, ou o nome passou a ser de outro repositório.
+    Broken,
+}
+
+/// Um repositório em uso por um serviço ou job (resposta de `GitRepoRefList` e seção `repo_refs` do
+/// snapshot).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GitRepoRef {
@@ -125,6 +139,11 @@ pub struct GitRepoRef {
     /// `dono/nome` atual, segundo o provedor.
     pub full_name: Option<String>,
     pub detail: Option<String>,
+    #[serde(default)]
+    pub health: GitRepoRefHealth,
+    /// Quando a conferência periódica viu isto; `None` numa consulta feita na hora.
+    #[serde(default)]
+    pub checked_at: Option<DateTime<Utc>>,
 }
 
 /// Um ID conferido por uma pessoa, a gravar com `GitRepoRefPin`.

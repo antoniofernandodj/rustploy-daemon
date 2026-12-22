@@ -36,6 +36,24 @@ pub async fn append(
     Ok(())
 }
 
+/// Grava muitas linhas numa transação só. Uma a uma, 5 mil linhas são 5 mil sincronizações em
+/// disco: minutos num HD.
+#[cfg(test)]
+pub async fn append_all(db: &Db, job_run_id: &str, lines: &[BuildLogLine]) -> Result<()> {
+    let mut transaction = db.pool().begin().await?;
+    for line in lines {
+        sqlx::query("INSERT INTO job_log (job_run_id, stream, line, ts) VALUES (?, ?, ?, ?)")
+            .bind(job_run_id)
+            .bind(stream_to_str(&line.stream))
+            .bind(&line.line)
+            .bind(line.timestamp)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
 pub async fn get_for_run(db: &Db, job_run_id: &str) -> Result<Vec<BuildLogLine>> {
     let rows = sqlx::query_as::<_, (String, String, DateTime<Utc>)>(
         "SELECT stream, line, ts FROM job_log WHERE job_run_id = ? ORDER BY ts ASC, id ASC",

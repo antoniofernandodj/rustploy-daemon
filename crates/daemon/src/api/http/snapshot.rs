@@ -295,6 +295,8 @@ async fn build_sections(state: &AppState) -> Vec<(&'static str, String)> {
     {
         put(&mut out, "service_warm", &list);
     }
+    // Situação dos repositórios Git em uso, da última conferência (sem ir ao provedor).
+    put(&mut out, "repo_refs", &state.repo_monitor.rows(&state.db));
     if let RpResponse::RuntimeImages(list) = dispatch(state.clone(), Command::RuntimeImages).await {
         put(&mut out, "runtime_images", &list);
     }

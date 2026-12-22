@@ -5,6 +5,7 @@
 
 pub mod gitea;
 pub mod github;
+pub mod repo_monitor;
 pub mod repo_ref;
 
 use crate::domain::{GitAccount, GitBranch, GitProviderKind, GitRepo};

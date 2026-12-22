@@ -168,6 +168,11 @@
         <button class="btn btn--copy" type="button" @click="$store.app.stateGitOpen()" x-t>Abrir</button>
       </row>
 
+      <!-- Repositórios que o próximo deploy não vai conseguir clonar (conferência periódica do daemon). -->
+      <row class="banner banner--warn" x-show="$store.app.repoAlertMessage">
+        <text class="u-muted-grow" style="color:var(--warn)" x-text="$store.app.repoAlertMessage"></text>
+      </row>
+
       <column class="content" x-show="$store.app.view === 'support'">
         <text class="page-head__title" x-t>Support</text>
         <text class="page-head__subtitle">github.com/antoniofernandodj/rustploy</text>
@@ -822,6 +827,10 @@
                          :title="$t('Um commit do repositório mudou este serviço. O que está rodando só acompanha no próximo deploy.')">
                       <text class="status-dot state-cell--warn">◆</text>
                       <text class="badge__label state-cell--warn" x-t>mudança pendente de deploy</text>
+                    </row>
+                    <row class="badge" x-show="$store.app.repoRef(service.id).hasProblem" :title="$store.app.repoRef(service.id).reason">
+                      <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(service.id).kind">⚠</text>
+                      <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(service.id).kind" x-text="$store.app.repoRef(service.id).label"></text>
                     </row>
                     <row class="badge" x-show="service.hasWarm" :title="service.warmReason">
                       <text class="status-dot" :class="'state-cell--' + service.warmKind">◐</text>
@@ -1495,6 +1504,10 @@
                     <text class="card__title" x-text="row.name"></text>
                   </row>
                   <row class="card__badges">
+                    <row class="badge" x-show="$store.app.repoRef(row.id).hasProblem" :title="$store.app.repoRef(row.id).reason">
+                      <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(row.id).kind">⚠</text>
+                      <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(row.id).kind" x-text="$store.app.repoRef(row.id).label"></text>
+                    </row>
                     <row class="badge" :title="row.warmReason">
                       <text class="status-dot" :class="'state-cell--' + row.warmKind">◐</text>
                       <text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="row.warmLabel"></text>
@@ -1509,6 +1522,7 @@
                       x-text="descriptionOpenJob === row.id ? row.description : row.descriptionLine"
                       @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
                 <text class="u-muted" x-text="row.owner"></text>
+                <text class="u-muted" x-show="$store.app.repoRef(row.id).reason" x-text="$store.app.repoRef(row.id).reason"></text>
                 <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
                 <hr class="rule" />
                 <row class="job-card__stats">
@@ -1556,6 +1570,10 @@
             </row>
             <row class="env__add">
               <row class="badge"><text class="badge__label" :class="'state-cell--' + row.lastRunKind" x-text="row.lastRunLabel"></text></row>
+              <row class="badge" x-show="$store.app.repoRef(row.id).hasProblem" :title="$store.app.repoRef(row.id).reason">
+                <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(row.id).kind">⚠</text>
+                <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(row.id).kind" x-text="$store.app.repoRef(row.id).label"></text>
+              </row>
               <row class="badge" :title="row.warmReason"><text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="'◐ ' + row.warmLabel"></text></row>
               <text class="u-muted u-fill" x-text="row.owner"></text>
               <button class="btn btn--primary" type="button" x-show="!row.running" @click="store.jobRunNow(row.id)" x-t>▶ Rodar agora</button>
@@ -3137,6 +3155,10 @@
                       <text class="status-dot state-cell--warn">◆</text>
                       <text class="badge__label state-cell--warn" x-t>mudança pendente de deploy</text>
                     </row>
+                    <row class="badge" x-show="$store.app.repoRef(service.id).hasProblem" :title="$store.app.repoRef(service.id).reason">
+                      <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(service.id).kind">⚠</text>
+                      <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(service.id).kind" x-text="$store.app.repoRef(service.id).label"></text>
+                    </row>
                     <row class="badge" x-show="service.hasWarm" :title="service.warmReason">
                       <text class="status-dot" :class="'state-cell--' + service.warmKind">◐</text>
                       <text class="badge__label" :class="'state-cell--' + service.warmKind" x-text="service.warmLabel"></text>
@@ -3508,6 +3530,10 @@
                     <text class="card__title" x-text="row.name"></text>
                   </row>
                   <row class="card__badges">
+                    <row class="badge" x-show="$store.app.repoRef(row.id).hasProblem" :title="$store.app.repoRef(row.id).reason">
+                      <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(row.id).kind">⚠</text>
+                      <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(row.id).kind" x-text="$store.app.repoRef(row.id).label"></text>
+                    </row>
                     <row class="badge" :title="row.warmReason">
                       <text class="status-dot" :class="'state-cell--' + row.warmKind">◐</text>
                       <text class="badge__label" :class="'state-cell--' + row.warmKind" x-text="row.warmLabel"></text>
@@ -3521,6 +3547,7 @@
                 <text class="u-muted job-card__description" x-show="row.descriptionLine"
                       x-text="descriptionOpenJob === row.id ? row.description : row.descriptionLine"
                       @click="descriptionOpenJob = descriptionOpenJob === row.id ? '' : row.id"></text>
+                <text class="u-muted" x-show="$store.app.repoRef(row.id).reason" x-text="$store.app.repoRef(row.id).reason"></text>
                 <text class="u-muted" x-show="row.warmReason" x-text="row.warmReason"></text>
                 <hr class="rule" />
                 <row class="job-card__stats">
@@ -4350,6 +4377,10 @@
                 <text class="status-dot state-cell--warn">◆</text>
                 <text class="badge__label state-cell--warn" x-t>mudança pendente de deploy</text>
               </row>
+              <row class="badge" x-show="$store.app.repoRef(svc?.id).hasProblem" :title="$store.app.repoRef(svc?.id).reason">
+                <text class="status-dot" :class="'state-cell--' + $store.app.repoRef(svc?.id).kind">⚠</text>
+                <text class="badge__label" :class="'state-cell--' + $store.app.repoRef(svc?.id).kind" x-text="$store.app.repoRef(svc?.id).label"></text>
+              </row>
               <row class="badge" x-show="warm" :title="warmReason">
                 <text class="status-dot" :class="'state-cell--' + warmKind">◐</text>
                 <text class="badge__label" :class="'state-cell--' + warmKind" x-text="warmLabel"></text>
@@ -4364,6 +4395,8 @@
                       spellcheck="false"
                       @input="descriptionInput()" @focus="descriptionFocused = true" @blur="descriptionBlur()"></textarea>
             <text class="u-muted" x-show="descriptionMessage" x-text="descriptionMessage"></text>
+            <text class="u-muted" x-show="store.repoRef(svc?.id).reason" x-text="store.repoRef(svc?.id).reason"></text>
+            <text class="u-muted" x-show="store.repoRef(svc?.id).reference" x-text="$t('Referência do repositório:') + ' ' + store.repoRef(svc?.id).reference"></text>
             <text class="u-muted" x-show="warm?.reason && !warm?.warming" x-text="$t('frio:') + ' ' + warmReason"></text>
             <text class="u-muted" x-show="store.serviceMessage" x-text="store.serviceMessage"></text>
             <template x-if="svc"><row class="service__actions service__actions--compact">

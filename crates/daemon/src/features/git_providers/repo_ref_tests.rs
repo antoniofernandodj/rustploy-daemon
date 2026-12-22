@@ -399,7 +399,7 @@ async fn listar_repositorios_atualiza_os_nomes() {
 
 #[test]
 fn situacao_na_listagem() {
-    let status = |stored, lookup| describe(stored, URL, lookup).0;
+    let status = |stored, lookup| describe(stored, URL, lookup, None, true).status;
     assert_eq!(
         status(None, found("7", "dono/antigo")),
         GitRepoRefStatus::Ready
@@ -420,6 +420,63 @@ fn situacao_na_listagem() {
         status(Some("7"), Lookup::Unauthorized),
         GitRepoRefStatus::Unavailable
     );
+}
+
+#[test]
+fn so_avisa_quando_o_deploy_vai_mesmo_falhar() {
+    use GitRepoRefHealth::{Attention, Broken, Ok};
+    let health = |stored, lookup, by_name, conclusive| {
+        describe(stored, URL, lookup, by_name, conclusive).health
+    };
+    let fora = || Lookup::Unavailable("sem rede".into());
+    assert_eq!(health(Some("7"), found("7", "org/novo"), None, true), Ok);
+    assert_eq!(health(None, found("7", "org/novo"), None, true), Attention);
+    assert_eq!(health(Some("7"), fora(), None, true), Ok);
+    for recusa in [Lookup::NotFound, Lookup::Unauthorized] {
+        assert_eq!(health(Some("7"), recusa.clone(), None, true), Broken);
+        // O clone usa outra credencial: a recusa não prova nada.
+        assert_eq!(health(Some("7"), recusa, None, false), Ok);
+    }
+    let outro = Some(found("8", "dono/antigo"));
+    assert_eq!(health(Some("7"), Lookup::NotFound, outro, false), Broken);
+}
+
+#[test]
+fn recusa_so_vale_com_a_credencial_do_clone() {
+    let origem = |url: &str, credentials: Option<&str>| RepoOrigin {
+        url: url.into(),
+        repo_id: None,
+        provider_id: None,
+        credentials: credentials.map(String::from),
+        project_id: "p1".into(),
+    };
+    let access = |kind| Access {
+        api: api("http://x", kind),
+        provider: None,
+    };
+    let (gh, gitea) = (GitProviderKind::Github, GitProviderKind::Gitea);
+    assert!(is_conclusive(&access(gh), &origem(URL, None)));
+    assert!(is_conclusive(&access(gh), &origem(URL, Some("TOKEN"))));
+    assert!(!is_conclusive(&access(gitea), &origem(URL, Some("SENHA"))));
+    let com_senha = origem("https://u:s@github.com/o/r.git", None);
+    assert!(!is_conclusive(&access(gh), &com_senha));
+}
+
+#[tokio::test]
+async fn mesmo_repositorio_custa_uma_consulta() {
+    let (base, seen) = fake(&[("/repositories/7", 200, r#"{"id":7,"full_name":"o/r"}"#)]).await;
+    let db = db_with(URL, None).await;
+    let secrets = SecretsManager::new(db.clone()).unwrap();
+    let mut cache = LookupCache::default();
+    for _ in 0..3 {
+        let mut access = Access {
+            api: api(&base, GitProviderKind::Github),
+            provider: None,
+        };
+        let got = cache.get(&db, &secrets, &mut access, Wanted::Id("7")).await;
+        assert_eq!(got, found("7", "o/r"));
+    }
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
 /// Contra o GitHub de verdade: `repos fix` acompanha o rename, e um formulário velho não o desfaz.

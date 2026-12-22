@@ -80,7 +80,10 @@ pub async fn handle(
     };
 
     match git_providers::insert(&state.db, &stored).await {
-        Ok(()) => Response::GitProviderInfo(Box::new(stored.to_public())),
+        Ok(()) => {
+            state.repo_monitor.recheck_unsettled();
+            Response::GitProviderInfo(Box::new(stored.to_public()))
+        }
         Err(e) => Response::err("DatabaseError", e.to_string()),
     }
 }

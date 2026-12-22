@@ -7,26 +7,28 @@
 
 use super::{credential_matches_url, https_authority, kind_of, provider_authority};
 use crate::domain::{
-    GitProviderKind, GitRepo, GitRepoPin, GitRepoRef, GitRepoRefStatus, ServiceSource,
+    GitProviderKind, GitRepo, GitRepoPin, GitRepoRef, GitRepoRefHealth, GitRepoRefStatus,
+    ServiceSource,
 };
 use crate::platform::secrets::SecretsManager;
 use crate::store::Db;
 use crate::store::git_providers::{self, StoredProvider};
 use anyhow::{Result, bail};
+use std::collections::HashMap;
 use std::time::Duration;
 use tracing::{info, warn};
 
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Quem guarda a referência.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RepoOwner {
     Service(String),
     Job(String),
 }
 
 /// O que se sabe da origem Git na hora de resolver.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoOrigin {
     pub url: String,
     pub repo_id: Option<String>,
@@ -65,7 +67,7 @@ pub struct ResolvedUrl {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Found {
+pub(super) struct Found {
     id: String,
     full_name: String,
 }
@@ -407,7 +409,7 @@ pub async fn resolve_for_clone(
 }
 
 /// Grava o ID de uma origem que **acabou de ser escolhida** (serviço/job criado, ou URL trocada). O que
-/// já estava gravado sem ID não passa por aqui: isso é do `rustploy-cli repos fix`, com conferência.
+/// já estava gravado sem ID é do `repo_monitor` (caso sem dúvida) ou do `rustploy-cli repos fix`.
 pub fn adopt_in_background(
     db: std::sync::Arc<Db>,
     secrets: std::sync::Arc<SecretsManager>,
@@ -450,7 +452,7 @@ pub fn adopt_in_background(
 }
 
 /// Todas as origens Git do servidor (serviços e jobs), com o rótulo `projeto/nome`.
-fn origins(db: &Db) -> Vec<(RepoOwner, String, RepoOrigin)> {
+pub(super) fn origins(db: &Db) -> Vec<(RepoOwner, String, RepoOrigin)> {
     let state = db.infra().snapshot();
     let mut out = Vec::new();
     for project in &state.projects {
@@ -476,75 +478,209 @@ fn origins(db: &Db) -> Vec<(RepoOwner, String, RepoOrigin)> {
     out
 }
 
-/// Traduz as respostas do provedor para a linha do `repos check`.
+/// O que a consulta de uma origem revelou.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Inspection {
+    pub(super) status: GitRepoRefStatus,
+    pub(super) health: GitRepoRefHealth,
+    pub(super) found: Option<Found>,
+    pub(super) detail: Option<String>,
+}
+
+/// A URL gravada já diz `full_name`?
+pub(super) fn same_name(url: &str, full_name: &str) -> bool {
+    full_name_of(url).is_some_and(|current| current.eq_ignore_ascii_case(full_name))
+}
+
+/// Traduz as respostas do provedor. `by_name` só vem preenchido quando o ID deu 404. `conclusive`: a
+/// consulta usou a mesma credencial do clone, então uma recusa aqui é uma recusa lá.
 fn describe(
     stored: Option<&str>,
     url: &str,
     lookup: Lookup,
-) -> (GitRepoRefStatus, Option<Found>, Option<String>) {
+    by_name: Option<Lookup>,
+    conclusive: bool,
+) -> Inspection {
+    let refused = if conclusive {
+        GitRepoRefHealth::Broken
+    } else {
+        GitRepoRefHealth::Ok
+    };
+    let row = |status, health, found, detail| Inspection {
+        status,
+        health,
+        found,
+        detail,
+    };
+    let current = full_name_of(url).unwrap_or_default();
     match lookup {
-        Lookup::Found(found) if stored.is_some() => {
-            let current = full_name_of(url).unwrap_or_default();
-            if current.eq_ignore_ascii_case(&found.full_name) {
-                return (GitRepoRefStatus::Pinned, Some(found), None);
-            }
-            let detail = format!("a URL gravada ainda diz {current}");
-            (GitRepoRefStatus::Renamed, Some(found), Some(detail))
+        Lookup::Found(found) if same_name(url, &found.full_name) => {
+            let status = if stored.is_some() {
+                GitRepoRefStatus::Pinned
+            } else {
+                GitRepoRefStatus::Ready
+            };
+            row(status, GitRepoRefHealth::Ok, Some(found), None)
         }
-        Lookup::Found(found) => {
-            let current = full_name_of(url).unwrap_or_default();
-            let detail = (!current.eq_ignore_ascii_case(&found.full_name))
-                .then(|| format!("renomeado: a URL gravada ainda diz {current}"));
-            (GitRepoRefStatus::Ready, Some(found), detail)
-        }
-        Lookup::NotFound => (
-            GitRepoRefStatus::NotFound,
-            None,
-            Some("não encontrado: apagado, ou a credencial não tem acesso".into()),
+        Lookup::Found(found) if stored.is_some() => row(
+            GitRepoRefStatus::Renamed,
+            GitRepoRefHealth::Ok,
+            Some(found),
+            Some(format!("a URL gravada ainda diz {current}")),
         ),
-        Lookup::Unauthorized => (
+        // Sem ID anterior não há como provar que o redirecionamento leva ao repositório certo.
+        Lookup::Found(found) => row(
+            GitRepoRefStatus::Ready,
+            GitRepoRefHealth::Attention,
+            Some(found),
+            Some(format!("renomeado: a URL gravada ainda diz {current}")),
+        ),
+        Lookup::NotFound => match by_name {
+            // `resolve_for_clone` interrompe o deploy neste caso, com qualquer credencial.
+            Some(Lookup::Found(other)) if stored != Some(other.id.as_str()) => row(
+                GitRepoRefStatus::NotFound,
+                GitRepoRefHealth::Broken,
+                None,
+                Some(format!(
+                    "{} agora é OUTRO repositório (ID {})",
+                    other.full_name, other.id
+                )),
+            ),
+            _ => row(
+                GitRepoRefStatus::NotFound,
+                refused,
+                None,
+                Some("não encontrado: apagado, ou a credencial não tem acesso".into()),
+            ),
+        },
+        Lookup::Unauthorized => row(
             GitRepoRefStatus::Unavailable,
+            refused,
             None,
             Some("o provedor recusou a credencial".into()),
         ),
-        Lookup::Unavailable(reason) => (GitRepoRefStatus::Unavailable, None, Some(reason)),
+        Lookup::Unavailable(reason) => row(
+            GitRepoRefStatus::Unavailable,
+            GitRepoRefHealth::Ok,
+            None,
+            Some(reason),
+        ),
     }
 }
 
-/// A situação de cada origem Git. Não grava nada. Uma por vez de propósito: em paralelo, várias
-/// renovariam o mesmo token OAuth ao mesmo tempo.
+/// Respostas já obtidas nesta rodada: dez serviços do mesmo repositório custam uma consulta.
+/// Chave: API, credencial e ID ou nome.
+#[derive(Default)]
+pub(super) struct LookupCache(HashMap<(String, Option<String>, String), Lookup>);
+
+impl LookupCache {
+    async fn get(
+        &mut self,
+        db: &Db,
+        secrets: &SecretsManager,
+        access: &mut Access,
+        wanted: Wanted<'_>,
+    ) -> Lookup {
+        let path = match wanted {
+            Wanted::Id(id) => format!("id:{id}"),
+            Wanted::Name(name) => format!("name:{}", name.to_lowercase()),
+        };
+        let key = (access.api.api_base.clone(), access.api.token.clone(), path);
+        if let Some(known) = self.0.get(&key) {
+            return known.clone();
+        }
+        let answer = match wanted {
+            Wanted::Id(id) => access.by_id(db, secrets, id).await,
+            Wanted::Name(name) => access.by_name(db, secrets, name).await,
+        };
+        self.0.insert(key, answer.clone());
+        answer
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Wanted<'a> {
+    Id(&'a str),
+    Name(&'a str),
+}
+
+/// A recusa do provedor vale para o clone? Não quando o clone usa uma credencial que a consulta não
+/// manda igual: usuário e senha dentro da URL, ou um secret que num Gitea pode ser a senha.
+fn is_conclusive(access: &Access, origin: &RepoOrigin) -> bool {
+    access.provider.is_some()
+        || (super::without_userinfo(&origin.url) == origin.url
+            && (origin.credentials.is_none() || access.api.kind == GitProviderKind::Github))
+}
+
+/// Consulta a situação de uma origem. Não grava nada.
+pub(super) async fn inspect(
+    db: &Db,
+    secrets: &SecretsManager,
+    origin: &RepoOrigin,
+    cache: &mut LookupCache,
+) -> Inspection {
+    let (Some(mut access), Some(name)) = (
+        access_for(db, secrets, origin).await,
+        full_name_of(&origin.url),
+    ) else {
+        return Inspection {
+            status: GitRepoRefStatus::UrlOnly,
+            health: GitRepoRefHealth::Ok,
+            found: None,
+            detail: Some("SSH, arquivo local ou servidor sem conta Git conectada".into()),
+        };
+    };
+    let conclusive = is_conclusive(&access, origin);
+    let stored = origin.repo_id.as_deref();
+    let wanted = stored.map_or(Wanted::Name(&name), Wanted::Id);
+    let lookup = cache.get(db, secrets, &mut access, wanted).await;
+    let by_name = match (&lookup, stored) {
+        (Lookup::NotFound, Some(_)) => Some(
+            cache
+                .get(db, secrets, &mut access, Wanted::Name(&name))
+                .await,
+        ),
+        _ => None,
+    };
+    describe(stored, &origin.url, lookup, by_name, conclusive)
+}
+
+pub(super) fn to_row(
+    owner: &RepoOwner,
+    name: String,
+    origin: &RepoOrigin,
+    seen: Inspection,
+) -> GitRepoRef {
+    let (is_job, id) = match owner {
+        RepoOwner::Service(id) => (false, id.clone()),
+        RepoOwner::Job(id) => (true, id.clone()),
+    };
+    GitRepoRef {
+        id,
+        is_job,
+        name,
+        url: super::without_userinfo(&origin.url),
+        status: seen.status,
+        health: seen.health,
+        repo_id: seen
+            .found
+            .as_ref()
+            .map(|f| f.id.clone())
+            .or_else(|| origin.repo_id.clone()),
+        full_name: seen.found.map(|f| f.full_name),
+        detail: seen.detail,
+        checked_at: None,
+    }
+}
+
+/// A situação de cada origem Git, consultada agora. Não grava nada. Uma por vez de propósito: em
+/// paralelo, várias renovariam o mesmo token OAuth ao mesmo tempo.
 pub async fn check_all(db: &Db, secrets: &SecretsManager) -> Vec<GitRepoRef> {
     let mut out = Vec::new();
+    let mut cache = LookupCache::default();
     for (owner, name, origin) in origins(db) {
-        let (status, found, detail) = match access_for(db, secrets, &origin).await {
-            Some(mut access) => {
-                let lookup = match (&origin.repo_id, full_name_of(&origin.url)) {
-                    (Some(id), _) => access.by_id(db, secrets, id).await,
-                    (None, Some(full_name)) => access.by_name(db, secrets, &full_name).await,
-                    (None, None) => Lookup::NotFound,
-                };
-                describe(origin.repo_id.as_deref(), &origin.url, lookup)
-            }
-            None => (
-                GitRepoRefStatus::UrlOnly,
-                None,
-                Some("SSH, arquivo local ou servidor sem conta Git conectada".into()),
-            ),
-        };
-        let (is_job, id) = match owner {
-            RepoOwner::Service(id) => (false, id),
-            RepoOwner::Job(id) => (true, id),
-        };
-        out.push(GitRepoRef {
-            id,
-            is_job,
-            name,
-            url: super::without_userinfo(&origin.url),
-            status,
-            repo_id: found.as_ref().map(|f| f.id.clone()).or(origin.repo_id),
-            full_name: found.map(|f| f.full_name),
-            detail,
-        });
+        let seen = inspect(db, secrets, &origin, &mut cache).await;
+        out.push(to_row(&owner, name, &origin, seen));
     }
     out
 }
@@ -640,7 +776,7 @@ async fn update_name(
 }
 
 /// Grava o nome atual de uma origem por ID. Não faz nada se ela já o tem.
-async fn store_name(
+pub(super) async fn store_name(
     db: &Db,
     owner: &RepoOwner,
     origin: &RepoOrigin,

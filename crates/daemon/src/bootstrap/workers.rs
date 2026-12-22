@@ -161,6 +161,14 @@ pub fn spawn_stateful(
         });
     }
 
+    // Repositórios Git em uso: grava IDs, acompanha renames e alimenta o aviso das telas.
+    tokio::spawn(
+        state
+            .repo_monitor
+            .clone()
+            .run(state.db.clone(), state.secrets.clone()),
+    );
+
     // Loop de renovação de certificados TLS (a cada 12 horas)
     {
         let tls_renew = tls.clone();

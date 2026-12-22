@@ -3435,3 +3435,46 @@ async fn plaintext_finding_opens_the_editing_tab() {
     );
     assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
 }
+
+/// Repositório inacessível: faixa no topo com o nome, selo e motivo no serviço. O saudável não ganha
+/// selo, e um daemon antigo (sem `repo_refs`) não mostra nada.
+#[tokio::test]
+async fn unreachable_repository_is_announced() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    const BANNER: &str = "[x-show='$store.app.repoAlertMessage']";
+    let seeded = eval_str(
+        &page,
+        &format!(
+            r#"(() => {{
+                const s = Alpine.store('app');
+                const snapshot = {SNAPSHOT_JS};
+                snapshot.repo_refs = [
+                    {{ id: 'svc_1', is_job: false, name: 'acme/api', url: 'u', status: 'NotFound', health: 'Broken' }},
+                    {{ id: 'svc_2', is_job: false, name: 'acme/web', url: 'u', status: 'Pinned', health: 'Ok', repo_id: '7' }},
+                ];
+                s.applySnapshot(snapshot);
+                return JSON.stringify([s.repoRef('svc_1').kind, s.repoRef('svc_2').hasProblem,
+                    s.repoRef('svc_2').reference.includes('7'), s.repoRef('nao_existe').hasProblem]);
+            }})()"#
+        ),
+    )
+    .await;
+    assert_eq!(seeded, r#"["bad",false,true,false]"#);
+    assert!(visible(&page, BANNER).await, "a faixa deveria aparecer");
+    let banner = eval_str(&page, "Alpine.store('app').repoAlertMessage").await;
+    assert!(
+        banner.contains("acme/api") && !banner.contains("acme/web"),
+        "{banner}"
+    );
+
+    let old_daemon = eval_str(
+        &page,
+        &format!("(() => {{ const s = Alpine.store('app'); s.applySnapshot({SNAPSHOT_JS}); return s.repoAlertMessage; }})()"),
+    )
+    .await;
+    assert_eq!(old_daemon, "");
+}

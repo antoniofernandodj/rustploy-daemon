@@ -67,6 +67,8 @@ pub struct AppState {
     pub update_checker: Arc<crate::features::update::UpdateChecker>,
     /// Baixa o pacote e o entrega ao helper root de instalação (ver `features::update::apply`).
     pub update_applier: Arc<crate::features::update::UpdateApplier>,
+    /// Conferência periódica dos repositórios Git em uso (ver `git_providers::repo_monitor`).
+    pub repo_monitor: Arc<crate::features::git_providers::repo_monitor::RepoMonitor>,
     /// Sincronização do estado de infra com o git (Fase 6 do plano de estado em git).
     pub state_git: Arc<crate::features::state_git::StateGit>,
     /// O produtor único do snapshot do SSE (ver `api::http::snapshot`).
@@ -93,6 +95,7 @@ impl AppState {
         let state_git = crate::features::state_git::StateGit::new(db.clone(), secrets.clone());
         Self {
             state_git,
+            repo_monitor: Arc::default(),
             snapshot_hub: crate::api::http::snapshot::SnapshotHub::new(),
             db,
             docker,

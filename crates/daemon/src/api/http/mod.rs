@@ -2229,12 +2229,10 @@ mod tests {
         // durante a publicação (runtime de uma thread só): ele atrasa de propósito.
         const N: i64 = 5000;
         let base = chrono::Utc::now();
-        for i in 0..N {
-            let l = linha_bd(i, base);
-            crate::store::job_log::append(&state.db, "jrun_L", &l.stream, &l.line, l.timestamp)
-                .await
-                .unwrap();
-        }
+        let lines: Vec<_> = (0..N).map(|i| linha_bd(i, base)).collect();
+        crate::store::job_log::append_all(&state.db, "jrun_L", &lines)
+            .await
+            .unwrap();
         for i in 0..N {
             let l = linha_bd(i, base);
             state.bus.publish(crate::protocol::Event::JobLogLine {
