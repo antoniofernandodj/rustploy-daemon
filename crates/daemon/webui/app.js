@@ -29,6 +29,7 @@ import "./screens/service_detail.js";
 import "./screens/service_bundle.js";
 import "./screens/job_env.js";
 import "./screens/network.js";
+import "./screens/dependencies.js";
 import Alpine from "https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/module.esm.js";
 import { Api, decodeAccessKey, encodeAccessKey } from "./net/api.js";
 import { openStream } from "./net/sse.js";
@@ -36,9 +37,11 @@ import { registerDirectives } from "./directives.js";
 import { registerWindows } from "./wm.js";
 import { registerIcons } from "./icons.js";
 import { registerBusy } from "./busy.js";
+import { registerRepoPicker } from "./repo_picker.js";
 import { buildZip } from "./zip.js";
 import { base64ToBytes, decodeRecoveryKit } from "./recovery_kit.js";
 import {
+  withBranch,
   formatUptime,
   formatBytes,
   stripAnsi,
@@ -67,6 +70,7 @@ registerDirectives(Alpine);
 registerWindows(Alpine);
 registerIcons(Alpine);
 registerBusy(Alpine);
+registerRepoPicker(Alpine);
 
 const PREFS_KEY = "rustploy.prefs";
 
@@ -243,7 +247,8 @@ document.addEventListener("alpine:init", () => {
     jobLogsFor: null,
 
     // ── Settings (Web Server / Git / Infra as Code) ─────────────────────
-    settingsTab: "web",
+    // "" = nenhuma seção: a tela abre vazia e só mostra o que a pessoa escolher.
+    settingsTab: "",
 
     // ── Sincronização do estado com o git (docs/arquivo/plano-backup-estado-em-git.md, Fases 6 e 7) ──
     // O status vem no snapshot (`snap.state_git`); estes campos são só o formulário.
@@ -251,6 +256,12 @@ document.addEventListener("alpine:init", () => {
     stateGitRemote: "",
     stateGitBranch: "main",
     stateGitProviderId: "",
+    // O repositório escolhido na lista da conta. O endereço já gravado aparece como está até os
+    // repositórios chegarem.
+    stateGitRepoFullName: "",
+    stateGitRepos: [],
+    stateGitBranches: [],
+    stateGitPickerMessage: "",
     // ── Backups: destino S3 dos backups de dados (docs/arquivo/plano-backup-de-dados-para-s3.md, Fase 1) ──
     // Mesmos nomes de campo da GUI (handlers/data_backup.luau). A chave secreta nunca volta do daemon:
     // o campo fica vazio e, vazio, mantém a que já está gravada.
@@ -294,6 +305,9 @@ document.addEventListener("alpine:init", () => {
     // Aba Atualizações (Command::CheckUpdate); mesmos nomes da GUI (handlers/settings.luau).
     updateCurrentVersion: "",
     updateLatestVersion: "",
+    // Intervalo da conferência durante a atualização; os testes o encurtam.
+    updatePollMs: 5000,
+    updateNeedsReload: false,
     updateCheckedAt: "",
     updateCheckedAtLabel: "",
     updateIsAvailable: false,
@@ -450,6 +464,8 @@ document.addEventListener("alpine:init", () => {
 
     nav(view) {
       this.stopServiceLogs();
+      // Settings abre sem seção; quem quer uma direto a escolhe logo depois do nav().
+      if (view === "settings" && this.view !== "settings") this.settingsTab = "";
       this.view = view;
       // Settings já carrega a lista de contas Git, como o botão "Refresh git list": a aba Sync
       // depende dela e não pode ficar vazia só porque a pessoa não passou pela aba Git antes.
@@ -731,7 +747,7 @@ document.addEventListener("alpine:init", () => {
 
     async createProject(name, description) {
       if (!name || !name.trim()) return { ok: false, error: t("nome obrigatório") };
-      if (isReservedProjectName(name)) return { ok: false, error: reservedProjectNameError() };
+      if (isReservedProjectName(name)) return { ok: false, error: reservedProjectNameError(name) };
       const projectCreateResponse = await this.api.rpcChecked({
         ProjectCreate: { name: name.trim(), description: description?.trim() || null },
       });
@@ -743,11 +759,11 @@ document.addEventListener("alpine:init", () => {
     },
 
     async updateProject(projectId, name, description) {
-      // Só se recusa PASSAR a se chamar "Infra": quem já tinha o nome (o
+      // Só se recusa PASSAR a ter um nome do sistema: quem já tinha o nome (o
       // hospedeiro, ou um projeto antigo) continua editável.
       const current = (this.snap?.projects || []).find((project) => project.id === projectId);
       if (isReservedProjectName(name) && !(current && (current.infra_host || isReservedProjectName(current.name)))) {
-        const refused = { ok: false, error: reservedProjectNameError() };
+        const refused = { ok: false, error: reservedProjectNameError(name) };
         this.toastResult(refused, "");
         return refused;
       }
@@ -1117,7 +1133,7 @@ document.addEventListener("alpine:init", () => {
         await this.deploySingle(serviceId, fromDetail);
         return;
       }
-      this.deployPlan = { kind: "service", id: serviceId, fromDetail, items };
+      this.deployPlan = { kind: "service", id: serviceId, fromDetail, items, skip: [] };
     },
 
     /** Botão "Deploy" do projeto: sempre mostra a ordem de tudo. */
@@ -1135,7 +1151,7 @@ document.addEventListener("alpine:init", () => {
         this.toastWarn(t("Nada para deployar"));
         return;
       }
-      this.deployPlan = { kind: "project", id: projectId, fromDetail: false, items };
+      this.deployPlan = { kind: "project", id: projectId, fromDetail: false, items, skip: [] };
     },
 
     /** Abre o modal com os serviços do projeto na ordem atual do daemon. */
@@ -1202,11 +1218,17 @@ document.addEventListener("alpine:init", () => {
     async confirmDeployPlan() {
       const plan = this.deployPlan;
       if (!plan) return;
+      const skip = plan.skip || [];
+      if (!plan.items.some((item) => item.status === "Queued" && !skip.includes(item.service_id))) {
+        this.toastWarn(t("Nada para deployar: todos os serviços foram pulados"));
+        return;
+      }
+      if (!(await this.deployPlanCanSkip(plan, skip))) return;
       this.deployPlan = null;
       const command =
         plan.kind === "project"
-          ? { ProjectDeploy: { project_id: plan.id, skip_running: false } }
-          : { DeployWithDependencies: { service_id: plan.id, skip_running: false } };
+          ? { ProjectDeploy: { project_id: plan.id, skip_running: false, skip } }
+          : { DeployWithDependencies: { service_id: plan.id, skip_running: false, skip } };
       const batchResponse = await this.api.rpcChecked(command);
       if (batchResponse.ok) {
         const queued = (batchResponse.value?.DeployBatch || []).filter((item) => item.status === "Queued").length;
@@ -1218,6 +1240,28 @@ document.addEventListener("alpine:init", () => {
       await this.refreshNow();
     },
 
+    /** Um daemon antigo ignora `skip` e faria deploy do que se mandou pular (esta página pode estar
+     * aberta desde antes de um rollback). O plano pedido com `skip` mostra se ele entende: os
+     * marcados voltam fora da fila. */
+    async deployPlanCanSkip(plan, skip) {
+      if (!skip.length) return true;
+      const planResponse = await this.api.rpcChecked(
+        plan.kind === "project"
+          ? { ProjectDeployPlan: { project_id: plan.id, skip_running: false, skip } }
+          : { DeployWithDependenciesPlan: { service_id: plan.id, skip_running: false, skip } }
+      );
+      if (!planResponse.ok) {
+        this.toastError("erro: " + planResponse.error);
+        return false;
+      }
+      const items = planResponse.value?.DeployBatch || [];
+      if (items.some((item) => skip.includes(item.service_id) && item.status === "Queued")) {
+        this.toastError(t("Este daemon ainda não sabe pular serviços: atualize-o para usar essa opção. Nada foi deployado."));
+        return false;
+      }
+      return true;
+    },
+
     /** "Só o serviço": ignora as dependências. */
     async deployPlanOnlyService() {
       const plan = this.deployPlan;
@@ -1226,9 +1270,9 @@ document.addEventListener("alpine:init", () => {
       await this.deploySingle(plan.id, plan.fromDetail);
     },
 
-    /** Texto de uma linha do plano: "1. nome (skipped)". */
+    /** Texto de uma linha do plano: "1. nome (fora da fila)". */
     deployPlanLine(item, index) {
-      return `${index + 1}. ${item.service_name}` + (item.status === "Queued" ? "" : ` (${String(item.status).toLowerCase()})`);
+      return `${index + 1}. ${item.service_name}` + (item.status === "Queued" ? "" : t(" (fora da fila)"));
     },
 
     async deploySingle(serviceId, fromDetail) {
@@ -1356,6 +1400,17 @@ document.addEventListener("alpine:init", () => {
       if (!confirm(t("Limpar imagens sem uso?") + "\n\n" + t("As imagens sem uso serão removidas agora. Essa limpeza não pode ser desfeita."))) return;
       const pruneImagesResponse = await this.api.rpcChecked({ PruneImages: { all: this.pruneAllImages } });
       this.toastPrune(pruneImagesResponse);
+      await this.refreshNow();
+    },
+    async runtimePruneBuildCache() {
+      if (!confirm(t("Limpar o cache de build?") + "\n\n" + t("O próximo build de cada serviço e job começa do zero e demora mais. Imagens, containers e volumes não são tocados."))) return;
+      const pruneResponse = await this.api.rpcChecked("PruneBuildCache");
+      if (!pruneResponse.ok) {
+        this.toastError("erro: " + pruneResponse.error);
+        return;
+      }
+      const reclaimed = pruneResponse.value?.PruneResult?.reclaimed_bytes || 0;
+      this.toastOk(t`cache de build limpo: ${formatBytes(reclaimed)} liberados`);
       await this.refreshNow();
     },
     async runtimePruneVolumes() {
@@ -1775,7 +1830,7 @@ document.addEventListener("alpine:init", () => {
         GitBranchList: { provider_id: this.newJobGitProviderId, repo_full_name: fullName },
       });
       if (gitBranchListResponse.ok && gitBranchListResponse.value?.GitBranches) {
-        this.newJobGitBranches = gitBranchListResponse.value.GitBranches;
+        this.newJobGitBranches = withBranch(gitBranchListResponse.value.GitBranches, this.newJobGitBranch);
         this.newJobGitMessage = "";
       } else {
         this.newJobGitMessage = t("erro ao listar branches");
@@ -1955,7 +2010,7 @@ document.addEventListener("alpine:init", () => {
                   repo_full_name: this.newJobGitRepoFullName,
                 },
               });
-              if (gitBranchListResponse.ok && gitBranchListResponse.value?.GitBranches) this.newJobGitBranches = gitBranchListResponse.value.GitBranches;
+              if (gitBranchListResponse.ok && gitBranchListResponse.value?.GitBranches) this.newJobGitBranches = withBranch(gitBranchListResponse.value.GitBranches, this.newJobGitBranch);
             }
           }
           this.newJobGitMessage = "";
@@ -2143,22 +2198,40 @@ document.addEventListener("alpine:init", () => {
       await this.updateFollowProgress();
     },
 
-    // Acompanha a atualização até um estado final. O daemon reinicia no meio: as consultas que
-    // falham nesse intervalo são esperadas e só mostram "reiniciando".
+    // Acompanha a atualização a cada 5 s, até um estado final. O daemon reinicia no meio: as
+    // consultas que falham nesse intervalo são esperadas e só mostram "reiniciando". A versão nova
+    // aparece assim que ele volta, sem esperar a consulta ao GitHub.
     async updateFollowProgress() {
       const finalStages = ["Succeeded", "Failed", "RolledBack"];
       let finalStage = null;
-      for (let attempt = 0; attempt < 150 && !finalStages.includes(finalStage); attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+      for (let attempt = 0; attempt < 60 && !finalStages.includes(finalStage); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, this.updatePollMs));
         finalStage = await this.updateLoadProgress();
         if (finalStage === null) this.updateProgressMessage = t("reiniciando o daemon…");
+        else await this.updateShowRunningVersion();
       }
       if (finalStage === "Succeeded" || finalStage === "RolledBack") {
-        await this.updateCheck(true);
+        await this.updateCheck(false);
         this.toastOk(finalStage === "Succeeded" ? t("Daemon atualizado") : t("Versão anterior restaurada"));
       } else if (finalStage === null) {
         this.updateProgressMessage = t("O daemon não voltou a responder em 5 minutos; confira o servidor.");
       }
+    },
+
+    /** A versão que o daemon diz ter agora. Se mudou, esta página ainda é a da versão anterior:
+     * a tela oferece recarregar. */
+    async updateShowRunningVersion() {
+      const statusResponse = await this.api.rpc("DaemonStatus");
+      const version = statusResponse.ok ? statusResponse.value?.DaemonStatus?.version : null;
+      if (!version || version === this.daemonVersion) return;
+      this.daemonVersion = version;
+      this.updateCurrentVersion = version;
+      if (version === this.updateLatestVersion) {
+        this.updateIsAvailable = false;
+        this.updateMessage = t("Você está na versão mais recente.");
+      }
+      this.updateNeedsReload = true;
+      await this.refreshNow();
     },
 
     // Volta os binários para os do backup da última atualização (Command::UpdateRollback).
@@ -2516,9 +2589,58 @@ document.addEventListener("alpine:init", () => {
         this.stateGitRemote = status.remote || "";
         this.stateGitBranch = status.branch || "main";
         this.stateGitProviderId = status.provider_id || "";
+        this.stateGitRepoFullName = this.stateGitRemote;
+        this.stateGitBranches = this.stateGitBranch ? [{ name: this.stateGitBranch }] : [];
+        if (this.stateGitProviderId) this.stateGitLoadRepos();
       }
       this.gitProviderRefresh();
       return this.stateGitAuditRefresh();
+    },
+
+    stateGitProviderPick(providerId) {
+      this.stateGitProviderId = providerId || "";
+      return this.stateGitLoadRepos();
+    },
+
+    /** Os repositórios da conta. O já configurado, se for um deles, passa a aparecer pelo nome. */
+    async stateGitLoadRepos() {
+      this.stateGitRepos = [];
+      if (!this.stateGitProviderId) return;
+      this.stateGitPickerMessage = t("carregando repositórios…");
+      const reposResponse = await this.api.rpc({ GitRepoList: { provider_id: this.stateGitProviderId } });
+      const repos = reposResponse.ok ? reposResponse.value?.GitRepos : null;
+      if (!repos) {
+        this.stateGitPickerMessage = t("erro ao listar repositórios");
+        return;
+      }
+      this.stateGitRepos = repos;
+      this.stateGitPickerMessage = t`${repos.length} repositório(s)`;
+      const current = repos.find((repo) => repo.clone_url === this.stateGitRemote);
+      if (current) {
+        this.stateGitRepoFullName = current.full_name;
+        await this.stateGitLoadBranches(this.stateGitBranch);
+      }
+    },
+
+    async stateGitRepoPick(fullName) {
+      const repo = this.stateGitRepos.find((candidate) => candidate.full_name === fullName);
+      if (!repo) return;
+      this.stateGitRepoFullName = fullName;
+      this.stateGitRemote = repo.clone_url;
+      // Repositório vazio não tem branch nenhuma: o daemon cria esta.
+      await this.stateGitLoadBranches(repo.default_branch || "main");
+    },
+
+    async stateGitLoadBranches(chosen) {
+      this.stateGitBranches = withBranch([], chosen);
+      this.stateGitBranch = chosen;
+      this.stateGitPickerMessage = t("carregando branches…");
+      const branchesResponse = await this.api.rpc({
+        GitBranchList: { provider_id: this.stateGitProviderId, repo_full_name: this.stateGitRepoFullName },
+      });
+      const branches = branchesResponse.ok ? branchesResponse.value?.GitBranches : null;
+      if (branches) this.stateGitBranches = withBranch(branches, chosen);
+      this.stateGitPickerMessage = branches ? "" : t("erro ao listar branches");
     },
 
     /** A auditoria vem no snapshot: atualizar é reler o snapshot. */
@@ -2557,6 +2679,10 @@ document.addEventListener("alpine:init", () => {
         this.stateGitRemote = "";
         this.stateGitBranch = "main";
         this.stateGitProviderId = "";
+        this.stateGitRepoFullName = "";
+        this.stateGitRepos = [];
+        this.stateGitBranches = [];
+        this.stateGitPickerMessage = "";
       }
       this.toastResult(clearResponse, t("configuração da sincronização limpa"));
       await this.refreshNow();

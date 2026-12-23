@@ -801,6 +801,266 @@ async fn deploy_plan_modal_lists_order_and_buttons() {
     assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
 }
 
+/// "Pular" no plano de deploy: o marcado vai em `skip`; um daemon que ignora `skip` não recebe o
+/// deploy; pular todos não manda nada.
+#[tokio::test]
+async fn deploy_plan_skips_the_checked_services() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise(r => setTimeout(r, 150));
+            const plan = (skip) => ['db', 'api'].map((id) => ({ service_id: id, service_name: id, wave: 0,
+                status: skip.includes(id) ? 'Skipped' : 'Queued' }));
+            let calls = [];
+            const daemon = (understands) => ({ rpc: async () => ({ ok: false }), rpcChecked: async (c) => {
+                const name = Object.keys(c)[0];
+                calls.push([name, c[name].skip || null]);
+                return { ok: true, value: { DeployBatch: plan(understands ? c[name].skip || [] : []) } };
+            } });
+            const box = () => document.querySelector('[x-win="\'deploy_plan\'"]');
+            const run = async (understands, checked) => {
+                calls = [];
+                s.api = daemon(understands);
+                await s.requestServiceDeploy('api', false);
+                await wait();
+                const boxes = [...box().querySelectorAll('input[type=checkbox]')];
+                for (const id of checked) boxes.find((b) => b.value === id).click();
+                await wait();
+                await s.confirmDeployPlan();
+                const sent = calls.slice(1);
+                s.closeDeployPlan();
+                return [boxes.length, sent];
+            };
+            return JSON.stringify([await run(true, ['db']), await run(false, ['db']), await run(true, ['db', 'api']), await run(true, [])]);
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v[0][0], 2, "uma caixa por serviço");
+    assert_eq!(
+        v[0][1],
+        serde_json::json!([
+            ["DeployWithDependenciesPlan", ["db"]],
+            ["DeployWithDependencies", ["db"]]
+        ]),
+        "confere que o daemon entende e manda o marcado"
+    );
+    assert_eq!(
+        v[1][1],
+        serde_json::json!([["DeployWithDependenciesPlan", ["db"]]]),
+        "daemon que ignora `skip`: nenhum deploy"
+    );
+    assert_eq!(
+        v[2][1],
+        serde_json::json!([]),
+        "todos pulados: nada é enviado"
+    );
+    assert_eq!(
+        v[3][1],
+        serde_json::json!([["DeployWithDependencies", []]]),
+        "nada marcado: como antes"
+    );
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
+
+/// Settings abre vazia, e o atalho da sincronização abre direto nela; a conta traz os repositórios,
+/// o campo filtra enquanto se digita, só vale o que se escolhe, e a branch é um select.
+#[tokio::test]
+async fn settings_opens_empty_and_git_sync_picks_repo_and_branch() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        &format!(
+            r#"(async () => {{
+                const s = Alpine.store('app');
+                const wait = () => new Promise(r => setTimeout(r, 200));
+                const snapshot = {SNAPSHOT_JS};
+                snapshot.state_git = {{ mode: 'sync', remote: 'https://g.com/time/estado.git', branch: 'prod', provider_id: 'gp' }};
+                const repos = [
+                    {{ id: '1', full_name: 'time/loja', clone_url: 'https://g.com/time/loja.git', default_branch: 'trunk' }},
+                    {{ id: '2', full_name: 'time/estado', clone_url: 'https://g.com/time/estado.git', default_branch: 'main' }},
+                ];
+                let sent = null;
+                const answer = async (c) => {{
+                    if (c === 'Snapshot') return {{ ok: false }};
+                    if (c === 'GitProviderList') return {{ ok: true, value: {{ GitProviders: [{{ id: 'gp', name: 'GitHub', kind: 'Github' }}] }} }};
+                    if (c.GitRepoList) return {{ ok: true, value: {{ GitRepos: repos }} }};
+                    if (c.GitBranchList) return {{ ok: true, value: {{ GitBranches: [{{ name: 'main' }}, {{ name: 'trunk' }}] }} }};
+                    if (c.StateGitConfigure) sent = c.StateGitConfigure;
+                    return {{ ok: true, value: 'Ok' }};
+                }};
+                s.api = {{ rpc: answer, rpcChecked: answer }};
+                s.applySnapshot(snapshot);
+                s.nav('settings');
+                await wait();
+                const root = document.querySelector('[x-data="settings"]');
+                const shown = (el) => el.getClientRects().length > 0;
+                const empty = shown(root.querySelector('.settings__empty')) && ![...root.querySelectorAll('.form-panel')].some(shown);
+                s.nav('running');
+                s.stateGitOpen();
+                await wait(); await wait();
+                const input = root.querySelector('.repo-picker input');
+                const select = [...root.querySelectorAll('select')].filter(shown).at(-1);
+                const saved = [input.value, select.value];
+                const options = () => [...root.querySelectorAll('.repo-picker__option')].filter(shown).map((o) => o.textContent);
+                input.focus();
+                await wait();
+                const all = options();
+                input.value = 'loj';
+                input.dispatchEvent(new Event('input'));
+                await wait();
+                const filtered = options();
+                input.blur();
+                await wait();
+                const undone = input.value;
+                input.focus();
+                await wait();
+                input.value = 'LOJA';
+                input.dispatchEvent(new Event('input'));
+                await wait();
+                root.querySelector('.repo-picker__option').dispatchEvent(new MouseEvent('mousedown', {{ bubbles: true, cancelable: true }}));
+                await wait();
+                const picked = [input.value, select.value, [...select.options].map((o) => o.value)];
+                await s.stateGitConfigure();
+                return JSON.stringify({{ empty, saved, all, filtered, undone, picked, sent }});
+            }})()"#
+        ),
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["empty"], true, "Settings abre sem seção");
+    assert_eq!(
+        v["saved"],
+        serde_json::json!(["time/estado", "prod"]),
+        "o gravado continua escolhido, mesmo com a branch fora da lista"
+    );
+    assert_eq!(v["all"], serde_json::json!(["time/loja", "time/estado"]));
+    assert_eq!(v["filtered"], serde_json::json!(["time/loja"]));
+    assert_eq!(v["undone"], "time/estado", "digitar sem escolher não vale");
+    assert_eq!(
+        v["picked"],
+        serde_json::json!(["time/loja", "trunk", ["main", "trunk"]])
+    );
+    assert_eq!(v["sent"]["remote"], "https://g.com/time/loja.git");
+    assert_eq!(v["sent"]["branch"], "trunk");
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
+
+/// Depois de atualizar o daemon, a tela pergunta até ele voltar e mostra a versão nova sozinha.
+#[tokio::test]
+async fn update_shows_the_new_version_by_itself() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            let polls = 0;
+            const answer = async (c) => {
+                if (c === 'UpdateStatus') {
+                    polls++;
+                    if (polls === 2) return { ok: false };
+                    return { ok: true, value: { UpdateProgress: { stage: polls > 2 ? 'Succeeded' : 'Installing', target_version: '0.1.2' } } };
+                }
+                if (c === 'DaemonStatus') return { ok: true, value: { DaemonStatus: { version: polls > 2 ? '0.1.2' : '0.1.1' } } };
+                return { ok: false, error: 'fora do teste' };
+            };
+            s.api = { rpc: answer, rpcChecked: answer };
+            Object.assign(s, { daemonVersion: '0.1.1', updateCurrentVersion: '0.1.1', updateLatestVersion: '0.1.2', updateIsAvailable: true });
+            const interval = s.updatePollMs;
+            s.updatePollMs = 10;
+            await s.updateFollowProgress();
+            return JSON.stringify([interval, polls, s.updateCurrentVersion, s.updateIsAvailable, s.updateNeedsReload]);
+        })()"#,
+    )
+    .await;
+    assert_eq!(out, r#"[5000,3,"0.1.2",false,true]"#);
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
+
+/// O mapa de dependências: cartões e linhas a partir do grafo, o painel do projeto escolhido, e a
+/// mensagem para um daemon que não conhece o comando.
+#[tokio::test]
+async fn dependency_map_draws_projects_and_explains_the_selection() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise(r => setTimeout(r, 250));
+            const graph = {
+                projects: [
+                    { id: 'loja', name: 'loja', infra_host: false, services: [{ id: 'api', name: 'api', is_running: true }] },
+                    { id: 'infra', name: 'Infra', infra_host: true, services: [{ id: 'pg', name: 'pg', is_running: true }] },
+                    { id: 'blog', name: 'blog', infra_host: false, services: [] },
+                    { id: 'solto', name: 'solto', infra_host: false, services: [] },
+                ],
+                edges: [
+                    { from_project: 'loja', from_service: 'api', to_project: 'infra', to_service: 'pg', kind: 'Uses' },
+                    { from_project: 'blog', from_service: null, to_project: 'infra', to_service: 'pg', kind: 'Access' },
+                    { from_project: 'infra', from_service: 'pg', to_project: 'loja', to_service: 'api', kind: 'DependsOn' },
+                ],
+            };
+            s.api = { rpc: async () => ({ ok: false }), rpcChecked: async () => ({ ok: true, value: { DependencyGraph: graph } }) };
+            s.nav('dependencies');
+            await wait();
+            const root = document.querySelector('[x-data="dependencies"]');
+            const cards = [...root.querySelectorAll('.dependencies__canvas .dependencies__card')];
+            const left = (name) => cards.find((c) => c.innerText.includes(name)).getBoundingClientRect().left;
+            const lines = root.querySelectorAll('path.dependencies__line').length;
+            const dashed = root.querySelectorAll('path.dependencies__line--dashed').length;
+            const isolated = root.querySelector('.dependencies__isolated').innerText;
+            cards.find((c) => c.innerText.includes('loja')).click();
+            await wait();
+            const panel = root.querySelector('.dependencies__panel').innerText;
+            s.api.rpcChecked = async () => ({ ok: false, error: 'unknown variant `DependencyGraph`' });
+            s.nav('running'); await wait(); s.nav('dependencies'); await wait();
+            return JSON.stringify({ count: cards.length, usedIsLeft: left('Infra') < left('blog'), lines, dashed, isolated, panel, old: root.innerText });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["count"], 3);
+    assert_eq!(v["lines"], 3);
+    assert_eq!(v["dashed"], 1, "só acesso é tracejado");
+    assert_eq!(v["usedIsLeft"], true, "o projeto usado fica à esquerda");
+    assert!(v["isolated"].as_str().unwrap().contains("solto"));
+    let panel = v["panel"].as_str().unwrap();
+    for text in [
+        "DEPENDS ON",
+        "api → Infra › pg",
+        "uses the shared server",
+        "USED BY",
+        "Infra › pg → api",
+    ] {
+        assert!(panel.contains(text), "faltou {text:?} no painel:\n{panel}");
+    }
+    assert!(
+        v["old"]
+            .as_str()
+            .unwrap()
+            .contains("update it to see the map")
+    );
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
+
 /// Deploy Engine → Executando → "Detalhes": o clique de verdade abre o modal com os passos e o
 /// histórico do deploy, e "Fechar" o esconde (o mesmo botão não abria nada no app desktop).
 #[tokio::test]

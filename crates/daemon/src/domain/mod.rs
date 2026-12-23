@@ -4,6 +4,7 @@
 mod audit;
 mod data_backup;
 mod database;
+mod dependency_graph;
 mod deployment;
 mod env;
 mod environment;
@@ -30,6 +31,7 @@ mod wizard;
 pub use audit::*;
 pub use data_backup::*;
 pub use database::*;
+pub use dependency_graph::*;
 pub use deployment::*;
 pub use env::*;
 pub use environment::*;

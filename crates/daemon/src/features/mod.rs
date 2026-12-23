@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod data_backup;
 pub mod databases;
+pub mod dependency_graph;
 pub mod deploy;
 pub mod environments;
 pub mod git_providers;

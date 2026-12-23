@@ -12,18 +12,21 @@ pub async fn handle(
     if name.trim().is_empty() {
         return RpResponse::err("InvalidInput", "nome do projeto não pode ser vazio");
     }
-    // Nenhum projeto passa a se chamar "Infra". O hospedeiro da Infra guarda o
-    // nome, e um projeto que JÁ se chamava assim (criado antes da regra, como o
-    // "Infra" sem `infra_host` de um servidor em produção) continua editável:
-    // trocar a descrição dele manda o mesmo nome.
-    if crate::domain::is_reserved_project_name(&name) {
+    // Nenhum projeto passa a ter o nome de uma pasta do sistema. O hospedeiro da
+    // Infra pode se chamar "Infra", e um projeto que JÁ tinha o nome (criado
+    // antes da regra) continua editável: trocar a descrição dele manda o mesmo nome.
+    if let Some(reserved) = crate::domain::reserved_project_name(&name) {
         let keeps = matches!(
             crate::store::projects::get(&state.db, &id).await,
             Ok(Some(project))
-                if project.infra_host || crate::domain::is_reserved_project_name(&project.name)
+                if (project.infra_host && reserved == "Infra")
+                    || crate::domain::reserved_project_name(&project.name) == Some(reserved)
         );
         if !keeps {
-            return RpResponse::err("InvalidInput", crate::domain::RESERVED_PROJECT_NAME);
+            return RpResponse::err(
+                "InvalidInput",
+                crate::domain::reserved_project_name_error(reserved),
+            );
         }
     }
     match crate::store::projects::update(&state.db, &id, name, description).await {

@@ -32,6 +32,7 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         // A Infra do outro servidor (nomes, produto, estado e a que projetos serve; nenhum valor): a
         // pasta "Infra" da Rede, só leitura.
         | Command::InfraList
+        | Command::DependencyGraph
         | Command::SecretsPublicKey => Ok(()),
         // O pacote **sem valores** (só os nomes `${CHAVE}`): é o "Exportar para cá".
         Command::ServiceExport {

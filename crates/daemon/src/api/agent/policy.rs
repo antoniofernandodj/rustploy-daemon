@@ -95,6 +95,7 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::ManagedDatabaseList { .. }
         | Command::ManagedDatabaseListAll
         | Command::InfraList
+        | Command::DependencyGraph
         | Command::InfraAdoptPlan { .. }
         | Command::InfraProjectEnv { .. }
         | Command::MigrationGet { .. }

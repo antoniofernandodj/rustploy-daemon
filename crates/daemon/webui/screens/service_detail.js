@@ -7,6 +7,7 @@
 // módulo só formata para exibição e cuida dos formulários locais (novo env
 // var, novo domínio, form de origem).
 import {
+  withBranch,
   jobSummaryRows,
   serviceStatusLabelKind,
   serviceWarmLabel,
@@ -813,10 +814,17 @@ document.addEventListener("alpine:init", () => {
         this.serviceFormContextPath = git.build_context || ".";
         this.serviceFormBuildStage = git.build_stage || "";
         this.giteaProviderId = git.provider_id || "";
+        // Até a lista da conta chegar, o repositório aparece pelo endereço gravado.
+        this.giteaRepoFullName = git.provider_id ? git.url || "" : "";
+        this.giteaRepos = [];
+        this.giteaBranches = withBranch([], this.serviceFormBranch);
         this.providerTab = git.provider_id ? "gitea" : "git";
         // Repõe a lista de contas (o picker não guarda full_name/branches no
         // spec — só url/branch já resolvidos, que os campos acima preenchem).
-        if (this.providerTab === "gitea") await this.setProviderTab("gitea");
+        if (this.providerTab === "gitea") {
+          this.giteaLoadCurrent(git);
+          await this.setProviderTab("gitea");
+        }
       } else {
         this.serviceFormRepoUrl = spec.source.Registry?.image || "";
         this.serviceFormBranch = "main";
@@ -993,6 +1001,25 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    /** As listas da conta que o serviço já usa, sem mudar o repositório nem a branch gravados. */
+    async giteaLoadCurrent(git) {
+      const serviceId = this.svc?.id;
+      const isCurrent = () => this.svc?.id === serviceId && this.giteaProviderId === git.provider_id && this.serviceFormRepoUrl === git.url;
+      const reposResponse = await this.store.api.rpc({ GitRepoList: { provider_id: git.provider_id } });
+      const repos = reposResponse.ok ? reposResponse.value?.GitRepos : null;
+      if (!repos || !isCurrent()) return;
+      this.giteaRepos = repos;
+      // Pelo id, quando há: a URL gravada pode ser de antes de um rename.
+      const current = repos.find((repo) => (git.repo_id && repo.id ? repo.id === git.repo_id : repo.clone_url === git.url));
+      if (!current) return;
+      this.giteaRepoFullName = current.full_name;
+      const branchesResponse = await this.store.api.rpc({
+        GitBranchList: { provider_id: git.provider_id, repo_full_name: current.full_name },
+      });
+      const branches = branchesResponse.ok ? branchesResponse.value?.GitBranches : null;
+      if (branches && isCurrent()) this.giteaBranches = withBranch(branches, this.serviceFormBranch);
+    },
+
     async giteaProviderPick(providerId) {
       this.giteaProviderId = providerId || "";
       this.giteaRepoFullName = "";
@@ -1023,7 +1050,7 @@ document.addEventListener("alpine:init", () => {
         GitBranchList: { provider_id: this.giteaProviderId, repo_full_name: fullName },
       });
       if (gitBranchListResponse.ok && gitBranchListResponse.value?.GitBranches) {
-        this.giteaBranches = gitBranchListResponse.value.GitBranches;
+        this.giteaBranches = withBranch(gitBranchListResponse.value.GitBranches, this.serviceFormBranch);
         this.giteaMessage = "";
       } else {
         this.giteaMessage = "";
@@ -1110,7 +1137,7 @@ document.addEventListener("alpine:init", () => {
         await navigator.clipboard.writeText(text || "");
         this.copyMessage = "copiado!";
         setTimeout(() => (this.copyMessage = ""), 1500);
-        this.store.toastOk("Copiado");
+        this.store.toastOk(t("Copiado"));
       } catch {
         this.store.toastError(t("não foi possível copiar"));
       }

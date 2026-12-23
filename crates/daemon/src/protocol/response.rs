@@ -67,6 +67,8 @@ pub enum Response {
     WebhookUrl(Option<String>),
     SharedAccessList(Vec<SharedAccess>),
     Infra(Vec<crate::domain::InfraItem>),
+    /// Resposta de `DependencyGraph`.
+    DependencyGraph(Box<crate::domain::DependencyGraph>),
     InfraAdoptPlan(crate::domain::InfraAdoptPlan),
     InfraDeliveredEnv(Vec<crate::domain::InfraDeliveredEnv>),
     Migration(Box<Migration>),

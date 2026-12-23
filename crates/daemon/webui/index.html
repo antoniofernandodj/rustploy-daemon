@@ -94,6 +94,7 @@
           { title: 'MANAGEMENT', items: [
             { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] },
             { v: 'infra', label: 'Infra', icon: '◈' },
+            { v: 'dependencies', label: 'Dependências', icon: '⎇' },
             { v: 'network', label: 'Rede', icon: '⇄' } ] } ],
         on(it) {
           const v = $store.app.view;
@@ -1179,6 +1180,7 @@
               <input type="checkbox" x-model="store.pruneAllImages" /><span x-t>-a (limpar tudo, não só dangling)</span>
             </label>
             <button class="btn btn--danger" type="button" @click="store.runtimePruneImages()" x-t>Limpar sem uso</button>
+            <button class="btn btn--danger" type="button" @click="store.runtimePruneBuildCache()" x-t>Limpar cache de build</button>
           </row>
           <row class="table__head">
             <text class="table__head-cell table__col-svc">TAGS</text>
@@ -1633,19 +1635,13 @@
                   <text class="u-muted" x-t>Conecte contas em Settings → Git.</text>
 
                   <text class="u-label-cap" x-t>REPOSITÓRIO</text>
-                  <select class="field__input" x-model="$store.app.newJobGitRepoFullName"
-                          @change="$store.app.newJobGitRepoPick($event.target.value)">
-                    <option value="" x-t>selecione o repositório</option>
-                    <template x-for="newJobGitRepo in $store.app.newJobGitRepos" :key="newJobGitRepo.full_name">
-                      <option :value="newJobGitRepo.full_name" x-text="newJobGitRepo.full_name"></option>
-                    </template>
-                  </select>
+                  <div x-data="repoPicker(() => $store.app.newJobGitRepos, () => $store.app.newJobGitRepoFullName, (name) => $store.app.newJobGitRepoPick(name))"></div>
 
                   <text class="u-label-cap">BRANCH</text>
                   <select class="field__input" x-model="$store.app.newJobGitBranch">
                     <option value="" x-t>selecione a branch</option>
                     <template x-for="branch in $store.app.newJobGitBranches" :key="branch.name">
-                      <option :value="branch.name" x-text="branch.name"></option>
+                      <option :value="branch.name" x-text="branch.name" :selected="branch.name === $store.app.newJobGitBranch"></option>
                     </template>
                   </select>
 
@@ -1889,8 +1885,14 @@
           <column class="modal__body">
             <text class="u-muted" x-t>Ordem em que entram na fila:</text>
             <template x-for="(planItem, planIndex) in ($store.app.deployPlan?.items || [])" :key="planItem.service_id">
-              <text x-text="$store.app.deployPlanLine(planItem, planIndex)"></text>
+              <row class="deploy-plan__row">
+                <text class="u-muted-grow" x-text="$store.app.deployPlanLine(planItem, planIndex)"></text>
+                <label class="check-row" :title="$t('Pular ') + planItem.service_name" x-show="planItem.status === 'Queued'">
+                  <input type="checkbox" :value="planItem.service_id" x-model="$store.app.deployPlan.skip" /><span x-t>Pular</span>
+                </label>
+              </row>
             </template>
+            <text class="u-muted" x-t>Os pulados ficam como estão, e os outros não esperam por eles.</text>
             <row class="dialog__actions">
               <button class="btn btn--primary" type="button" @click="$store.app.confirmDeployPlan()"
                       x-text="$store.app.deployPlan?.kind === 'project' ? $t('Aceitar') : $t('Confirmar')"></button>
@@ -1998,19 +2000,13 @@
                   <text class="u-muted" x-t>Conecte contas em Settings → Git.</text>
 
                   <text class="u-label-cap" x-t>REPOSITÓRIO</text>
-                  <select class="field__input" x-model="$store.app.newJobGitRepoFullName"
-                          @change="$store.app.newJobGitRepoPick($event.target.value)">
-                    <option value="" x-t>selecione o repositório</option>
-                    <template x-for="newJobGitRepo in $store.app.newJobGitRepos" :key="newJobGitRepo.full_name">
-                      <option :value="newJobGitRepo.full_name" x-text="newJobGitRepo.full_name"></option>
-                    </template>
-                  </select>
+                  <div x-data="repoPicker(() => $store.app.newJobGitRepos, () => $store.app.newJobGitRepoFullName, (name) => $store.app.newJobGitRepoPick(name))"></div>
 
                   <text class="u-label-cap">BRANCH</text>
                   <select class="field__input" x-model="$store.app.newJobGitBranch">
                     <option value="" x-t>selecione a branch</option>
                     <template x-for="branch in $store.app.newJobGitBranches" :key="branch.name">
-                      <option :value="branch.name" x-text="branch.name"></option>
+                      <option :value="branch.name" x-text="branch.name" :selected="branch.name === $store.app.newJobGitBranch"></option>
                     </template>
                   </select>
 
@@ -2102,6 +2098,86 @@
         </column>
       </column>
 
+      <!-- ── Dependências ─────────────────────────────────────────────── -->
+      <column class="content ws" x-data="dependencies" x-show="$store.app.view === 'dependencies'">
+        <row class="page-head">
+          <column class="page-head__titles">
+            <text class="page-head__title" x-t>Dependências</text>
+            <text class="page-head__subtitle" x-t>Quem depende de quem entre os projetos: os que são usados ficam à esquerda.</text>
+          </column>
+          <button class="btn btn--ghost" type="button" @click="load()" x-t>Atualizar</button>
+        </row>
+        <text class="u-warn" x-show="problem" x-text="problem"></text>
+        <row class="dependencies">
+          <column class="dependencies__main">
+            <div class="dependencies__map">
+              <text class="u-muted dependencies__empty" x-show="!layout.width" x-text="isLoading ? $t('carregando…') : $t('Nenhum projeto depende de outro ainda. As ligações aparecem aqui quando um serviço usa o serviço de outro projeto ou um servidor compartilhado da Infra.')"></text>
+              <div class="dependencies__canvas" x-show="layout.width" :style="`width:${layout.width}px;height:${layout.height}px`">
+                <svg aria-hidden="true" :width="layout.width" :height="layout.height">
+                  <defs>
+                    <marker id="dependency-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" class="dependencies__arrow"></path></marker>
+                    <marker id="dependency-arrow-strong" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" class="dependencies__arrow--strong"></path></marker>
+                  </defs>
+                  <g x-effect="$el.innerHTML = lines.map((line) => `<path d='${line.path}' class='${line.css}' marker-end='${line.marker}'></path>`).join('')"></g>
+                </svg>
+                <template x-for="card in cards" :key="card.id">
+                  <button type="button" :class="card.css" :style="card.place" :aria-pressed="card.id === selected" @click="pick(card.id)">
+                    <span class="dependencies__icon" aria-hidden="true" x-text="card.icon"></span>
+                    <span class="dependencies__text">
+                      <span class="dependencies__name" x-text="card.name" :title="card.name"></span>
+                      <span class="dependencies__detail" x-text="card.detail"></span>
+                    </span>
+                  </button>
+                </template>
+              </div>
+            </div>
+            <column class="dependencies__isolated" x-show="isolated.length">
+              <text class="u-label-cap" x-t>SEM LIGAÇÃO COM OUTROS PROJETOS</text>
+              <row class="dependencies__isolated-list">
+                <template x-for="card in isolated" :key="card.id">
+                  <button type="button" :class="card.css" :aria-pressed="card.id === selected" @click="pick(card.id)">
+                    <span class="dependencies__icon" aria-hidden="true" x-text="card.icon"></span>
+                    <span class="dependencies__text">
+                      <span class="dependencies__name" x-text="card.name" :title="card.name"></span>
+                      <span class="dependencies__detail" x-text="card.detail"></span>
+                    </span>
+                  </button>
+                </template>
+              </row>
+            </column>
+          </column>
+          <column class="dependencies__panel">
+            <template x-if="!selectedName">
+              <column class="dependencies__group">
+                <text class="u-label-cap" x-t>COMO LER</text>
+                <text class="u-muted" x-t>Cada seta aponta para o projeto usado. Linha tracejada: tem acesso, mas nenhum serviço usa. Escolha um projeto para ver as ligações dele, serviço por serviço.</text>
+              </column>
+            </template>
+            <template x-if="selectedName">
+              <column style="gap:16px">
+                <text class="page-head__title" x-text="selectedName"></text>
+                <row style="gap:8px">
+                  <button class="btn btn--primary btn--xs" type="button" @click="open()" x-t>Abrir</button>
+                  <button class="btn btn--ghost btn--xs" type="button" @click="pick(selected)" x-t>Limpar escolha</button>
+                </row>
+                <template x-for="group in groups" :key="group.title">
+                  <column class="dependencies__group">
+                    <text class="u-label-cap" x-text="$t(group.title)"></text>
+                    <template x-for="relation in group.rows" :key="relation.id">
+                      <column>
+                        <text class="dependencies__relation" x-text="relation.text"></text>
+                        <text class="dependencies__detail" x-text="relation.reason"></text>
+                      </column>
+                    </template>
+                    <text class="u-muted" x-show="!group.rows.length" x-text="$t(group.none)"></text>
+                  </column>
+                </template>
+              </column>
+            </template>
+          </column>
+        </row>
+      </column>
+
       <!-- ── Settings ─────────────────────────────────────────────────── -->
       <column class="content ws" x-data="settings" x-show="$store.app.view === 'settings'">
         <row class="page-head">
@@ -2138,6 +2214,10 @@
                     @click="store.settingsTab = 'language'" x-t>Idioma</button>
           </column>
           <column class="settings__body">
+            <column class="settings__empty" x-show="!store.settingsTab">
+              <text class="settings__empty-icon" aria-hidden="true">⌥</text>
+              <text class="u-muted" x-t>Escolha uma seção para ver as configurações.</text>
+            </column>
 
             <!-- Idioma (porta de home/settings/language.component.gv) -->
             <column class="u-fill-all" x-show="store.settingsTab === 'language'">
@@ -2379,23 +2459,29 @@
 
                 <column class="form-panel__body" x-show="store.stateGitMode === 'sync'">
                   <column class="field">
-                    <text class="u-label-cap" x-t>REPOSITÓRIO (https://…)</text>
-                    <input class="field__input u-mono" type="text" x-model="store.stateGitRemote" placeholder="https://github.com/org/rustploy-estado.git" />
-                  </column>
-                  <column class="field">
                     <text class="u-label-cap" x-t>CONTA GIT (credencial)</text>
-                    <select class="field__input" x-model="store.stateGitProviderId">
+                    <select class="field__input" x-model="store.stateGitProviderId" @change="store.stateGitProviderPick($event.target.value)">
                       <option value="" x-t>selecione a conta</option>
                       <template x-for="gitProviderRow in gitProviderRows" :key="gitProviderRow.id">
-                        <option :value="gitProviderRow.id" x-text="gitProviderRow.name"></option>
+                        <option :value="gitProviderRow.id" x-text="gitProviderRow.name" :selected="gitProviderRow.id === store.stateGitProviderId"></option>
                       </template>
                     </select>
-                    <text class="field-description" x-t>Conecte contas na aba Git. Endereços SSH (git@…) não são aceitos.</text>
+                    <text class="field-description" x-t>Conecte contas em Settings → Git.</text>
                   </column>
-                </column>
-                <column class="field" x-show="store.stateGitMode !== 'off'">
-                  <text class="u-label-cap" x-t>BRANCH</text>
-                  <input class="field__input u-mono" type="text" x-model="store.stateGitBranch" placeholder="main" />
+                  <column class="field">
+                    <text class="u-label-cap" x-t>REPOSITÓRIO</text>
+                    <div x-data="repoPicker(() => store.stateGitRepos, () => store.stateGitRepoFullName, (name) => store.stateGitRepoPick(name))"></div>
+                    <text class="field-description" x-t>Escolha um da lista: digite parte do nome para filtrar.</text>
+                  </column>
+                  <column class="field">
+                    <text class="u-label-cap" x-t>BRANCH</text>
+                    <select class="field__input" x-model="store.stateGitBranch">
+                      <template x-for="branch in store.stateGitBranches" :key="branch.name">
+                        <option :value="branch.name" x-text="branch.name" :selected="branch.name === store.stateGitBranch"></option>
+                      </template>
+                    </select>
+                  </column>
+                  <text class="u-muted" x-show="store.stateGitPickerMessage" x-text="store.stateGitPickerMessage"></text>
                 </column>
 
                 <row class="form-panel__actions">
@@ -3011,6 +3097,10 @@
                   </row>
                 </column>
                 <text class="u-muted" x-show="store.updateProgressMessage" x-text="store.updateProgressMessage"></text>
+                <row class="form-panel__actions" x-show="store.updateNeedsReload">
+                  <text class="u-muted" x-t>O daemon mudou de versão. Recarregue para usar a página dele.</text>
+                  <button class="btn btn--primary btn--xs" type="button" @click="location.reload()" x-t>Recarregar a página</button>
+                </row>
 
                 <column class="form-panel__body" x-show="store.updateIsAvailable">
                   <column class="field">
@@ -3798,8 +3888,34 @@
           </row>
           <template x-if="sourceKind === 'git'">
             <column style="gap:8px; margin-top:8px">
-              <input class="field__input" type="text" x-model="gitUrl" placeholder="https://github.com/usuario/repo.git" x-t:placeholder />
-              <input class="field__input" type="text" x-model="gitBranch" placeholder="main" />
+              <text class="u-label-cap" x-t>CONTA GIT</text>
+              <select class="field__input" x-model="gitProviderId" @change="gitProviderPick($event.target.value)">
+                <option value="" x-t>nenhuma: repositório público, pela URL</option>
+                <template x-for="gitProvider in ($store.app.gitProviders || [])" :key="gitProvider.id">
+                  <option :value="gitProvider.id" x-text="gitProvider.name"></option>
+                </template>
+              </select>
+              <text class="u-muted" x-show="gitMessage" x-text="gitMessage"></text>
+              <template x-if="!gitProviderId">
+                <column style="gap:8px">
+                  <text class="u-label-cap" x-t>URL DO REPOSITÓRIO</text>
+                  <input class="field__input" type="text" x-model="gitUrl" placeholder="https://github.com/usuario/repo.git" x-t:placeholder />
+                  <text class="u-label-cap">BRANCH</text>
+                  <input class="field__input" type="text" x-model="gitBranch" placeholder="main" />
+                </column>
+              </template>
+              <template x-if="gitProviderId">
+                <column style="gap:8px">
+                  <text class="u-label-cap" x-t>REPOSITÓRIO</text>
+                  <div x-data="repoPicker(() => gitRepos, () => gitRepoFullName, (name) => gitRepoPick(name))"></div>
+                  <text class="u-label-cap">BRANCH</text>
+                  <select class="field__input" x-model="gitBranch">
+                    <template x-for="branch in gitBranches" :key="branch.name">
+                      <option :value="branch.name" x-text="branch.name" :selected="branch.name === gitBranch"></option>
+                    </template>
+                  </select>
+                </column>
+              </template>
             </column>
           </template>
           <template x-if="sourceKind === 'registry'">
@@ -4669,17 +4785,12 @@
                       </select>
                       <text class="u-muted" x-t>Conecte contas em Settings → Git.</text>
                       <text class="u-label-cap" x-t>REPOSITÓRIO</text>
-                      <select class="field__input" x-model="giteaRepoFullName" @change="giteaRepoPick($event.target.value)">
-                        <option value="" x-t>selecione o repositório</option>
-                        <template x-for="giteaRepo in giteaRepos" :key="giteaRepo.full_name">
-                          <option :value="giteaRepo.full_name" x-text="giteaRepo.full_name"></option>
-                        </template>
-                      </select>
+                      <div x-data="repoPicker(() => giteaRepos, () => giteaRepoFullName, (name) => giteaRepoPick(name))"></div>
                       <text class="u-label-cap">BRANCH</text>
                       <select class="field__input" x-model="serviceFormBranch">
                         <option value="" x-t>selecione a branch</option>
                         <template x-for="giteaBranch in giteaBranches" :key="giteaBranch.name">
-                          <option :value="giteaBranch.name" x-text="giteaBranch.name"></option>
+                          <option :value="giteaBranch.name" x-text="giteaBranch.name" :selected="giteaBranch.name === serviceFormBranch"></option>
                         </template>
                       </select>
                       <text class="u-label-cap" x-t>SELEÇÃO ATUAL</text>

@@ -150,6 +150,17 @@ pub fn plan(
     Ok(steps)
 }
 
+/// Tira da fila os serviços que a pessoa mandou pular (inclusive o próprio alvo). O motivo que o plano
+/// já tinha ("já está no ar"…) ganha, por dizer mais.
+fn skip_chosen(mut steps: Vec<PlanStep>, skip: &[String]) -> Vec<PlanStep> {
+    for step in &mut steps {
+        if step.skip.is_none() && skip.contains(&step.id) {
+            step.skip = Some("pulado por escolha".to_string());
+        }
+    }
+    steps
+}
+
 /// Enfileira o plano, na ordem. Um serviço cuja dependência não pôde ser enfileirada **não** é
 /// enfileirado (`Blocked`); o deploy de quem depende de um deploy que falhar depois é barrado pela
 /// trava de `queue::run_one`.
@@ -221,6 +232,7 @@ async fn plan_from_db(
     ctx: &DeployContext,
     targets: &[String],
     skip_running: bool,
+    skip: &[String],
 ) -> Result<Vec<PlanStep>, RpResponse> {
     let all = crate::store::services::list_all(&ctx.db)
         .await
@@ -229,7 +241,7 @@ async fn plan_from_db(
         .await
         .unwrap_or_default();
     let implicit = crate::features::deploy::autostart::implicit_edges(&access, &all);
-    plan(&all, &implicit, targets, skip_running).map_err(|e| match e {
+    let steps = plan(&all, &implicit, targets, skip_running).map_err(|e| match e {
         PlanError::NotFound(id) => {
             RpResponse::err("NotFound", format!("serviço {id} não encontrado"))
         }
@@ -240,7 +252,8 @@ async fn plan_from_db(
                 nomes.join(", ")
             ),
         ),
-    })
+    })?;
+    Ok(skip_chosen(steps, skip))
 }
 
 /// O plano como a resposta (`DeployBatch`), **sem enfileirar**: `Queued` = entraria na fila.
@@ -269,8 +282,9 @@ pub async fn plan_for_service(
     ctx: DeployContext,
     service_id: String,
     skip_running: bool,
+    skip: &[String],
 ) -> RpResponse {
-    match plan_from_db(&ctx, std::slice::from_ref(&service_id), skip_running).await {
+    match plan_from_db(&ctx, std::slice::from_ref(&service_id), skip_running, skip).await {
         Ok(steps) => plan_response(&steps),
         Err(resp) => resp,
     }
@@ -281,6 +295,7 @@ pub async fn plan_for_project(
     ctx: DeployContext,
     project_id: String,
     skip_running: bool,
+    skip: &[String],
 ) -> RpResponse {
     let ids: Vec<String> = match crate::store::services::list(&ctx.db, &project_id).await {
         Ok(v) => v.into_iter().map(|s| s.id).collect(),
@@ -289,7 +304,7 @@ pub async fn plan_for_project(
     if ids.is_empty() {
         return RpResponse::err("NotFound", "o projeto não tem serviços (ou não existe)");
     }
-    match plan_from_db(&ctx, &ids, skip_running).await {
+    match plan_from_db(&ctx, &ids, skip_running, skip).await {
         Ok(steps) => plan_response(&steps),
         Err(resp) => resp,
     }
@@ -300,11 +315,13 @@ pub async fn deploy_with_dependencies(
     ctx: DeployContext,
     service_id: String,
     skip_running: bool,
+    skip: &[String],
 ) -> RpResponse {
-    let steps = match plan_from_db(&ctx, std::slice::from_ref(&service_id), skip_running).await {
-        Ok(s) => s,
-        Err(resp) => return resp,
-    };
+    let steps =
+        match plan_from_db(&ctx, std::slice::from_ref(&service_id), skip_running, skip).await {
+            Ok(s) => s,
+            Err(resp) => return resp,
+        };
     info!(service_id = %service_id, passos = steps.len(), "deploy em lote: serviço com dependências");
     RpResponse::DeployBatch(run_plan(&ctx, &steps).await)
 }
@@ -314,6 +331,7 @@ pub async fn project_deploy(
     ctx: DeployContext,
     project_id: String,
     skip_running: bool,
+    skip: &[String],
 ) -> RpResponse {
     let ids: Vec<String> = match crate::store::services::list(&ctx.db, &project_id).await {
         Ok(v) => v.into_iter().map(|s| s.id).collect(),
@@ -322,7 +340,7 @@ pub async fn project_deploy(
     if ids.is_empty() {
         return RpResponse::err("NotFound", "o projeto não tem serviços (ou não existe)");
     }
-    let steps = match plan_from_db(&ctx, &ids, skip_running).await {
+    let steps = match plan_from_db(&ctx, &ids, skip_running, skip).await {
         Ok(s) => s,
         Err(resp) => return resp,
     };
@@ -488,6 +506,27 @@ mod tests {
         // sem skip_running, tudo entra
         let p = plan(&s, &[], &["api".into()], false).unwrap();
         assert!(p.iter().all(|x| x.skip.is_none()));
+    }
+
+    #[test]
+    fn pular_por_escolha_tira_so_os_marcados_e_mantem_a_ordem() {
+        let s = vec![
+            svc("front", &["api"], ServiceStatus::Stopped),
+            svc("api", &["db"], ServiceStatus::Stopped),
+            svc("db", &[], ServiceStatus::Queued),
+        ];
+        let p = plan(&s, &[], &["front".into()], false).unwrap();
+        let p = skip_chosen(p, &["api".into(), "db".into(), "nao_existe".into()]);
+        assert_eq!(ids(&p), ["db", "api", "front"]);
+        let motivos: Vec<_> = p.iter().map(|x| x.skip.as_deref()).collect();
+        assert_eq!(
+            motivos,
+            [
+                Some("já está na fila ou em deploy"),
+                Some("pulado por escolha"),
+                None
+            ]
+        );
     }
 
     #[test]

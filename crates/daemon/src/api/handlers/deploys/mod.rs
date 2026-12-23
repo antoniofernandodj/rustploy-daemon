@@ -25,44 +25,52 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::DeployWithDependencies {
             service_id,
             skip_running,
+            skip,
         } => {
             crate::features::deploy::tree::deploy_with_dependencies(
                 state.deploy_ctx(),
                 service_id,
                 skip_running,
+                &skip,
             )
             .await
         }
         Command::ProjectDeploy {
             project_id,
             skip_running,
+            skip,
         } => {
             crate::features::deploy::tree::project_deploy(
                 state.deploy_ctx(),
                 project_id,
                 skip_running,
+                &skip,
             )
             .await
         }
         Command::DeployWithDependenciesPlan {
             service_id,
             skip_running,
+            skip,
         } => {
             crate::features::deploy::tree::plan_for_service(
                 state.deploy_ctx(),
                 service_id,
                 skip_running,
+                &skip,
             )
             .await
         }
         Command::ProjectDeployPlan {
             project_id,
             skip_running,
+            skip,
         } => {
             crate::features::deploy::tree::plan_for_project(
                 state.deploy_ctx(),
                 project_id,
                 skip_running,
+                &skip,
             )
             .await
         }

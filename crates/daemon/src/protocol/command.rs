@@ -197,6 +197,9 @@ pub enum Command {
         service_id: String,
         #[serde(default)]
         skip_running: bool,
+        /// Serviços (ids) a deixar de fora: não entram na fila, e quem depende deles não os espera.
+        #[serde(default)]
+        skip: Vec<String>,
     },
     /// Faz o deploy de **todos os serviços do projeto**, cada um com as suas dependências, na ordem
     /// necessária para todos funcionarem (o mesmo plano do `DeployWithDependencies`, para o projeto
@@ -205,6 +208,9 @@ pub enum Command {
         project_id: String,
         #[serde(default)]
         skip_running: bool,
+        /// Serviços (ids) a deixar de fora: não entram na fila, e quem depende deles não os espera.
+        #[serde(default)]
+        skip: Vec<String>,
     },
     /// **Só mostra** o plano de `DeployWithDependencies`, sem enfileirar nada: a ordem em que os serviços
     /// entrariam na fila (`Queued` = entraria; `Skipped` = ficaria de fora, com o motivo em `message`).
@@ -213,12 +219,18 @@ pub enum Command {
         service_id: String,
         #[serde(default)]
         skip_running: bool,
+        /// Serviços (ids) a deixar de fora: não entram na fila, e quem depende deles não os espera.
+        #[serde(default)]
+        skip: Vec<String>,
     },
     /// Como `DeployWithDependenciesPlan`, para o `ProjectDeploy` (o projeto inteiro).
     ProjectDeployPlan {
         project_id: String,
         #[serde(default)]
         skip_running: bool,
+        /// Serviços (ids) a deixar de fora: não entram na fila, e quem depende deles não os espera.
+        #[serde(default)]
+        skip: Vec<String>,
     },
     DeployAbort {
         deployment_id: String,
@@ -342,6 +354,10 @@ pub enum Command {
 
     /// Seção Infra: itens com seus recursos e projetos autorizados.
     InfraList,
+    /// Quem depende de quem, para desenhar o mapa: os projetos com seus serviços e as ligações entre
+    /// eles (vínculos, `depends_on`, uso e acesso a um servidor compartilhado). Só leitura e sem valor
+    /// de variável nenhum. Resposta: `DependencyGraph`.
+    DependencyGraph,
     /// Cria um item de infra (o wizard de banco/broker/storage; `project_id` é ignorado).
     InfraCreate(crate::domain::WizardCreateReq),
     /// Prévia de adotar um serviço na Infra. Não grava nada.
@@ -1538,7 +1554,7 @@ mod deploy_batch_tests {
             serde_json::from_str(r#"{"DeployWithDependencies":{"service_id":"s"}}"#).unwrap();
         assert!(matches!(
             &c,
-            Command::DeployWithDependencies { service_id, skip_running: false } if service_id == "s"
+            Command::DeployWithDependencies { service_id, skip_running: false, skip } if service_id == "s" && skip.is_empty()
         ));
         let c: Command =
             serde_json::from_str(r#"{"ProjectDeploy":{"project_id":"p","skip_running":true}}"#)

@@ -13,6 +13,14 @@ pub async fn list(state: AppState) -> RpResponse {
     }
 }
 
+/// `Command::DependencyGraph`.
+pub async fn dependency_graph(state: AppState) -> RpResponse {
+    match crate::features::dependency_graph::build(&state.db, Some(&state.secrets)).await {
+        Ok(graph) => RpResponse::DependencyGraph(Box::new(graph)),
+        Err(e) => RpResponse::err("DatabaseError", e.to_string()),
+    }
+}
+
 pub async fn plan(state: AppState, service_id: String) -> RpResponse {
     match infra::adopt_plan(&state.db, &service_id).await {
         Ok(p) => RpResponse::InfraAdoptPlan(p),

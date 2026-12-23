@@ -198,13 +198,14 @@ Comandos, por área (campos entre chaves):
   `DATABASE`. Um nome trocado não pode repetir outro nome entregue pelos vínculos do serviço
   (`InvalidInput`). A precedência não muda: uma variável digitada com o mesmo nome ganha.
 - **Deploys**: `DeployStart{service_id}` (só aquele serviço) ·
-  `DeployWithDependencies{service_id, skip_running?}` (o serviço **e a árvore de dependências dele**,
+  `DeployWithDependencies{service_id, skip_running?, skip?}` (o serviço **e a árvore de dependências dele**,
   na ordem: quem não depende de ninguém primeiro; resposta `DeployBatch` com cada serviço e seu
   `deployment_id`; se o deploy de uma dependência falhar, quem depende dela **não roda**) ·
-  `DeployWithDependenciesPlan{service_id, skip_running?}` e `ProjectDeployPlan{project_id, skip_running?}`
+  `DeployWithDependenciesPlan{service_id, skip_running?, skip?}` e `ProjectDeployPlan{project_id, skip_running?, skip?}`
   (só mostram a ordem que o deploy acima usaria, **sem enfileirar**) ·
-  `ProjectDeploy{project_id, skip_running?}` (todos os serviços do projeto, cada um com as suas
-  dependências, na ordem necessária; `skip_running` pula o que já está no ar) · `DeployAbort{deployment_id}` ·
+  `ProjectDeploy{project_id, skip_running?, skip?}` (todos os serviços do projeto, cada um com as suas
+  dependências, na ordem necessária; `skip_running` pula o que já está no ar e `skip: [service_id…]` pula os que você
+  escolher, sem que os outros os esperem) · `DeployAbort{deployment_id}` ·
   `DeployRollback{service_id}` · `DeployHistory{service_id, limit}` ·
   `DeployDelete{deployment_id}` · `RecentDeployments{limit}` ·
   `GetBuildLogs{deployment_id}` · `DeployEngineStatus` ·
@@ -305,6 +306,8 @@ Comandos, por área (campos entre chaves):
   `JobWarmStatus{job_id}` (o job está quente? o cache e as imagens já estão no host) ·
   `JobWarm{job_id}` (aquece sem executar; o fim chega em `Event::JobWarmChanged`)
 - **Infra** (bancos, brokers e armazenamentos fora dos projetos): `InfraList` ·
+  `DependencyGraph` (quem depende de quem, entre projetos e serviços, com o motivo: `Link`, `DependsOn`,
+  `Uses`, `Access`; não traz valor de variável) ·
   `InfraCreate{kind: "database"|"broker"|"storage", id, project_id: "", name}` (depois `DeployStart`) ·
   `InfraAdoptPlan{service_id}` (prévia, não grava) · `InfraAdopt{service_id}` · `InfraRelease{service_id}` ·
   `InfraProjectEnv{project_id}` (variáveis entregues no deploy). Adotar só marca o serviço: container,

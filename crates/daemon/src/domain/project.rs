@@ -3,14 +3,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::*;
 
-/// "Infra" é o nome da seção do sistema (e do projeto que a hospeda): nenhum
-/// projeto da pessoa pode usá-lo, nem trocando maiúsculas ou com espaços.
-pub fn is_reserved_project_name(name: &str) -> bool {
-    name.trim().eq_ignore_ascii_case("infra")
+/// As pastas do sistema na área de trabalho: "Infra" (a seção e o projeto que a hospeda) e
+/// "Projects", que com a interface em português se chama "Projetos".
+const RESERVED_PROJECT_NAMES: [&str; 3] = ["Infra", "Projects", "Projetos"];
+
+/// O nome de pasta do sistema que `name` repete, se for o caso: nenhum projeto da pessoa pode
+/// usá-lo, nem trocando maiúsculas ou com espaços.
+pub fn reserved_project_name(name: &str) -> Option<&'static str> {
+    let name = name.trim();
+    RESERVED_PROJECT_NAMES
+        .into_iter()
+        .find(|reserved| name.eq_ignore_ascii_case(reserved))
 }
 
-pub const RESERVED_PROJECT_NAME: &str =
-    "\"Infra\" é um nome reservado do sistema: escolha outro nome para o projeto";
+pub fn reserved_project_name_error(reserved: &str) -> String {
+    format!("\"{reserved}\" é um nome reservado do sistema: escolha outro nome para o projeto")
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

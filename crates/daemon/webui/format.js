@@ -1189,12 +1189,27 @@ export function jobRunRows(runs) {
   });
 }
 
-/** "Infra" é do sistema (a seção e o projeto que a hospeda): nenhum projeto
- * da pessoa usa o nome, em qualquer caixa. O daemon recusa do mesmo jeito. */
-export function isReservedProjectName(name) {
-  return String(name || "").trim().toLowerCase() === "infra";
+/** Os nomes das pastas do sistema: "Infra" (a seção e o projeto que a hospeda) e "Projects", que
+ * em português se chama "Projetos". Nenhum projeto da pessoa os usa, em qualquer caixa. O daemon
+ * recusa do mesmo jeito. */
+const RESERVED_PROJECT_NAMES = ["Infra", "Projects", "Projetos"];
+
+function reservedProjectName(name) {
+  const typed = String(name || "").trim().toLowerCase();
+  return RESERVED_PROJECT_NAMES.find((reserved) => reserved.toLowerCase() === typed);
 }
 
-export function reservedProjectNameError() {
-  return t('"Infra" é um nome reservado do sistema. Escolha outro nome.');
+export function isReservedProjectName(name) {
+  return !!reservedProjectName(name);
+}
+
+export function reservedProjectNameError(name) {
+  return t`"${reservedProjectName(name)}" é um nome reservado do sistema. Escolha outro nome.`;
+}
+
+/** As branches com a que já está escolhida no meio, mesmo que a conta não a devolva: senão o
+ * select a trocaria em silêncio. */
+export function withBranch(branches, chosen) {
+  const list = branches || [];
+  return !chosen || list.some((branch) => branch.name === chosen) ? list : [{ name: chosen }, ...list];
 }

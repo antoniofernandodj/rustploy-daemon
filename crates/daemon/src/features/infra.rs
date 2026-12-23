@@ -16,12 +16,12 @@ pub fn is_item(svc: &Service) -> bool {
 
 /// O que o projeto tem do item e que chega aos serviços dele: as variáveis dos recursos (nome e se
 /// são entregues no deploy) e a env do próprio projeto, que todo serviço herda.
-struct ProjectView {
+pub(super) struct ProjectView {
     resource_vars: Vec<(String, bool)>,
     project_env: Vec<crate::domain::EnvVar>,
 }
 
-async fn project_view(db: &Db, project_id: &str, item: &Service) -> Result<ProjectView> {
+pub(super) async fn project_view(db: &Db, project_id: &str, item: &Service) -> Result<ProjectView> {
     let resource_vars = store::managed_database::list(db, &item.id)
         .await?
         .into_iter()
@@ -64,7 +64,7 @@ async fn points_to(
 /// ou no projeto) ou um valor que cita o endereço do item na rede. Só ter acesso não conta (o
 /// acesso é do projeto, não do serviço), e só o nome também não: `DATABASE_URL` do projeto que
 /// aponta para o banco dele mesmo não prende o item.
-async fn uses(
+pub(super) async fn uses(
     secrets: Option<&SecretsManager>,
     svc: &Service,
     item: &Service,

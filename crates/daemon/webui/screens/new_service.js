@@ -1,3 +1,4 @@
+import { withBranch } from "../format.js";
 import { t } from "../i18n.js";
 // screens/new_service.js — wizard "Novo serviço", porta de new_service.gv
 // (client iced): passo pick_type → passo específico por tipo. Application usa
@@ -27,6 +28,12 @@ document.addEventListener("alpine:init", () => {
     sourceKind: "git",
     gitUrl: "",
     gitBranch: "main",
+    // Com uma conta conectada, o repositório e a branch saem das listas dela.
+    gitProviderId: "",
+    gitRepos: [],
+    gitRepoFullName: "",
+    gitBranches: [],
+    gitMessage: "",
     registryImage: "",
     appPort: 80,
     appDomain: "",
@@ -185,6 +192,38 @@ document.addEventListener("alpine:init", () => {
       };
     },
 
+    async gitProviderPick(providerId) {
+      this.gitProviderId = providerId || "";
+      this.gitRepoFullName = "";
+      this.gitRepos = [];
+      this.gitBranches = [];
+      this.gitUrl = "";
+      this.gitBranch = "main";
+      this.gitMessage = "";
+      if (!this.gitProviderId) return;
+      this.gitMessage = t("carregando repositórios…");
+      const reposResponse = await this.store.api.rpc({ GitRepoList: { provider_id: this.gitProviderId } });
+      const repos = reposResponse.ok ? reposResponse.value?.GitRepos : null;
+      this.gitRepos = repos || [];
+      this.gitMessage = repos ? t`${repos.length} repositório(s)` : t("erro ao listar repositórios");
+    },
+
+    async gitRepoPick(fullName) {
+      const repo = this.gitRepos.find((candidate) => candidate.full_name === fullName);
+      if (!repo) return;
+      this.gitRepoFullName = fullName;
+      this.gitUrl = repo.clone_url;
+      this.gitBranch = repo.default_branch || "main";
+      this.gitBranches = withBranch([], this.gitBranch);
+      this.gitMessage = t("carregando branches…");
+      const branchesResponse = await this.store.api.rpc({
+        GitBranchList: { provider_id: this.gitProviderId, repo_full_name: fullName },
+      });
+      const branches = branchesResponse.ok ? branchesResponse.value?.GitBranches : null;
+      if (branches) this.gitBranches = withBranch(branches, this.gitBranch);
+      this.gitMessage = branches ? "" : t("erro ao listar branches");
+    },
+
     async submitApp() {
       this.error = "";
       if (!this.appName.trim()) {
@@ -209,7 +248,7 @@ document.addEventListener("alpine:init", () => {
             build_stage: null,
             credentials: null,
             username: null,
-            provider_id: null,
+            provider_id: this.gitProviderId || null,
           },
         };
       } else {

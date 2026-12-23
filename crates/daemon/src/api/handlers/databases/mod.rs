@@ -11,6 +11,7 @@ use crate::protocol::{Command, Response as RpResponse};
 pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
     match cmd {
         Command::InfraList => infra::list(state).await,
+        Command::DependencyGraph => infra::dependency_graph(state).await,
         Command::InfraCreate(req) => infra::create(state, req).await,
         Command::InfraAdoptPlan { service_id } => infra::plan(state, service_id).await,
         Command::InfraAdopt { service_id } => infra::adopt(state, service_id).await,

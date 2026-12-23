@@ -94,6 +94,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::ServiceConnectionInfo { .. } => "ServiceConnectionInfo",
         Command::SharedAccessList { .. } => "SharedAccessList",
         Command::InfraList => "InfraList",
+        Command::DependencyGraph => "DependencyGraph",
         Command::InfraCreate(_) => "InfraCreate",
         Command::InfraAdoptPlan { .. } => "InfraAdoptPlan",
         Command::InfraAdopt { .. } => "InfraAdopt",
@@ -223,6 +224,7 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         | Command::MigrationRollback { .. }
         | Command::MigrationDiscard { .. }
         | Command::InfraList
+        | Command::DependencyGraph
         | Command::InfraCreate(_)
         | Command::InfraAdoptPlan { .. }
         | Command::InfraAdopt { .. }

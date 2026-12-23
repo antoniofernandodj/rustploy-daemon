@@ -1470,10 +1470,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn infra_e_nome_reservado_ao_criar_e_ao_renomear() {
+    async fn pastas_do_sistema_sao_nomes_reservados_ao_criar_e_ao_renomear() {
         use serde_json::json;
         let state = estado_de_teste().await;
-        for nome in ["Infra", " infra ", "INFRA"] {
+        for nome in [
+            "Infra",
+            " infra ",
+            "INFRA",
+            "Projects",
+            " projects ",
+            "PROJETOS",
+        ] {
             let r = como_mestra(
                 &state,
                 json!({"ProjectCreate":{"name":nome,"description":null}}),
@@ -1511,6 +1518,13 @@ mod tests {
         )
         .await;
         assert_eq!(r["Project"]["description"], "nova", "{r}");
+        // …mas não troca um nome reservado por outro.
+        let r = como_mestra(
+            &state,
+            json!({"ProjectUpdate":{"id":antigo.id,"name":"Projects","description":null}}),
+        )
+        .await;
+        assert_eq!(r["Err"]["code"], "InvalidInput", "{r}");
     }
 
     #[tokio::test]
