@@ -24,6 +24,7 @@ const APP_SHELL = [
   "/recovery_kit.js",
   "/repo_picker.js",
   "/dependency_layout.js",
+  "/service_graph.js",
   "/icons.js",
   "/net/api.js",
   "/net/sse.js",

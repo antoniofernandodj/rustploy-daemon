@@ -2103,15 +2103,42 @@
         <row class="page-head">
           <column class="page-head__titles">
             <text class="page-head__title" x-t>Dependências</text>
-            <text class="page-head__subtitle" x-t>Quem depende de quem entre os projetos: os que são usados ficam à esquerda.</text>
+            <text class="page-head__subtitle" x-show="display === 'flat'" x-t>Quem depende de quem entre os projetos: os que são usados ficam à esquerda.</text>
+            <text class="page-head__subtitle" x-show="display === 'tree'" x-t>Cada serviço com os que ele usa logo abaixo.</text>
+            <text class="page-head__subtitle" x-show="display === 'graph'" x-t>Cada serviço uma vez só: a seta aponta para o que ele usa.</text>
           </column>
           <button class="btn btn--ghost" type="button" @click="load()" x-t>Atualizar</button>
+        </row>
+        <row class="dependencies__bar">
+          <button type="button" :class="display === 'flat' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" :aria-pressed="display === 'flat'" @click="display = 'flat'" x-t>Plana</button>
+          <button type="button" :class="display === 'tree' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" :aria-pressed="display === 'tree'" @click="display = 'tree'" x-t>Árvore</button>
+          <button type="button" :class="display === 'graph' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" :aria-pressed="display === 'graph'" @click="display = 'graph'" x-t>Grafo</button>
+          <select class="form-select dependencies__filter" x-show="!isFlat" :aria-label="$t('Todos os projetos')" @change="selected = $event.target.value">
+            <option value="" :selected="!selected" x-t>Todos os projetos</option>
+            <template x-for="project in graph?.projects || []" :key="project.id">
+              <option :value="project.id" x-text="project.name" :selected="project.id === selected"></option>
+            </template>
+          </select>
         </row>
         <text class="u-warn" x-show="problem" x-text="problem"></text>
         <row class="dependencies">
           <column class="dependencies__main">
             <div class="dependencies__map">
-              <text class="u-muted dependencies__empty" x-show="!layout.width" x-text="isLoading ? $t('carregando…') : $t('Nenhum projeto depende de outro ainda. As ligações aparecem aqui quando um serviço usa o serviço de outro projeto ou um servidor compartilhado da Infra.')"></text>
+              <text class="u-muted dependencies__empty" x-show="!layout.width && !branches.length" x-text="isLoading ? $t('carregando…') : !isFlat ? $t('Nenhum serviço depende de outro aqui. As ligações aparecem quando um serviço declara uma dependência, tem um vínculo ou usa um servidor compartilhado.') : $t('Nenhum projeto depende de outro ainda. As ligações aparecem aqui quando um serviço usa o serviço de outro projeto ou um servidor compartilhado da Infra.')"></text>
+              <div class="dependencies__tree" x-show="branches.length">
+                <template x-for="row in branches" :key="row.id">
+                  <div class="dependencies__branch" :style="`padding-left:${row.depth * 22}px`">
+                    <button type="button" class="dependencies__chevron" :style="row.hasChildren ? '' : 'visibility:hidden'" :aria-expanded="row.isOpen"
+                            :aria-label="row.name" @click="toggleBranch(row)" x-text="row.isOpen ? '▾' : '▸'"></button>
+                    <button type="button" :class="row.css" :aria-pressed="row.isChosen" @click="pickBranch(row)">
+                      <span class="dependencies__branch-icon" aria-hidden="true" x-text="row.icon"></span>
+                      <span class="dependencies__name" x-text="row.name" :title="row.name"></span>
+                      <span :class="row.dot" x-show="row.dot" aria-hidden="true">●</span>
+                      <span class="dependencies__detail" x-text="row.detail"></span>
+                    </button>
+                  </div>
+                </template>
+              </div>
               <div class="dependencies__canvas" x-show="layout.width" :style="`width:${layout.width}px;height:${layout.height}px`">
                 <svg aria-hidden="true" :width="layout.width" :height="layout.height">
                   <defs>
@@ -2121,7 +2148,7 @@
                   <g x-effect="$el.innerHTML = lines.map((line) => `<path d='${line.path}' class='${line.css}' marker-end='${line.marker}'></path>`).join('')"></g>
                 </svg>
                 <template x-for="card in cards" :key="card.id">
-                  <button type="button" :class="card.css" :style="card.place" :aria-pressed="card.id === selected" @click="pick(card.id)">
+                  <button type="button" :class="card.css" :style="card.place" :aria-pressed="card.isChosen" @click="pick(card.id)">
                     <span class="dependencies__icon" aria-hidden="true" x-text="card.icon"></span>
                     <span class="dependencies__text">
                       <span class="dependencies__name" x-text="card.name" :title="card.name"></span>
@@ -2131,11 +2158,12 @@
                 </template>
               </div>
             </div>
+            <text class="u-muted" x-show="unlinked" x-text="unlinked"></text>
             <column class="dependencies__isolated" x-show="isolated.length">
               <text class="u-label-cap" x-t>SEM LIGAÇÃO COM OUTROS PROJETOS</text>
               <row class="dependencies__isolated-list">
                 <template x-for="card in isolated" :key="card.id">
-                  <button type="button" :class="card.css" :aria-pressed="card.id === selected" @click="pick(card.id)">
+                  <button type="button" :class="card.css" :aria-pressed="card.isChosen" @click="pick(card.id)">
                     <span class="dependencies__icon" aria-hidden="true" x-text="card.icon"></span>
                     <span class="dependencies__text">
                       <span class="dependencies__name" x-text="card.name" :title="card.name"></span>
@@ -2150,15 +2178,18 @@
             <template x-if="!selectedName">
               <column class="dependencies__group">
                 <text class="u-label-cap" x-t>COMO LER</text>
-                <text class="u-muted" x-t>Cada seta aponta para o projeto usado. Linha tracejada: tem acesso, mas nenhum serviço usa. Escolha um projeto para ver as ligações dele, serviço por serviço.</text>
+                <text class="u-muted" x-show="display === 'tree'" x-t>Descendo a partir de um serviço, estão os que ele usa. Um serviço usado por mais de um se repete; “também via” avisa que outro caminho já passa por ele. Escolha um serviço para ver as ligações dele.</text>
+                <text class="u-muted" x-show="display === 'graph'" x-t>Cada seta sai de quem usa e aponta para o serviço usado: o mais usado fica embaixo. Linha tracejada: tem acesso, mas nenhum serviço usa. Escolha um serviço para destacar as ligações dele.</text>
+                <text class="u-muted" x-show="isFlat" x-t>Cada seta aponta para o projeto usado. Linha tracejada: tem acesso, mas nenhum serviço usa. Escolha um projeto para ver as ligações dele, serviço por serviço.</text>
               </column>
             </template>
             <template x-if="selectedName">
               <column style="gap:16px">
                 <text class="page-head__title" x-text="selectedName"></text>
+                <text class="u-muted" x-show="selectedDetail" x-text="selectedDetail"></text>
                 <row style="gap:8px">
                   <button class="btn btn--primary btn--xs" type="button" @click="open()" x-t>Abrir</button>
-                  <button class="btn btn--ghost btn--xs" type="button" @click="pick(selected)" x-t>Limpar escolha</button>
+                  <button class="btn btn--ghost btn--xs" type="button" @click="pick(isFlat ? selected : service)" x-t>Limpar escolha</button>
                 </row>
                 <template x-for="group in groups" :key="group.title">
                   <column class="dependencies__group">

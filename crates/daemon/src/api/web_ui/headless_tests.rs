@@ -1061,6 +1061,91 @@ async fn dependency_map_draws_projects_and_explains_the_selection() {
     assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
 }
 
+/// `web` usa `api` e `db`, e `api` também usa `db`: a árvore desce web → api → db e repete `db` com
+/// o aviso; o grafo desenha `db` uma vez, com duas setas chegando, e nenhuma passa por trás de `api`.
+#[tokio::test]
+async fn dependency_tree_and_graph_show_each_service() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise(r => setTimeout(r, 250));
+            const services = ['web', 'api', 'db', 'solto'].map((id) => ({ id, name: id, is_running: id !== 'db' }));
+            const edge = (from_service, to_service, kind) => ({ from_project: 'loja', from_service, to_project: 'loja', to_service, kind });
+            const graph = {
+                projects: [{ id: 'loja', name: 'loja', infra_host: false, services }, { id: 'blog', name: 'blog', infra_host: false, services: [] }],
+                edges: [edge('web', 'api', 'DependsOn'), edge('web', 'db', 'DependsOn'), edge('api', 'db', 'Link')],
+            };
+            s.api = { rpc: async () => ({ ok: false }), rpcChecked: async () => ({ ok: true, value: { DependencyGraph: graph } }) };
+            s.nav('dependencies');
+            await wait();
+            const root = document.querySelector('[x-data="dependencies"]');
+            const tab = async (name) => { [...root.querySelectorAll('.tabs__tab')].find((b) => b.innerText.trim() === name).click(); await wait(); };
+            const rows = () => [...root.querySelectorAll('.dependencies__branch')].map((r) => r.querySelector('.dependencies__name').innerText);
+            await tab('Tree');
+            const tree = rows();
+            const lefts = [...root.querySelectorAll('.dependencies__branch .dependencies__name')].map((n) => n.getBoundingClientRect().left);
+            const detail = [...root.querySelectorAll('.dependencies__branch .dependencies__detail')].at(-1).innerText;
+            root.querySelectorAll('.dependencies__chevron')[2].click(); await wait();
+            const closed = rows();
+            root.querySelectorAll('.dependencies__chevron')[2].click(); await wait();
+            await tab('Graph');
+            const cards = [...root.querySelectorAll('.dependencies__canvas .dependencies__card')];
+            const box = (name) => cards.find((c) => c.innerText.startsWith(name) || c.querySelector('.dependencies__name').innerText === name);
+            const order = ['web', 'api', 'db'].map((name) => box(name).offsetTop);
+            const api = box('api');
+            const behind = [...root.querySelectorAll('path.dependencies__line')].filter((path) => {
+                const inside = (p) => p.x > api.offsetLeft + 1 && p.x < api.offsetLeft + api.offsetWidth - 1 && p.y > api.offsetTop + 1 && p.y < api.offsetTop + api.offsetHeight - 1;
+                return Array.from({ length: 101 }, (_, i) => path.getPointAtLength(path.getTotalLength() * i / 100)).some(inside);
+            }).length;
+            box('db').click(); await wait();
+            const strong = root.querySelectorAll('path.dependencies__line--strong').length;
+            const panel = root.querySelector('.dependencies__panel').innerText;
+            const filter = root.querySelector('.dependencies__filter');
+            filter.value = 'blog'; filter.dispatchEvent(new Event('change')); await wait();
+            const empty = root.querySelector('.dependencies__empty').innerText;
+            return JSON.stringify({ tree, lefts, detail, closed, count: cards.length, order, behind, strong, panel, empty, unlinked: root.innerText });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        v["tree"],
+        serde_json::json!(["loja", "web", "api", "db", "db"])
+    );
+    let lefts: Vec<f64> = serde_json::from_value(v["lefts"].clone()).unwrap();
+    assert!(lefts[1] < lefts[2] && lefts[2] < lefts[3] && lefts[4] == lefts[2]);
+    assert_eq!(v["detail"], "declared dependency · also via api");
+    assert_eq!(v["closed"], serde_json::json!(["loja", "web", "api", "db"]));
+    assert_eq!(v["count"], 3, "cada serviço uma vez, sem o solto");
+    let order: Vec<f64> = serde_json::from_value(v["order"].clone()).unwrap();
+    assert!(order[0] < order[1] && order[1] < order[2]);
+    assert_eq!(v["behind"], 0, "nenhuma linha passa por trás de um cartão");
+    assert_eq!(v["strong"], 2, "as duas setas que chegam em db");
+    let panel = v["panel"].as_str().unwrap();
+    for text in ["loja · stopped", "web → db", "api → db", "No service."] {
+        assert!(panel.contains(text), "faltou {text:?} no painel:\n{panel}");
+    }
+    assert!(
+        v["empty"]
+            .as_str()
+            .unwrap()
+            .contains("No service depends on another here")
+    );
+    assert!(
+        v["unlinked"]
+            .as_str()
+            .unwrap()
+            .contains("left out of the drawing: 1.")
+    );
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
+
 /// Deploy Engine → Executando → "Detalhes": o clique de verdade abre o modal com os passos e o
 /// histórico do deploy, e "Fechar" o esconde (o mesmo botão não abria nada no app desktop).
 #[tokio::test]
