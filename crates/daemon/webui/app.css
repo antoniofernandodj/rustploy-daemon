@@ -513,7 +513,7 @@ hr, .rule   { width: 100%; height: 1px; border: none; background: var(--border);
 .win__dot:hover { transform: scale(1.18); filter: brightness(1.15); }
 .win__dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .modal__body { width: 100%; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px; }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
     .modal__box { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100dvh !important; border-radius: 0; resize: none; }
     .modal__head { cursor: default; }
 }
@@ -774,7 +774,8 @@ input[type="checkbox"] { accent-color: var(--blue); width: 15px; height: 15px; c
 @media (max-width: 760px)  { .page-head__stats--hide-md { display: none !important; } }
 
 @media (max-width: 900px) {
-  .sidebar     { width: 76px; padding: 18px 8px; align-items: center; }
+  .sidebar     { width: 76px; padding: 18px 8px; }
+  .brand__row  { justify-content: center; }
   .topbar      { padding: 12px 16px; gap: 10px; }
   .brand__name       { font-size: 16px; }
   .brand__sub   { display: none; }
@@ -1243,4 +1244,141 @@ button:focus-visible, [tabindex]:focus-visible, select:focus-visible, summary:fo
     .dependencies__main { flex: 0 0 auto; }
     .dependencies__map { flex: 0 0 auto; height: 320px; }
     .dependencies__panel { width: 100%; }
+}
+
+/* ── Celular (até 760px) ──────────────────────────────────────────────────
+   Fica no fim para ganhar de todos os blocos acima, inclusive `.ws`. A mesma
+   largura está em app.js (`phoneQuery`) e wm.js. Quatro ideias:
+   1. o menu é uma gaveta por cima do conteúdo, que fica com a largura toda;
+   2. cada linha de tabela é um cartão, com o nome da coluna (`data-label`) ao
+      lado do valor;
+   3. o que ficava lado a lado quebra de linha, e as abas rolam na horizontal;
+   4. só a tela rola: caixas roláveis dentro dela prendem o dedo. */
+.sidebar__scrim, .sidebar__session { display: none; }
+/* Abas que não cabem rolam, em vez de alargar a tela (o tablet também precisa). */
+@media (max-width: 1240px) {
+    .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs > button { flex-shrink: 0; white-space: nowrap; }
+    .service__title-row, .service__substatus { flex-wrap: wrap; }
+}
+
+@media (max-width: 760px) {
+    html, body { height: 100dvh; -webkit-text-size-adjust: 100%; }
+
+    /* 1. Gaveta. */
+    .sidebar {
+        position: fixed; inset: 0 auto 0 0; z-index: 41; width: min(290px, 84vw); height: 100dvh;
+        align-items: stretch; gap: 4px; border-right: 1px solid var(--border);
+        padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    }
+    .sidebar__scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(1,4,9,.6); }
+    .sidebar__section { display: block; padding: 12px 8px 4px; }
+    .brand__row { padding: 0 8px 4px; justify-content: flex-start; }
+    .brand__row .brand { display: flex; }
+    .brand__name { font-size: 20px; }
+    .brand__sub { display: block; }
+    .nav-item, .nav-item--active { justify-content: flex-start; padding: 12px 14px; }
+    .nav-item__label { display: inline; }
+    .sidebar__session { display: flex; gap: 10px; padding: 8px 8px 0; overflow-wrap: anywhere; }
+
+    .topbar { padding: calc(8px + env(safe-area-inset-top)) 12px 8px; gap: 8px; }
+    .topbar__search { display: block; }
+    .topbar__status, .topbar__session { display: none; }
+
+    /* 4. Uma rolagem só. Logs que acompanham o fim (x-follow) e janelas mantêm a deles. */
+    .content, .content.ws { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); gap: 14px; overflow-x: hidden; }
+    .content > * { flex-shrink: 0; }
+    .content .u-fill-all:not([x-follow]), .content .panel--fill, .content .section--fill, .content .section__scroll,
+    .settings, .settings__body { flex: 0 0 auto; min-height: 0; overflow: visible; }
+    .settings__nav { scrollbar-width: none; }
+    .settings__nav::-webkit-scrollbar { display: none; }
+    .modal__body .u-fill-all { flex: 1 1 auto; overflow: auto; }
+
+    /* Cabeçalhos: título em cima, números e botões embaixo. */
+    .page-head, .service__head, .env__head, .section__head, .proj-bar, .proj-bar__actions, .card__head { flex-wrap: wrap; gap: 10px; }
+    .page-head > .page-head__titles, .service__head > .page-head__titles { flex: 1 1 100%; }
+    .page-head__title, .page-head__title-input { font-size: 20px; }
+    .page-head__title-input, .page-head__subtitle-textarea { margin-left: 0; padding-left: 0; }
+    .page-head__subtitle-textarea { field-sizing: content; height: auto; min-height: 40px; max-height: 8em; }
+    .page-head__stats { display: flex !important; flex-wrap: wrap; width: 100%; gap: 8px; }
+    .page-head__stats > .stat-card { flex: 1 1 76px; min-width: 0; padding: 8px; }
+    .page-head__stats > .stat-card > .u-label-cap { font-size: 10px; letter-spacing: 0; }
+    .stat-card__num, .stat-card__num--ok { font-size: 16px; white-space: nowrap; }
+    .proj-bar .page-head__title-input { flex: 1 1 100%; order: 1; margin-left: 0; }
+    .proj-bar__actions { flex: 1 1 100%; order: 2; }
+    .proj-bar__actions > button { flex: 1 1 auto; }
+    .service__title-row { gap: 8px; }
+    .service__title-row .page-head__title-input { flex: 1 1 100%; }
+    .service__actions--compact { flex-wrap: wrap; }
+    .service__actions--compact > button { flex: 1 1 44px; }
+    row > .u-muted-grow { flex: 1 1 200px; } /* só em linha: numa coluna os 200px seriam altura */
+
+    /* 2. Tabelas em cartões. */
+    .table__head { display: none; }
+    .table__row, .ws .table__row { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 12px; }
+    .table__row > [class*="table__col-"] { flex: 1 1 100%; width: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .table__row > .table__col-icon { flex: 0 0 auto; }
+    .table__row > .table__col-icon + [class*="table__col-"] { flex: 1 1 0; }
+    .table__row > .table__col-svc { font-size: 15px; font-weight: 700; }
+    .table__row > [data-label] { display: flex; align-items: baseline; gap: 10px; text-align: left; }
+    .table__row > [data-label]::before {
+        content: attr(data-label); flex: 0 0 104px; font-size: 11px; font-weight: 700; color: var(--faint); overflow-wrap: normal;
+    }
+    .table__row > .table__col-act, .table__row > .table__col-act-2 { justify-content: flex-start; gap: 8px; }
+    /* Sem botão nenhum visível (imagem em uso, por exemplo), a linha de ações não ocupa lugar. */
+    .table__row > .table__col-act:not(:has(> button:not([style*="display: none"]))) { display: none; }
+    .table-link { white-space: normal; }
+    /* Fila do Deploy Engine e deployments do serviço: sem cabeçalho, em duas ou três linhas curtas. */
+    .drag-grip { display: none; }
+    .ws .custom-routes, .ws .volumes-list { padding: 0 12px; }
+    .check-row { display: flex; }
+    .list-row[draggable=true] .table__row > .table__col-start { display: block; }
+    .list-row[draggable=true] .table__row > row.table__col-svc { display: flex; }
+    .deployments__list .table__row > .table__col-dep-id { flex: 1 1 100%; }
+    .deployments__list .table__row > .table__col-state, .deployments__list .table__row > .table__col-dur { flex: 0 1 auto; }
+    .deployments__list .table__row > .table__col-dep-start { flex: 1 1 0; text-align: right; }
+    .release-badge { width: auto; }
+    .release-badge:not(:has(> :not([style*="display: none"]))) { display: none; }
+    .deployments__actions { flex: 1 1 100%; }
+    .deployments__release-actions { flex-wrap: wrap; }
+
+    /* 3. Grades e formulários numa coluna. */
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .grid > *, .card, .form-panel { min-width: 0; }
+    .card { padding: 14px; }
+    .form-panel, .ws .form-panel { padding: 14px; }
+    .form-panel, .card, .kv-list { overflow-wrap: anywhere; }
+    .env__add, .healthcheck__grid, .copy-row, .info-row, .webhook__row, .var-row, .link-name__row, .deploy-plan__row,
+    .route-editor__rule, .route-editor__modes, .route-editor__auth, .remote-import__actions, .remote-import__row, .kv-list__row { flex-wrap: wrap; }
+    .env__add > .env__input, .env__add > .field__input, .env__add > .form-select { flex: 1 1 100%; }
+    .healthcheck__field { flex: 1 1 100%; }
+    .route-editor__path, .route-editor__service, .secrets__name { flex: 1 1 100%; width: 100%; }
+    .var-row__key { min-width: 0; max-width: none; flex: 1 1 100%; }
+    .kv-list { padding: 6px 12px; }
+    .kv-list__key, .kv-list__val { min-width: 0; }
+    .env__key { width: auto; }
+    /* Variável: chave e valor nas duas primeiras linhas, botões embaixo. */
+    .kv-list__row > .env__key { order: -2; flex: 1 1 100%; margin: 0; }
+    .kv-list__row > .env__inline.kv-list__val, .kv-list__row > .env__secret-select { order: -1; flex: 1 1 100%; margin: 0; }
+    .kv-list__row > .env__inline { background: var(--bg); border-color: var(--border); padding: 8px 10px; }
+    .kv-list__row > .env__sep { display: none; }
+    .dependencies__filter { flex: 1 1 100%; width: 100%; margin-left: 0; }
+    .log-panel { padding: 10px; }
+    .log-panel__line { flex-wrap: wrap; gap: 0 8px; padding: 2px 0; }
+    .log-panel__text { flex: 1 1 100%; overflow-wrap: anywhere; }
+    .service__tabs-wrap .log-panel > .u-fill-all { max-height: 60dvh; overflow: auto; }
+
+    /* Dedo: alvo de 40px. Campo com 16px: abaixo disso o iOS dá zoom ao focar. */
+    .btn, .tabs__tab, .settings__nav-item, .card__action, .env__del { min-height: 40px; }
+    .env__del, .btn--sm, .btn--xs { min-width: 40px; }
+    input:not([type="checkbox"]):not([type="radio"]):not(.page-head__title-input), select, .page-head__subtitle-textarea, textarea { font-size: 16px !important; }
+    input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex-shrink: 0; }
+
+    /* Janelas ocupam a tela: os pontos de 12px não servem ao dedo, e o ✕ já fecha. */
+    .win__ctls { display: none; }
+    .modal__head { height: auto; min-height: 52px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px 14px; }
+    .modal__head .win__x { min-width: 44px; }
+    .modal__body { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); }
+    .toast-wrap { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; }
 }

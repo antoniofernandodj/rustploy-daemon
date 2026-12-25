@@ -181,7 +181,7 @@ export function registerWindows(Alpine) {
     // ── Arrastar pela barra ────────────────────────────────────────────
     head.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest("button, input, select, textarea, a")) return;
-      if (box.classList.contains("win--max") || window.matchMedia("(max-width: 700px)").matches) return;
+      if (box.classList.contains("win--max") || window.matchMedia("(max-width: 760px)").matches) return;
       pin(box);
       const grabOffsetX = event.clientX - box.offsetLeft;
       const grabOffsetY = event.clientY - box.offsetTop;

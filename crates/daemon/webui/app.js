@@ -74,6 +74,9 @@ registerRepoPicker(Alpine);
 
 const PREFS_KEY = "rustploy.prefs";
 
+// Mesma largura do bloco "Celular" no fim do app.css: até ela o menu é uma gaveta.
+const phoneQuery = window.matchMedia("(max-width: 760px)");
+
 function loadPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
@@ -89,11 +92,20 @@ function savePrefs(preferences) {
 document.addEventListener("alpine:init", () => {
   const prefs = loadPrefs();
 
+  // Girar o aparelho ou redimensionar a janela troca gaveta e barra lateral.
+  phoneQuery.addEventListener("change", (event) => {
+    Alpine.store("app").menuOpen = !event.matches;
+  });
+
   Alpine.store("app", {
     // ── Sessão / navegação (≈ ctx.screen/ctx.view do glacier) ────────────
     screen: "login",
     view: "deployments",
-    menuOpen: true,
+    // No celular começa fechado: a gaveta cobriria a tela.
+    menuOpen: !phoneQuery.matches,
+    closeMenuOnPhone() {
+      if (phoneQuery.matches) this.menuOpen = false;
+    },
     connected: false,
     statusLine: t("pronto para conectar"),
     error: "",
@@ -463,6 +475,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     nav(view) {
+      this.closeMenuOnPhone();
       this.stopServiceLogs();
       // Settings abre sem seção; quem quer uma direto a escolhe logo depois do nav().
       if (view === "settings" && this.view !== "settings") this.settingsTab = "";

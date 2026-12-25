@@ -79,7 +79,9 @@
   </column>
 
   <!-- ── Shell (sidebar + topbar + conteúdo) ─────────────────────────── -->
-  <row class="screen" x-show="$store.app.screen === 'shell'">
+  <row class="screen" x-show="$store.app.screen === 'shell'" @keydown.escape.window="$store.app.closeMenuOnPhone()">
+    <!-- Só no celular (app.css, fim): o menu é uma gaveta, e tocar fora dela a fecha. -->
+    <div class="sidebar__scrim" x-show="$store.app.menuOpen" @click="$store.app.menuOpen = false"></div>
     <column class="sidebar" x-show="$store.app.menuOpen" x-data="{
         groups: [
           { title: 'DEPLOYMENT OPS', items: [
@@ -136,11 +138,20 @@
         <span class="nav-item__icon" x-text="'◊'"></span>
         <text class="nav-item__label" x-t>Support</text>
       </button>
+      <!-- Só no celular: o que não cabe na barra do topo. -->
+      <column class="sidebar__session">
+        <hr class="rule" />
+        <text class="u-muted" x-text="'● ' + location.host + ' · daemon v' + $store.app.daemonVersion"></text>
+        <text class="u-muted" x-show="$store.app.serverClock" x-text="$t('Horário do servidor') + ': ' + $store.app.serverClock"></text>
+        <button class="btn btn--danger" type="button" @click="$store.app.stopAll()" title="Para todos os containers gerenciados" x-t:title x-t>Stop All</button>
+        <button class="btn btn--ghost" type="button" @click="$store.app.disconnect()" x-t>Disconnect</button>
+      </column>
     </column>
 
     <column class="shell__main">
       <row class="topbar">
         <button class="btn btn--ghost topbar__menu" type="button" title="Mostrar/ocultar o menu" x-t:title
+                aria-label="Mostrar/ocultar o menu" x-t:aria-label :aria-expanded="$store.app.menuOpen"
                 @click="$store.app.menuOpen = !$store.app.menuOpen">☰</button>
         <row class="topbar__search-wrap">
           <input class="topbar__search" type="text" placeholder="Search deployments, nodes…" x-t:placeholder
@@ -155,10 +166,10 @@
           <button type="button" class="btn" :class="$store.i18n.locale === 'en' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('en')">English</button>
           <button type="button" class="btn" :class="$store.i18n.locale === 'pt-BR' ? 'btn--primary' : 'btn--ghost'" @click="$store.i18n.set('pt-BR')">Português</button>
         </row> -->
-        <button class="btn btn--danger btn-icon" type="button" @click="$store.app.stopAll()" title="Para todos os containers gerenciados" x-t:title>
+        <button class="btn btn--danger btn-icon topbar__session" type="button" @click="$store.app.stopAll()" title="Para todos os containers gerenciados" x-t:title>
           <text x-t>Stop All</text>
         </button>
-        <button class="btn btn--ghost" type="button" @click="$store.app.disconnect()" x-t>Disconnect</button>
+        <button class="btn btn--ghost topbar__session" type="button" @click="$store.app.disconnect()" x-t>Disconnect</button>
       </row>
       <hr class="rule" />
 
@@ -320,13 +331,13 @@
                 <column class="list-row">
                   <row class="table__row">
                     <button class="table-link table__col-svc" @click="$store.app.openService(row.serviceId)" x-text="row.service"></button>
-                    <button class="table-link table__col-proj" @click="$store.app.openProject(row.projectId)" x-text="row.project"></button>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + row.stateKind">
+                    <button data-label="PROJETO" x-t:data-label class="table-link table__col-proj" @click="$store.app.openProject(row.projectId)" x-text="row.project"></button>
+                    <row data-label="ESTADO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + row.stateKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="row.stateLabel"></text>
                     </row>
-                    <text class="table__cell table__col-dur" x-text="row.duration"></text>
-                    <text class="u-muted table__col-start" x-text="row.start"></text>
+                    <text data-label="DURAÇÃO" x-t:data-label class="table__cell table__col-dur" x-text="row.duration"></text>
+                    <text data-label="INÍCIO" x-t:data-label class="u-muted table__col-start" x-text="row.start"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -435,13 +446,13 @@
                 <column class="list-row">
                   <row class="table__row">
                     <button class="table-link table__col-svc" @click="$store.app.openService(activeDeployment.serviceId)" :class="{ 'u-warm': activeDeployment.isWarm }" x-text="activeDeployment.service"></button>
-                    <text class="table__cell table__col-proj" x-text="activeDeployment.project"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + activeDeployment.stateKind">
+                    <text data-label="PROJETO" x-t:data-label class="table__cell table__col-proj" x-text="activeDeployment.project"></text>
+                    <row data-label="ESTADO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + activeDeployment.stateKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="activeDeployment.stateLabel"></text>
                     </row>
-                    <text class="u-muted table__col-dur" x-text="activeDeployment.total"></text>
-                    <text class="u-muted table__col-start" x-text="activeDeployment.phase"></text>
+                    <text data-label="TOTAL" class="u-muted table__col-dur" x-text="activeDeployment.total"></text>
+                    <text data-label="FASE" x-t:data-label class="u-muted table__col-start" x-text="activeDeployment.phase"></text>
                     <row class="table__col-act">
                       <button class="btn btn--sm-ghost" type="button" x-show="activeDeployment.isDeploy" @click="openDetail(activeDeployment.serviceId)" x-t>Detalhes</button>
                       <button class="env__del" type="button" title="Abortar deploy" x-t:title
@@ -490,13 +501,13 @@
                   <row class="table__row">
                     <text class="table__cell table__col-icon" x-text="recentDeployment.icon"></text>
                     <button class="table-link table__col-svc" @click="$store.app.openService(recentDeployment.serviceId)" :class="{ 'u-warm': recentDeployment.isWarm }" x-text="recentDeployment.service"></button>
-                    <text class="table__cell table__col-proj" x-text="recentDeployment.project"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + recentDeployment.stateKind">
+                    <text data-label="PROJETO" x-t:data-label class="table__cell table__col-proj" x-text="recentDeployment.project"></text>
+                    <row data-label="ESTADO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + recentDeployment.stateKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="recentDeployment.stateLabel"></text>
                     </row>
-                    <text class="u-muted table__col-dur" x-text="recentDeployment.duration"></text>
-                    <text class="u-muted table__col-start" x-text="recentDeployment.start"></text>
+                    <text data-label="DURAÇÃO" x-t:data-label class="u-muted table__col-dur" x-text="recentDeployment.duration"></text>
+                    <text data-label="INÍCIO" x-t:data-label class="u-muted table__col-start" x-text="recentDeployment.start"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -532,8 +543,8 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__col-state" :class="'state-cell--' + detailRow.kind" x-text="detailRow.label"></text>
-                    <text class="u-muted table__col-dur" x-text="detailRow.dur"></text>
-                    <text class="u-muted table__col-start stepper__msg" x-text="detailRow.msg"></text>
+                    <text data-label="DURAÇÃO" x-t:data-label class="u-muted table__col-dur" x-text="detailRow.dur"></text>
+                    <text data-label="MENSAGEM" x-t:data-label class="u-muted table__col-start stepper__msg" x-text="detailRow.msg"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -585,11 +596,11 @@
                 <column class="list-row">
                   <row class="table__row">
                     <button class="table-link table__col-svc" @click="$store.app.openService(row.serviceId)" x-text="row.name"></button>
-                    <button class="table-link table__col-proj" @click="$store.app.openProject(row.projectId)" x-text="row.project"></button>
-                    <text class="table__cell table__col-dur" x-text="row.cpu"></text>
-                    <text class="table__cell table__col-dur" x-text="row.mem"></text>
-                    <text class="u-muted table__col-dur" x-text="row.rx"></text>
-                    <text class="u-muted table__col-start" x-text="row.tx"></text>
+                    <button data-label="PROJETO" x-t:data-label class="table-link table__col-proj" @click="$store.app.openProject(row.projectId)" x-text="row.project"></button>
+                    <text data-label="CPU" class="table__cell table__col-dur" x-text="row.cpu"></text>
+                    <text data-label="MEM" class="table__cell table__col-dur" x-text="row.mem"></text>
+                    <text data-label="RX" class="u-muted table__col-dur" x-text="row.rx"></text>
+                    <text data-label="TX" class="u-muted table__col-start" x-text="row.tx"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -729,9 +740,9 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__cell--key table__col-svc" x-text="route.domain"></text>
-                    <button class="table-link table__col-proj" @click="$store.app.openService(route.serviceId)" x-text="route.service"></button>
-                    <text class="table__cell table__col-dur" x-text="route.upstream"></text>
-                    <text class="u-muted table__col-start" x-text="route.tls"></text>
+                    <button data-label="SERVIÇO" x-t:data-label class="table-link table__col-proj" @click="$store.app.openService(route.serviceId)" x-text="route.service"></button>
+                    <text data-label="UPSTREAM" class="table__cell table__col-dur" x-text="route.upstream"></text>
+                    <text data-label="TLS" class="u-muted table__col-start" x-text="route.tls"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -760,10 +771,10 @@
                 <column class="list-row">
                   <row class="table__row">
                     <button class="table-link table__col-svc" @click="$store.app.openService(hostPortEntry.serviceId)" x-text="hostPortEntry.service"></button>
-                    <button class="table-link table__col-proj" @click="$store.app.openProject(hostPortEntry.projectId)" x-text="hostPortEntry.project"></button>
-                    <text class="table__cell table__col-dur" x-text="hostPortEntry.hostPort"></text>
-                    <text class="u-muted table__col-state" x-text="hostPortEntry.containerPort"></text>
-                    <text class="u-muted table__col-start" x-text="hostPortEntry.tlsUrl"></text>
+                    <button data-label="PROJETO" x-t:data-label class="table-link table__col-proj" @click="$store.app.openProject(hostPortEntry.projectId)" x-text="hostPortEntry.project"></button>
+                    <text data-label="PORTA HOST" x-t:data-label class="table__cell table__col-dur" x-text="hostPortEntry.hostPort"></text>
+                    <text data-label="PORTA CONTAINER" x-t:data-label class="u-muted table__col-state" x-text="hostPortEntry.containerPort"></text>
+                    <text data-label="TLS" class="u-muted table__col-start" x-text="hostPortEntry.tlsUrl"></text>
                   </row>
                   <hr class="rule" />
                 </column>
@@ -1148,9 +1159,9 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__cell--key table__col-svc" x-text="container.name"></text>
-                    <text class="table__cell table__col-img" x-text="container.image"></text>
-                    <text class="u-muted table__col-state" :style="container.isOrphan ? 'color:var(--warn)' : ''" :title="container.isOrphan ? $t('O serviço sumiu do estado por um commit externo (git). Pare e remova este container.') : ''" x-text="container.owner"></text>
-                    <row class="state-cell table__col-dur" :class="'state-cell--' + container.stateKind">
+                    <text data-label="IMAGEM" x-t:data-label class="table__cell table__col-img" x-text="container.image"></text>
+                    <text data-label="DONO" x-t:data-label class="u-muted table__col-state" :style="container.isOrphan ? 'color:var(--warn)' : ''" :title="container.isOrphan ? $t('O serviço sumiu do estado por um commit externo (git). Pare e remova este container.') : ''" x-text="container.owner"></text>
+                    <row data-label="ESTADO" x-t:data-label class="state-cell table__col-dur" :class="'state-cell--' + container.stateKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="container.stateLabel"></text>
                     </row>
@@ -1196,10 +1207,10 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__cell--key table__col-svc" x-text="image.tags"></text>
-                    <text class="table__cell table__col-proj" x-text="image.owner"></text>
-                    <text class="u-muted table__col-dur" x-text="image.size"></text>
-                    <text class="u-muted table__col-dur" x-text="image.created"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + image.inUseKind">
+                    <text data-label="PROJETO / SERVIÇO" x-t:data-label class="table__cell table__col-proj" x-text="image.owner"></text>
+                    <text data-label="TAMANHO" x-t:data-label class="u-muted table__col-dur" x-text="image.size"></text>
+                    <text data-label="CRIADA" x-t:data-label class="u-muted table__col-dur" x-text="image.created"></text>
+                    <row data-label="USO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + image.inUseKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="image.inUseLabel"></text>
                     </row>
@@ -1244,9 +1255,9 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__cell--key table__col-svc" x-text="volume.name"></text>
-                    <text class="table__cell table__col-proj" :class="volume.isOrphan ? 'u-warn' : ''" x-text="volume.ownerLabel" :title="volume.driver"></text>
-                    <text class="u-muted table__col-dur" x-text="volume.size"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + volume.inUseKind">
+                    <text data-label="DONO" x-t:data-label class="table__cell table__col-proj" :class="volume.isOrphan ? 'u-warn' : ''" x-text="volume.ownerLabel" :title="volume.driver"></text>
+                    <text data-label="TAMANHO" x-t:data-label class="u-muted table__col-dur" x-text="volume.size"></text>
+                    <row data-label="USO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + volume.inUseKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="volume.inUseLabel"></text>
                     </row>
@@ -1286,10 +1297,10 @@
                 <column class="list-row">
                   <row class="table__row">
                     <text class="table__cell table__cell--key table__col-svc" x-text="network.name"></text>
-                    <text class="table__cell table__col-proj" x-text="network.project"></text>
-                    <text class="u-muted table__col-dur" x-text="network.driver"></text>
-                    <text class="u-muted table__col-dur" x-text="network.containers"></text>
-                    <row class="state-cell table__col-state" :class="'state-cell--' + network.inUseKind">
+                    <text data-label="PROJETO" x-t:data-label class="table__cell table__col-proj" x-text="network.project"></text>
+                    <text data-label="DRIVER" class="u-muted table__col-dur" x-text="network.driver"></text>
+                    <text data-label="CONTAINERS" class="u-muted table__col-dur" x-text="network.containers"></text>
+                    <row data-label="USO" x-t:data-label class="state-cell table__col-state" :class="'state-cell--' + network.inUseKind">
                       <text class="status-dot">●</text>
                       <text class="state-cell__label" x-text="network.inUseLabel"></text>
                     </row>
@@ -1352,9 +1363,9 @@
                   <column class="list-row">
                     <row class="table__row">
                       <text class="table__cell table__cell--key table__col-svc" x-text="repo.name"></text>
-                      <text class="table__cell table__col-proj" x-text="repo.tagCount"></text>
-                      <text class="u-muted table__col-dur" x-text="repo.size"></text>
-                      <text class="u-muted table__col-dur" x-text="repo.created"></text>
+                      <text data-label="TAGS" class="table__cell table__col-proj" x-text="repo.tagCount"></text>
+                      <text data-label="TAMANHO" x-t:data-label class="u-muted table__col-dur" x-text="repo.size"></text>
+                      <text data-label="CRIADO" x-t:data-label class="u-muted table__col-dur" x-text="repo.created"></text>
                       <row class="table__col-act-2">
                         <button class="btn btn--copy" type="button" title="Ver tags" x-t:title
                                 @click="store.registryOpenRepo(repo.name)">≡</button>
@@ -1387,9 +1398,9 @@
               <template x-for="token in tokens" :key="token.name">
                 <row class="table__row">
                   <text class="table__cell table__cell--key table__col-svc" x-text="token.name"></text>
-                  <text class="table__cell table__col-proj" x-text="token.scope"></text>
-                  <text class="u-muted table__col-dur" x-text="token.created"></text>
-                  <text class="u-muted table__col-dur" x-text="token.lastUsed"></text>
+                  <text data-label="ESCOPO" x-t:data-label class="table__cell table__col-proj" x-text="token.scope"></text>
+                  <text data-label="CRIADO" x-t:data-label class="u-muted table__col-dur" x-text="token.created"></text>
+                  <text data-label="ÚLTIMO USO" x-t:data-label class="u-muted table__col-dur" x-text="token.lastUsed"></text>
                   <row class="table__col-act">
                     <button class="env__del" type="button" title="Revogar" x-t:title
                             @click="store.registryRemoveToken(token.name)">✕</button>
@@ -1422,9 +1433,9 @@
                   <column class="list-row">
                     <row class="table__row">
                       <text class="table__cell table__cell--key table__col-svc" x-text="tagItem.tag"></text>
-                      <text class="u-muted table__col-proj" x-text="tagItem.digest"></text>
-                      <text class="u-muted table__col-dur" x-text="tagItem.size"></text>
-                      <text class="u-muted table__col-dur" x-text="tagItem.updated"></text>
+                      <text data-label="DIGEST" class="u-muted table__col-proj" x-text="tagItem.digest"></text>
+                      <text data-label="TAMANHO" x-t:data-label class="u-muted table__col-dur" x-text="tagItem.size"></text>
+                      <text data-label="ATUALIZADA" x-t:data-label class="u-muted table__col-dur" x-text="tagItem.updated"></text>
                       <row class="table__col-act">
                         <button class="btn btn--row-remove" type="button" @click="store.registryRemoveTag(tagItem.tag)" x-t>Remover</button>
                       </row>

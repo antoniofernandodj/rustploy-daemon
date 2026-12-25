@@ -3823,3 +3823,97 @@ async fn unreachable_repository_is_announced() {
     .await;
     assert_eq!(old_daemon, "");
 }
+
+/// Celular (360px): o menu é uma gaveta que nasce fechada e fecha ao navegar, tocar fora ou Esc;
+/// nenhuma tela passa da largura; a linha da tabela é um cartão com o nome da coluna. Girar para
+/// uma tela larga devolve a barra lateral.
+#[tokio::test]
+async fn phone_layout_fits_the_screen_and_uses_a_drawer() {
+    use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = browser.new_page("about:blank").await.expect("new_page");
+    page.execute(SetDeviceMetricsOverrideParams::new(360, 780, 1.0, true))
+        .await
+        .expect("tela de celular");
+    page.evaluate_on_new_document(ERROR_COLLECTOR_JS)
+        .await
+        .expect("coletor de erros");
+    page.goto(format!("http://{addr}/")).await.expect("goto");
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise((r) => setTimeout(r, 120));
+            const sidebar = document.querySelector('.sidebar');
+            const shown = (el) => getComputedStyle(el).display !== 'none' && el.offsetWidth > 0;
+            await wait();
+            const drawer = { startsOpen: shown(sidebar) };
+            const menu = document.querySelector('.topbar__menu');
+            menu.click(); await wait();
+            drawer.opens = shown(sidebar);
+            drawer.label = shown(sidebar.querySelector('.nav-item__label'));
+            drawer.session = shown(sidebar.querySelector('.sidebar__session'));
+            sidebar.querySelector('.nav-item').click(); await wait();
+            drawer.afterNav = shown(sidebar);
+            menu.click(); await wait();
+            document.querySelector('.sidebar__scrim').click(); await wait();
+            drawer.afterScrim = shown(sidebar);
+            menu.click(); await wait();
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await wait();
+            drawer.afterEscape = shown(sidebar);
+
+            // O que passa da borda direita, a não ser dentro de algo que rola na horizontal.
+            const leaks = [];
+            const check = (name) => {
+                for (const el of document.querySelectorAll('.shell__main *')) {
+                    const box = el.getBoundingClientRect();
+                    if (!box.width || !box.height || box.right <= innerWidth + 1 || el.closest('svg, pre')) continue;
+                    let parent = el.parentElement;
+                    while (parent && !(['auto', 'scroll'].includes(getComputedStyle(parent).overflowX) && parent.scrollWidth > parent.clientWidth)) parent = parent.parentElement;
+                    if (!parent) leaks.push(`${name}: ${el.tagName}.${el.className}`);
+                }
+            };
+            for (const view of ['running', 'deployments', 'deploy_engine', 'monitoring', 'schedules', 'ingress', 'runtime',
+                'volumes', 'projects', 'infra', 'dependencies', 'network', 'settings', 'support']) {
+                s.nav(view); await wait(); check(view);
+            }
+            s.selectedProjectId = 'prj_1'; s.view = 'project'; await wait(); check('project');
+            s.selectedServiceId = 'svc_1'; s.serviceLoading = false; s.serviceDeployments = [];
+            s.serviceDetail = JSON.parse(JSON.stringify(s.snap.services[0].service));
+            s.serviceDetail.spec.env_vars = [{ key: 'DATABASE_URL', value: { Plain: 'postgres://u:p@h:5432/um_nome_bem_comprido' } }];
+            s.view = 'service';
+            for (const tab of ['general', 'connection', 'environment', 'domains', 'deployments', 'dados', 'jobs', 'logs']) {
+                s.serviceTab = tab; await wait(); check('service ' + tab);
+            }
+
+            s.nav('deployments'); await wait();
+            const dashboard = document.querySelector('[x-data="dashboard"]');
+            const state = dashboard.querySelector('.table__row .state-cell');
+            return JSON.stringify({ drawer, leaks: leaks.slice(0, 10), head: shown(dashboard.querySelector('.table__head')),
+                label: getComputedStyle(state, '::before').content });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        v["drawer"],
+        serde_json::json!({ "startsOpen": false, "opens": true, "label": true, "session": true,
+            "afterNav": false, "afterScrim": false, "afterEscape": false })
+    );
+    assert_eq!(v["leaks"], serde_json::json!([]), "nada passa da largura");
+    assert_eq!(v["head"], false, "o cabeçalho da tabela some");
+    assert_eq!(v["label"], "\"STATE\"", "a célula leva o nome da coluna");
+
+    page.execute(SetDeviceMetricsOverrideParams::new(1280, 800, 1.0, false))
+        .await
+        .expect("tela larga");
+    assert!(visible(&page, ".sidebar").await, "a barra lateral volta");
+    assert!(
+        visible(&page, ".topbar__session").await,
+        "e os botões da barra do topo também"
+    );
+    assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
+}
