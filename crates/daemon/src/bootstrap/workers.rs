@@ -189,12 +189,9 @@ pub fn spawn_stateful(
                     info!(domains = ?report.renewed, "TLS: certificados renovados");
                 }
                 // A pasta guarda também o certificado de domínios que ninguém usa mais: esses não avisam.
-                let mut in_use: std::collections::HashSet<String> = ingress
-                    .snapshot()
-                    .domains
-                    .into_iter()
-                    .map(|route| route.domain)
-                    .collect();
+                let routes = ingress.snapshot().domains;
+                let mut in_use =
+                    notifications::certificates::hosts(routes.iter().map(|r| r.domain.as_str()));
                 in_use.extend(api_domain.clone());
                 let mut certificates = tls_renew.validities();
                 certificates.retain(|(domain, ..)| in_use.contains(domain));

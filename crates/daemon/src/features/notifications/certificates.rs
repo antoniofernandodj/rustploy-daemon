@@ -5,7 +5,7 @@ use crate::domain::{NotificationLanguage, NotificationSeverity, NotificationSour
 use crate::store::notifications::{self as store, NewNotification};
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const DAY: i64 = 24 * 3600;
 
@@ -23,6 +23,14 @@ fn severity(
         return Some(NotificationSeverity::Critical);
     }
     (renewal_failed && left < lifetime / 4).then_some(NotificationSeverity::Warning)
+}
+
+/// Os nomes que podem ter certificado. Uma rota própria com caminho aparece como `app.com/api`.
+pub fn hosts<'a>(routes: impl Iterator<Item = &'a str>) -> HashSet<String> {
+    routes
+        .filter_map(|route| route.split('/').next())
+        .map(str::to_string)
+        .collect()
 }
 
 /// `certificates`: `(domínio, início, fim)` dos que estão em uso. `failures`: o motivo das renovações que
@@ -96,6 +104,13 @@ pub async fn report(
 mod tests {
     use super::*;
     use NotificationSeverity::{Critical, Warning};
+
+    #[test]
+    fn rota_so_com_caminho_conta_o_dominio() {
+        let hosts = hosts(["app.com/api", "outro.com"].into_iter());
+        assert!(hosts.contains("app.com") && hosts.contains("outro.com"));
+        assert_eq!(hosts.len(), 2);
+    }
 
     #[test]
     fn gravidade_pela_validade_que_resta() {
