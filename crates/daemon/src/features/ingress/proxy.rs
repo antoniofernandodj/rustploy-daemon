@@ -11,9 +11,12 @@ use crate::features::ingress::{
 };
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty, Full, combinators::BoxBody};
-use hyper::{Request, Response, StatusCode, body::Incoming};
+use hyper::{Request, Response, StatusCode, body::Incoming, header::HeaderValue};
 use hyper_util::rt::TokioIo;
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, info, warn};
 
@@ -65,7 +68,7 @@ pub async fn start_proxy(
     let redirect_https = tls.is_some();
 
     loop {
-        let (stream, _) = match tokio::select! {
+        let (stream, peer) = match tokio::select! {
             accepted = listener.accept() => accepted,
             () = crate::platform::shutdown::global().requested() => break,
         } {
@@ -83,6 +86,7 @@ pub async fn start_proxy(
             routes,
             challenges,
             redirect_https,
+            peer.ip(),
         ));
     }
 }
@@ -94,6 +98,7 @@ async fn serve_http_connection(
     routes: RouteHandle,
     challenges: Option<ChallengeStore>,
     redirect_https: bool,
+    client_ip: IpAddr,
 ) {
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -102,7 +107,7 @@ async fn serve_http_connection(
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
         let challenges = challenges.clone();
-        async move { handle_http(req, routes, challenges, redirect_https).await }
+        async move { handle_http(req, routes, challenges, redirect_https, client_ip).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -116,6 +121,7 @@ async fn handle_http(
     routes: RouteHandle,
     challenges: Option<ChallengeStore>,
     redirect_https: bool,
+    client_ip: IpAddr,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
     let path = req.uri().path().to_string();
 
@@ -167,7 +173,7 @@ async fn handle_http(
     }
 
     // ── Proxy normal (sem TLS ativo) ──────────────────────────────────────────
-    handle(req, routes, false).await
+    handle(req, routes, false, client_ip).await
 }
 
 // ─── HTTPS ────────────────────────────────────────────────────────────────────
@@ -187,7 +193,7 @@ async fn start_https_listener(
     info!(%addr, "HTTPS ingress proxy listening");
 
     loop {
-        let (stream, _) = match tokio::select! {
+        let (stream, peer) = match tokio::select! {
             accepted = listener.accept() => accepted,
             () = crate::platform::shutdown::global().requested() => break,
         } {
@@ -202,7 +208,7 @@ async fn start_https_listener(
         let acceptor = acceptor.clone();
         tokio::spawn(async move {
             match acceptor.accept(stream).await {
-                Ok(tls) => serve_https_connection(tls, routes).await,
+                Ok(tls) => serve_https_connection(tls, routes, peer.ip()).await,
                 Err(e) => debug!(error = %e, "TLS handshake failed"),
             }
         });
@@ -212,6 +218,7 @@ async fn start_https_listener(
 async fn serve_https_connection(
     stream: tokio_rustls::server::TlsStream<TcpStream>,
     routes: RouteHandle,
+    client_ip: IpAddr,
 ) {
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -219,7 +226,7 @@ async fn serve_https_connection(
     let io = TokioIo::new(stream);
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
-        async move { handle(req, routes, false).await }
+        async move { handle(req, routes, false, client_ip).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -234,6 +241,7 @@ async fn handle(
     req: Request<Incoming>,
     routes: RouteHandle,
     is_tls: bool, // <--- Adicione este parâmetro
+    client_ip: IpAddr,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
     let host = req
         .headers()
@@ -293,7 +301,7 @@ async fn handle(
                 {
                     *req.uri_mut() = uri;
                 }
-                return forward(req, &backend, is_tls).await;
+                return forward(req, &backend, is_tls, client_ip).await;
             }
         });
     }
@@ -308,13 +316,14 @@ async fn handle(
         return Ok(status_response(StatusCode::NOT_FOUND));
     };
 
-    forward(req, &backend_addr, is_tls).await
+    forward(req, &backend_addr, is_tls, client_ip).await
 }
 
 async fn forward(
     mut req: Request<Incoming>,
     backend_addr: &str,
     is_tls: bool,
+    client_ip: IpAddr,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
     // 1. Injeta/Ajusta os cabeçalhos de Proxy na requisição de IDA para o Backend
     let headers = req.headers_mut();
@@ -327,6 +336,12 @@ async fn forward(
     if let Some(host) = headers.get("host").cloned() {
         headers.insert("x-forwarded-host", host);
     }
+
+    // IP de quem abriu a conexão. Sobrescreve o que o cliente mandou: anexar ao X-Forwarded-For
+    // deixaria o primeiro valor, o que muitas aplicações leem, nas mãos dele.
+    let client_ip: HeaderValue = client_ip.to_string().parse().unwrap();
+    headers.insert("x-real-ip", client_ip.clone());
+    headers.insert("x-forwarded-for", client_ip);
 
     // 2. Conecta ao Backend via TCP
     let stream = match TcpStream::connect(backend_addr).await {
@@ -827,5 +842,93 @@ mod small_write_latency_tests {
             slow < ROUNDS / 4,
             "{slow}/{ROUNDS} respostas passaram de 20 ms pelo proxy HTTP"
         );
+    }
+}
+
+#[cfg(test)]
+mod client_ip_tests {
+    //! O backend recebe o IP de quem conectou, e não o que o cliente disser que é o dele.
+    use super::*;
+    use crate::features::ingress::IngressController;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpSocket;
+
+    /// Backend que devolve no corpo os cabeçalhos que recebeu.
+    async fn echo_backend() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        match stream.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => head.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        head.len()
+                    );
+                    let _ = stream.write_all(reply.as_bytes()).await;
+                    let _ = stream.write_all(&head).await;
+                });
+            }
+        });
+        addr
+    }
+
+    /// Conecta a partir de `source`, para o IP do cliente ser diferente do IP do proxy.
+    async fn connect_from(source: &str, port: u16) -> TcpStream {
+        for _ in 0..50 {
+            let socket = TcpSocket::new_v4().unwrap();
+            socket.bind(format!("{source}:0").parse().unwrap()).unwrap();
+            let target = format!("127.0.0.1:{port}").parse().unwrap();
+            if let Ok(stream) = socket.connect(target).await {
+                return stream;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("listener da porta {port} não subiu");
+    }
+
+    #[tokio::test]
+    async fn backend_recebe_o_ip_da_conexao_e_nao_o_forjado() {
+        let ingress = IngressController::new();
+        ingress.upsert_route("app.teste.local", vec![echo_backend().await], "svc");
+        let port = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+
+        let mut stream = connect_from("127.0.0.2", port).await;
+        stream
+            .write_all(
+                b"GET / HTTP/1.1\r\nhost: app.teste.local\r\nconnection: close\r\n\
+                  X-Real-IP: 203.0.113.9\r\nX-Forwarded-For: 203.0.113.9\r\n\
+                  X-Forwarded-For: 203.0.113.10\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        let reply = reply.to_lowercase();
+
+        assert!(!reply.contains("203.0.113."), "resposta: {reply}");
+        for name in ["x-real-ip", "x-forwarded-for"] {
+            let values: Vec<_> = reply
+                .lines()
+                .filter_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
+                .map(str::trim)
+                .collect();
+            assert_eq!(values, ["127.0.0.2"], "{name}: {reply}");
+        }
     }
 }
