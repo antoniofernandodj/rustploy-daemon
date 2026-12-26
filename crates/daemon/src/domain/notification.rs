@@ -111,7 +111,7 @@ pub struct Reminder {
     pub input: ReminderInput,
     /// Avisos anteriores a este instante não disparam (o cadastro ou a última mudança de data).
     pub since: DateTime<Utc>,
-    /// "Já renovei" até este vencimento, inclusive.
+    /// "Resolvido" até este vencimento, inclusive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handled_through: Option<DateTime<Utc>>,
 }
@@ -261,7 +261,7 @@ impl Reminder {
 
     /// O próximo vencimento ainda não resolvido.
     pub fn next_due(&self, now: DateTime<Utc>) -> Option<DateTime<FixedOffset>> {
-        // "Já renovei" pode ter sido dado antes da hora: a procura parte de depois dele.
+        // "Resolvido" pode ter sido dado antes da hora: a procura parte de depois dele.
         let from = self.handled_through.map_or(now, |through| through.max(now));
         self.input
             .occurrences_around(from)
@@ -311,7 +311,7 @@ pub struct ReminderView {
     /// O próximo vencimento em aberto; ausente = nada mais a vencer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_due_at: Option<DateTime<FixedOffset>>,
-    /// Venceu nos últimos 30 dias e ninguém clicou em "Já renovei".
+    /// Venceu nos últimos 30 dias e ninguém clicou em "Resolvido".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overdue_at: Option<DateTime<FixedOffset>>,
     /// Quando saem os próximos avisos.
@@ -356,7 +356,7 @@ pub enum DeliveryStatus {
     Pending,
     Sent,
     Failed,
-    /// "Já renovei" antes de o e-mail sair.
+    /// "Resolvido" antes de o e-mail sair.
     Canceled,
 }
 

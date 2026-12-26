@@ -19,6 +19,7 @@ const APP_SHELL = [
   "/locales/en.js",
   "/locales/pt-BR.js",
   "/busy.js",
+  "/notifications.js",
   "/wm.js",
   "/zip.js",
   "/recovery_kit.js",
@@ -38,6 +39,9 @@ const APP_SHELL = [
   "/screens/new_service.js",
   "/screens/service_detail.js",
   "/screens/dependencies.js",
+  "/screens/notifications.js",
+  "/screens/reminder_form.js",
+  "/screens/email_settings.js",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -86,6 +90,19 @@ self.addEventListener("fetch", (event) => {
         }
         return networkResponse;
       });
+    })
+  );
+});
+
+// Clique num aviso do navegador: traz a aba do Rustploy (ou abre uma) e diz a ela o que abrir.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async (windows) => {
+      const existing = windows[0];
+      if (!existing) return self.clients.openWindow("/");
+      existing.postMessage({ notificationId: event.notification.data?.id });
+      return existing.focus();
     })
   );
 });

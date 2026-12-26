@@ -360,7 +360,7 @@ Comandos, por área (campos entre chaves):
   `NotificationMarkRead{ids}` · `NotificationMarkAllRead` · `NotificationEmailRetry{id}` (reenvia o que falhou).
   **Lembrete com vencimento** ("me avise de renovar o domínio em março"): `ReminderList` ·
   `ReminderCreate{reminder}` · `ReminderUpdate{id, reminder}` (troca o cadastro inteiro) · `ReminderDelete{id}` ·
-  `ReminderMarkHandled{id, due_at}` ("já renovei": encerra aquele vencimento) · `ReminderCalendar{id}` (o `.ics`). `reminder` é
+  `ReminderMarkHandled{id, due_at}` ("Resolvido": encerra aquele vencimento) · `ReminderCalendar{id}` (o `.ics`). `reminder` é
   `{"title":"Renovar a VPS","description":"…","due_at":"2027-12-26T09:00:00-03:00","every_months":12,
   "advances":[{"amount":1,"unit":"months"},{"amount":7,"unit":"days"},{"amount":0,"unit":"hours"}],
   "recipient_ids":["rcp_…"],"template_id":null,"link":"https://…","variables":{}}`: `due_at` leva o fuso da

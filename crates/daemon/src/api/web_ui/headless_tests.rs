@@ -2896,6 +2896,178 @@ async fn backups_tab_loads_and_saves_the_s3_destination() {
     assert_eq!(v["depois"], "", "a chave digitada não fica no formulário");
 }
 
+/// O sininho (docs/plano-notificacoes-e-lembretes.md): a bolinha marca como lida e não abre nada; o card
+/// abre a tela do assunto e marca como lida; o que o daemon recusar volta a ficar não lido.
+#[tokio::test]
+async fn bell_dot_only_marks_as_read_and_card_opens_the_screen() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const bell = Alpine.store('notifications');
+            const wait = () => new Promise(r => setTimeout(r, 150));
+            const sent = [];
+            let accept = true;
+            s.api.rpc = s.api.rpcChecked = async (c) => {
+                sent.push(c);
+                return accept ? { ok: true, value: 'Ok' } : { ok: false, error: 'recusado' };
+            };
+            const notice = (id) => ({ id, source: 'reminder', source_id: 'rem_' + id, severity: 'warning',
+                title: 'Aviso ' + id, body: '', due_at: '2099-12-26T14:00:00Z',
+                created_at: '2099-01-0' + id + 'T00:00:00Z', deliveries: [] });
+            bell.trackServer({ unread: [notice('1'), notice('2'), notice('3')], unread_count: 3 });
+            const toasts = s.toasts.length;
+            bell.trackServer({ unread: [notice('1'), notice('2'), notice('3')], unread_count: 3 });
+            const repeated = s.toasts.length - toasts;
+            const titles = () => [...document.querySelectorAll('.bell .notice__title')].map(e => e.textContent);
+            const state = () => [bell.unreadCount, s.view, bell.isOpen, titles()];
+            const click = async (selector) => { document.querySelector(selector).click(); await wait(); };
+
+            s.view = 'deployments';
+            await click('.bell__button');
+            const opened = state();
+            await click('.bell .notice__dot');
+            const dot = state();
+            accept = false;
+            await click('.bell .notice__dot');
+            const refused = state();
+            accept = true;
+            await click('.bell .notice__card');
+            const card = state();
+            const marked = sent.filter(c => c.NotificationMarkRead).map(c => c.NotificationMarkRead.ids[0]);
+            return JSON.stringify({ toasts, repeated, opened, dot, refused, card, marked });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["toasts"], 3, "sem permissão do navegador, vira toast");
+    assert_eq!(v["repeated"], 0, "o mesmo aviso não aparece de novo");
+    assert_eq!(
+        v["opened"],
+        serde_json::json!([3, "deployments", true, ["Aviso 3", "Aviso 2", "Aviso 1"]])
+    );
+    let after_dot = serde_json::json!([2, "deployments", true, ["Aviso 2", "Aviso 1"]]);
+    assert_eq!(v["dot"], after_dot, "a bolinha não muda de tela");
+    assert_eq!(v["refused"], after_dot, "recusado pelo daemon: volta");
+    assert_eq!(
+        v["card"],
+        serde_json::json!([1, "notifications", false, ["Aviso 1"]])
+    );
+    assert_eq!(v["marked"], serde_json::json!(["3", "2", "2"]));
+    assert!(errors(&page).await.is_empty());
+}
+
+/// Tela Notificações: "Resolvido" aparece na notificação lida cujo vencimento segue em aberto, some na que
+/// já foi encerrada, e manda o vencimento que estava na tela.
+#[tokio::test]
+async fn notifications_screen_offers_handled_only_for_the_open_due_date() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise(r => setTimeout(r, 200));
+            const sent = [];
+            const notice = (id, due_at) => ({ id, source: 'reminder', source_id: 'rem_1', severity: 'critical',
+                title: 'Aviso ' + id, body: '', due_at, created_at: '2026-01-01T00:00:00Z',
+                read_at: '2026-01-01T01:00:00Z', deliveries: [] });
+            s.api.rpc = s.api.rpcChecked = async (c) => {
+                sent.push(c);
+                if (c.NotificationList)
+                    return { ok: true, value: { Notifications: [
+                        notice('aberta', '2099-12-26T14:00:00Z'), notice('encerrada', '2098-12-26T14:00:00Z')] } };
+                if (c === 'ReminderList')
+                    return { ok: true, value: { Reminders: [{ reminder: { id: 'rem_1', title: 'VPS',
+                        due_at: '2098-12-26T11:00:00-03:00', repeat_months: 12, advances: [], enabled: true },
+                        next_due_at: '2099-12-26T11:00:00-03:00' }] } };
+                return { ok: true, value: 'Ok' };
+            };
+            window.confirm = () => true;
+            s.nav('notifications');
+            await wait();
+            const rows = [...document.querySelectorAll('.notice:not(.notice--compact)')];
+            const button = (row) => row.querySelector('.notice__actions .btn--primary');
+            const offered = rows.map(row => [row.querySelector('.notice__title').textContent,
+                                             button(row).offsetParent !== null]);
+            button(rows[0]).click();
+            await wait();
+            return JSON.stringify({ offered, handled: sent.find(c => c.ReminderMarkHandled) || null });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        v["offered"],
+        serde_json::json!([["Aviso aberta", true], ["Aviso encerrada", false]])
+    );
+    assert_eq!(
+        v["handled"]["ReminderMarkHandled"]["due_at"],
+        "2099-12-26T14:00:00Z"
+    );
+    assert!(errors(&page).await.is_empty());
+}
+
+/// Settings → E-mail: abre com o servidor gravado e **sem** a senha; salvar sem digitá-la manda `null`
+/// (vale a gravada), e a digitada não fica no formulário.
+#[tokio::test]
+async fn email_tab_loads_and_saves_without_exposing_the_password() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let out = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const wait = () => new Promise(r => setTimeout(r, 200));
+            const sent = [];
+            const view = { password_set: true, recipients: [{ id: 'rcp_1', name: 'Eu', address: 'eu@example.com' }],
+                settings: { enabled: true, host: 'smtp.example.com', port: 587, security: 'starttls', username: 'u',
+                    from_address: 'avisos@example.com', from_name: 'Rustploy', language: 'pt-BR',
+                    check: { enabled: true, every_days: 2, at: '08:00-03:00', send_message: false } } };
+            s.api.rpc = s.api.rpcChecked = async (c) => {
+                const name = typeof c === 'string' ? c : Object.keys(c)[0];
+                sent.push(c);
+                if (name === 'EmailSettingsGet' || name === 'EmailSettingsSet')
+                    return { ok: true, value: { EmailSettings: view } };
+                if (name === 'NotificationTemplateList') return { ok: true, value: { NotificationTemplates: [] } };
+                return { ok: true, value: 'Ok' };
+            };
+            s.nav('settings');
+            s.settingsTab = 'email';
+            await wait();
+            const data = Alpine.$data(document.querySelector('[x-data="emailSettings"]'));
+            const loaded = [data.server.host, data.server.password, data.server.check.clock, data.view.recipients.length];
+            await data.save();
+            data.server.password = 'nova-senha';
+            await data.save();
+            const saves = sent.filter(c => c.EmailSettingsSet).map(c => c.EmailSettingsSet.settings);
+            return JSON.stringify({ loaded, passwords: saves.map(x => x.password), at: saves[0].check.at,
+                                    after: data.server.password });
+        })()"#,
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        v["loaded"],
+        serde_json::json!(["smtp.example.com", "", "08:00", 1])
+    );
+    assert_eq!(v["passwords"], serde_json::json!([null, "nova-senha"]));
+    assert_eq!(v["at"], "08:00-03:00", "o fuso gravado não muda ao salvar");
+    assert_eq!(v["after"], "", "a senha digitada não fica no formulário");
+    assert!(errors(&page).await.is_empty());
+}
+
 /// Aba Dados → "Backup no S3" (docs/arquivo/plano-backup-de-dados-para-s3.md, Fase 2): abrir a aba lista os
 /// backups e a última operação; "Fazer backup agora" e "Restaurar" mandam o comando certo (restaurar com
 /// `confirm: true`); sem destino configurado a tela mostra o motivo e esconde o botão.

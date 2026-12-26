@@ -255,7 +255,7 @@ pub async fn resolve(
     Ok(())
 }
 
-/// "Já renovei" (ou lembrete apagado, com `through: None`): marca lidas as notificações do lembrete até
+/// "Resolvido" (ou lembrete apagado, com `through: None`): marca lidas as notificações do lembrete até
 /// aquele vencimento e cancela os e-mails que ainda esperavam.
 pub async fn resolve_reminder(
     db: &Db,
@@ -317,7 +317,7 @@ pub async fn due_deliveries(db: &Db, now: DateTime<Utc>) -> Result<Vec<QueuedDel
     .collect()
 }
 
-/// Ainda está na fila? Alguém pode ter clicado em "Já renovei" enquanto os anteriores saíam.
+/// Ainda está na fila? Alguém pode ter clicado em "Resolvido" enquanto os anteriores saíam.
 pub async fn is_pending(db: &Db, delivery_id: &str) -> Result<bool> {
     let status =
         sqlx::query_scalar::<_, String>("SELECT status FROM notification_delivery WHERE id = ?")

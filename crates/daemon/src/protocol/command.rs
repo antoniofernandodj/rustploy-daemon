@@ -694,7 +694,7 @@ pub enum Command {
     ReminderDelete {
         id: String,
     },
-    /// "Já renovei": encerra o vencimento `due_at` e cancela os avisos que faltavam dele; se repete, passa
+    /// "Resolvido": encerra o vencimento `due_at` e cancela os avisos que faltavam dele; se repete, passa
     /// a valer o próximo. Resposta: `Reminder`.
     ReminderMarkHandled {
         id: String,

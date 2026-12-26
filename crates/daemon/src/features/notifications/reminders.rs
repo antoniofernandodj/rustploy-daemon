@@ -1,4 +1,4 @@
-//! Cadastro dos lembretes: criar, editar, apagar, "Já renovei" e a prévia.
+//! Cadastro dos lembretes: criar, editar, apagar, "Resolvido" e a prévia.
 
 use super::{NotificationsContext, template};
 use crate::domain::{NotificationTemplate, Reminder, ReminderInput, ReminderPreview, ReminderView};
@@ -126,7 +126,7 @@ pub fn update(
         let moved = (old.due_at, old.every_months) != (new.due_at, new.every_months);
         let turned_on = new.enabled && !old.enabled;
         if moved {
-            // Outra data é outro vencimento: o "Já renovei" era do anterior.
+            // Outra data é outro vencimento: o "Resolvido" era do anterior.
             reminder.handled_through = None;
         }
         if moved || turned_on || old.advances != new.advances {
@@ -181,7 +181,7 @@ pub async fn delete(ctx: &NotificationsContext, id: &str, now: DateTime<Utc>) ->
     store::resolve_reminder(&ctx.db, id, None, now).await
 }
 
-/// "Já renovei": encerra o vencimento `due_at`. Cancela os avisos que faltavam; repetindo, passa a valer o
+/// "Resolvido": encerra o vencimento `due_at`. Cancela os avisos que faltavam; repetindo, passa a valer o
 /// seguinte.
 pub async fn mark_handled(
     ctx: &NotificationsContext,

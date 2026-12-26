@@ -96,6 +96,7 @@
           { title: 'MANAGEMENT', items: [
             { v: 'projects', label: 'Projects', icon: '◧', also: ['project', 'service'] },
             { v: 'infra', label: 'Infra', icon: '◈' },
+            { v: 'notifications', label: 'Notificações', icon: '◴' },
             { v: 'dependencies', label: 'Dependências', icon: '⎇' },
             { v: 'network', label: 'Rede', icon: '⇄' } ] } ],
         on(it) {
@@ -160,6 +161,34 @@
         <text class="u-muted topbar__status" :title="location.origin" x-text="'● ' + location.host + ' · daemon v' + $store.app.daemonVersion"></text>
         <text class="u-muted topbar__status" x-show="$store.app.serverClock" title="Horário do servidor" x-t:title
           x-text="'◷ ' + $store.app.serverClock"></text>
+        <!-- O sininho: a bolinha só marca como lida; o card marca e abre a tela do assunto. -->
+        <row class="bell" x-data @click.outside="$store.notifications.isOpen = false" @keydown.escape.window="$store.notifications.isOpen = false">
+          <button class="btn btn--ghost bell__button" type="button" title="Notificações" x-t:title aria-label="Notificações" x-t:aria-label
+                  :aria-expanded="$store.notifications.isOpen" @click="$store.notifications.isOpen = !$store.notifications.isOpen">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+            <span class="bell__count" x-show="$store.notifications.unreadCount > 0" x-text="$store.notifications.unreadCount > 99 ? '99+' : $store.notifications.unreadCount"></span>
+          </button>
+          <column class="bell__popover" x-show="$store.notifications.isOpen">
+            <text class="u-label-cap" x-t>NOTIFICAÇÕES</text>
+            <text class="u-muted" x-show="$store.notifications.unread.length === 0" x-t>Nenhuma notificação nova.</text>
+            <column class="bell__list">
+              <template x-for="item in $store.notifications.unread" :key="item.id">
+                <row class="notice notice--compact">
+                  <button class="notice__dot" type="button" title="Marcar como lida" x-t:title aria-label="Marcar como lida" x-t:aria-label
+                          @click="$store.notifications.markRead(item.id)">●</button>
+                  <button class="notice__card" type="button" @click="$store.notifications.openItem(item.id)">
+                    <text class="notice__title" x-text="item.title"></text>
+                    <text class="u-muted" x-show="item.body" x-text="item.body"></text>
+                  </button>
+                </row>
+              </template>
+            </column>
+            <row class="bell__actions">
+              <button class="btn btn--ghost btn--xs" type="button" @click="$store.notifications.openAll()" x-t>Ver todas</button>
+              <button class="btn btn--ghost btn--xs" type="button" x-show="$store.notifications.unreadCount > 0" @click="$store.notifications.markAllRead()" x-t>Marcar todas como lidas</button>
+            </row>
+          </column>
+        </row>
         <!-- (legado: o seletor de idioma ficava aqui; agora mora em Configurações → Idioma,
              como na GUI — home/settings/language.component.gv)
         <row class="language-switch">
@@ -2220,6 +2249,199 @@
         </row>
       </column>
 
+      <!-- ── Notificações ─────────────────────────────────────────────── -->
+      <column class="content ws" x-data="notificationsScreen" x-show="$store.app.view === 'notifications'">
+        <row class="page-head">
+          <column class="page-head__titles">
+            <text class="page-head__title" x-t>Notificações</text>
+            <text class="page-head__subtitle" x-t>O que o servidor avisou, e os lembretes que ele guarda.</text>
+          </column>
+        </row>
+        <row class="tabs">
+          <button type="button" :class="tab === 'inbox' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="pickTab('inbox')" x-t>Caixa de entrada</button>
+          <button type="button" :class="tab === 'reminders' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'" @click="pickTab('reminders')" x-t>Lembretes</button>
+        </row>
+        <text class="u-error" x-show="failure" x-text="failure"></text>
+
+        <template x-if="tab === 'inbox'">
+          <column class="u-fill-all notices">
+            <row class="env__head">
+              <label class="check-row"><input type="checkbox" x-model="unreadOnly" @change="loadInbox()" /><text x-t>Só não lidas</text></label>
+              <column class="u-grow"></column>
+              <button class="btn btn--ghost btn--xs" type="button" x-show="$store.notifications.canEnableBrowser" @click="$store.notifications.enableBrowser()" x-t>Ativar avisos do navegador</button>
+              <button class="btn btn--ghost btn--xs" type="button" x-show="inboxRows.some((row) => !row.isRead)" @click="markAllRead()" x-t>Marcar todas como lidas</button>
+            </row>
+            <text class="u-muted" x-show="$store.notifications.browserProblem" x-text="$store.notifications.browserProblem"></text>
+            <text class="u-muted" x-show="inboxRows.length === 0" x-t>Nada por aqui.</text>
+            <template x-for="row in inboxRows" :key="row.id">
+              <row class="notice" :class="row.isRead ? 'notice--read' : ''">
+                <button :class="'notice__dot notice__dot--' + row.severity" type="button" :disabled="row.isRead"
+                        title="Marcar como lida" x-t:title aria-label="Marcar como lida" x-t:aria-label @click="markRead(row.id)">●</button>
+                <column class="notice__content">
+                  <row class="notice__head">
+                    <text class="notice__title" x-text="row.title"></text>
+                    <text class="u-muted" x-text="row.at"></text>
+                  </row>
+                  <text class="u-muted" x-show="row.due" x-text="row.due"></text>
+                  <text class="u-muted" x-show="row.body" x-text="row.body"></text>
+                  <a class="notice__link" x-show="row.link" :href="row.link" target="_blank" rel="noopener noreferrer" x-text="row.link"></a>
+                  <template x-for="line in row.deliveries" :key="line">
+                    <text class="u-muted" x-text="line"></text>
+                  </template>
+                  <row class="notice__actions" x-show="row.canHandle || row.canRetry">
+                    <button class="btn btn--primary btn--xs" type="button" x-show="row.canHandle" @click="markHandled(row.reminderId, row.dueAt)" x-t>Resolvido</button>
+                    <button class="btn btn--ghost btn--xs" type="button" x-show="row.canRetry" @click="sendAgain(row.id)" x-t>Reenviar</button>
+                  </row>
+                </column>
+              </row>
+            </template>
+            <button class="btn btn--ghost btn--sm notices__more" type="button" x-show="hasMore" @click="loadMore()" x-t>Carregar mais</button>
+          </column>
+        </template>
+
+        <template x-if="tab === 'reminders' && !editing">
+          <column class="u-fill-all notices">
+            <row class="env__head">
+              <text class="u-muted u-grow" x-t>Datas que o servidor avisa a tempo.</text>
+              <button class="btn btn--primary btn--sm" type="button" @click="editing = 'new'" x-t>+ Novo lembrete</button>
+            </row>
+            <text class="u-muted" x-show="reminderRows.length === 0" x-t>Nenhum lembrete ainda. Crie um para a próxima coisa que vence.</text>
+            <template x-for="row in reminderRows" :key="row.id">
+              <column class="environments__pair">
+                <row class="environments__pair-head">
+                  <text class="env__key" x-text="row.title"></text>
+                  <text :class="'u-' + row.tone" x-text="'● ' + row.left"></text>
+                  <text class="environment-badge" x-show="row.repeats" x-text="row.repeats"></text>
+                </row>
+                <text class="u-muted" x-text="row.detail"></text>
+                <row class="environments__actions notice__actions">
+                  <button class="btn btn--primary btn--xs" type="button" x-show="row.openDue" @click="markHandled(row.id, row.openDue)" x-t>Resolvido</button>
+                  <button class="btn btn--ghost btn--xs" type="button" @click="editing = row.id" x-t>Editar</button>
+                  <button class="btn btn--ghost btn--xs" type="button" title="Baixa um arquivo que o Google Agenda, o Outlook e o Apple Calendário abrem" x-t:title @click="saveCalendar(row.id)" x-t>Calendário (.ics)</button>
+                  <button class="btn btn--danger btn--xs" type="button" @click="removeReminder(row.id, row.title)" x-t>Remover</button>
+                </row>
+              </column>
+            </template>
+          </column>
+        </template>
+
+        <template x-if="tab === 'reminders' && editing">
+          <column class="u-fill-all" x-data="reminderForm(editing, () => { editing = ''; load(); })">
+            <column class="form-stack">
+              <column class="form-panel form-panel--grouped">
+                <text class="u-label-cap" x-text="editing === 'new' ? $t('NOVO LEMBRETE') : $t('EDITAR LEMBRETE')"></text>
+                <column class="field">
+                  <text class="u-label-cap" x-t>O QUE É?</text>
+                  <input class="field__input" type="text" x-model="form.title" placeholder="Renovar a VPS" x-t:placeholder />
+                </column>
+                <column class="field">
+                  <text class="u-label-cap" x-t>VENCE EM</text>
+                  <row class="reminder__line">
+                    <input class="field__input reminder__date" type="date" x-model="form.dueDay" />
+                    <input class="field__input reminder__date" type="time" x-model="form.dueClock" />
+                    <button class="btn btn--ghost btn--xs" type="button" @click="dueIn(1)" x-t>+1 mês</button>
+                    <button class="btn btn--ghost btn--xs" type="button" @click="dueIn(11)" x-t>+11 meses</button>
+                    <button class="btn btn--ghost btn--xs" type="button" @click="dueIn(12)" x-t>+1 ano</button>
+                  </row>
+                  <text class="field-description" x-t>Os botões contam a partir de hoje.</text>
+                </column>
+                <row class="reminder__line">
+                  <label class="check-row"><input type="checkbox" x-model="form.isRecurring" /><text x-t>Repete a cada</text></label>
+                  <input class="field__input reminder__number" type="number" min="1" max="120" x-model="form.everyMonths" :disabled="!form.isRecurring" />
+                  <text class="u-muted" x-t>meses</text>
+                </row>
+                <column class="field">
+                  <text class="u-label-cap" x-t>AVISAR</text>
+                  <row class="reminder__line">
+                    <template x-for="(advance, index) in form.advances" :key="advance.amount + advance.unit">
+                      <row class="reminder__chip">
+                        <text x-text="advanceLabel(advance)"></text>
+                        <button type="button" class="reminder__chip-remove" aria-label="Remover" x-t:aria-label @click="removeAdvance(index)">✕</button>
+                      </row>
+                    </template>
+                  </row>
+                  <row class="reminder__line">
+                    <input class="field__input reminder__number" type="number" min="0" max="1000" x-model="newAdvance.amount" />
+                    <select class="field__input reminder__date" x-model="newAdvance.unit">
+                      <option value="hours" x-t>horas antes</option>
+                      <option value="days" x-t>dias antes</option>
+                      <option value="weeks" x-t>semanas antes</option>
+                      <option value="months" x-t>meses antes</option>
+                    </select>
+                    <button class="btn btn--ghost btn--sm" type="button" @click="addAdvance()" x-t>+ Adicionar</button>
+                    <input class="field__input reminder__date" type="date" x-model="advanceDay" :max="form.dueDay" />
+                    <button class="btn btn--ghost btn--sm" type="button" @click="addAdvanceDay()" x-t>+ Neste dia</button>
+                  </row>
+                  <text class="field-description" x-t>Acrescente quantas precisar. 0 avisa na hora do vencimento.</text>
+                </column>
+                <column class="field">
+                  <text class="u-label-cap" x-t>DESCRIÇÃO (OPCIONAL)</text>
+                  <textarea class="field__input" rows="3" x-model="form.description" placeholder="Pagar pelo painel do provedor" x-t:placeholder></textarea>
+                </column>
+                <column class="field">
+                  <text class="u-label-cap" x-t>LINK (OPCIONAL)</text>
+                  <input class="field__input" type="url" x-model="form.link" placeholder="https://" />
+                </column>
+              </column>
+
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>E-MAIL</text>
+                  <text class="u-muted" x-show="isEmailReady" x-t>Quem também recebe o aviso por e-mail. Sem ninguém marcado, avisa só no app.</text>
+                  <text class="u-muted" x-show="!isEmailReady" x-t>O e-mail não está pronto: configure o servidor e um destinatário em Settings → E-mail.</text>
+                </column>
+                <template x-for="recipient in recipients" :key="recipient.id">
+                  <label class="check-row"><input type="checkbox" :value="recipient.id" x-model="form.recipientIds" /><text x-text="recipient.name + ' (' + recipient.address + ')'"></text></label>
+                </template>
+                <column class="field" x-show="recipients.length">
+                  <text class="u-label-cap" x-t>MODELO DO E-MAIL</text>
+                  <select class="field__input" x-model="form.templateId">
+                    <template x-for="template in templates" :key="template.id">
+                      <option :value="template.id" :selected="template.id === form.templateId" x-text="template.name"></option>
+                    </template>
+                  </select>
+                </column>
+                <column class="field" x-show="recipients.length">
+                  <text class="u-label-cap" x-t>VALORES PARA O MODELO</text>
+                  <template x-for="variable in form.variables" :key="variable.name">
+                    <row class="reminder__line">
+                      <text class="env__key" x-text="variable.name"></text>
+                      <text class="u-muted u-grow" x-text="variable.value"></text>
+                      <button class="btn btn--ghost btn--xs" type="button" aria-label="Remover" x-t:aria-label @click="removeVariable(variable.name)">✕</button>
+                    </row>
+                  </template>
+                  <row class="reminder__line">
+                    <input class="field__input reminder__pair" type="text" x-model="newVariable.name" placeholder="nome" x-t:placeholder />
+                    <input class="field__input reminder__pair" type="text" x-model="newVariable.value" placeholder="valor" x-t:placeholder />
+                    <button class="btn btn--ghost btn--sm" type="button" @click="addVariable()" x-t>Adicionar</button>
+                  </row>
+                  <text class="field-description" x-text="$t('Entram no lugar de {{nome}} no modelo.')"></text>
+                </column>
+              </column>
+
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>VOCÊ SERÁ AVISADO EM</text>
+                  <text class="u-ok" x-show="alertsLabel" x-text="alertsLabel"></text>
+                  <text class="u-warn" x-show="problem" x-text="problem"></text>
+                </column>
+                <column class="email-preview" x-show="isEmailShown && email">
+                  <text class="kv-list__val kv-list__val--compact" x-text="email && email.subject"></text>
+                  <text class="u-muted email-preview__text" x-text="email && email.text"></text>
+                </column>
+                <label class="check-row"><input type="checkbox" x-model="form.isActive" /><text x-t>Ativo</text></label>
+                <text class="u-error" x-show="failure" x-text="failure"></text>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="save()" x-t>Salvar</button>
+                  <button class="btn btn--ghost" type="button" @click="cancel()" x-t>Cancelar</button>
+                  <button class="btn btn--ghost" type="button" x-show="recipients.length" @click="showEmail()" x-t>Ver o e-mail</button>
+                </row>
+              </column>
+            </column>
+          </column>
+        </template>
+      </column>
+
       <!-- ── Settings ─────────────────────────────────────────────────── -->
       <column class="content ws" x-data="settings" x-show="$store.app.view === 'settings'">
         <row class="page-head">
@@ -2244,6 +2466,8 @@
                     @click="store.settingsTab = 'maintenance'" x-t>Manutenção</button>
             <button type="button" :class="store.settingsTab === 'gitsync' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
                     @click="store.settingsTab = 'gitsync'; store.stateGitFormLoad()"><span x-t>Sincronização</span><span class="nav-item__badge" x-show="store.stateGitAlertMessage" x-text="' ●'"></span></button>
+            <button type="button" :class="store.settingsTab === 'email' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
+                    @click="store.settingsTab = 'email'" x-t>E-mail</button>
             <button type="button" :class="store.settingsTab === 'backups' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
                     @click="store.settingsTab = 'backups'; store.backupDestinationLoad()" x-t>Backups</button>
             <button type="button" :class="store.settingsTab === 'recoverykey' ? 'settings__nav-item settings__nav-item--active' : 'settings__nav-item'"
@@ -2356,6 +2580,125 @@
                     <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpCommandGemini, 'comando')" x-t>Copiar</button>
                   </row>
                 </column>
+              </column>
+              </column>
+            </column>
+
+            <!-- E-mail (porta de home/settings/email/ da GUI) -->
+            <column class="u-fill-all" x-show="store.settingsTab === 'email'" x-data="emailSettings">
+              <column class="form-stack">
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>SERVIDOR DE E-MAIL</text>
+                  <text class="u-muted" x-t>O SMTP do seu provedor. A senha fica guardada cifrada.</text>
+                </column>
+                <row class="healthcheck__grid">
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>SERVIDOR</text><input class="field__input" type="text" x-model="server.host" placeholder="smtp.exemplo.com" x-t:placeholder /></column>
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>PORTA</text><input class="field__input" type="number" x-model="server.port" /></column>
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>SEGURANÇA</text>
+                    <select class="field__input" :value="server.security" @change="pickSecurity($event.target.value)">
+                      <option value="starttls">STARTTLS (587)</option>
+                      <option value="tls">TLS (465)</option>
+                      <option value="none" x-t>Nenhuma, sem senha</option>
+                    </select>
+                  </column>
+                </row>
+                <row class="healthcheck__grid">
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>USUÁRIO</text><input class="field__input" type="text" autocomplete="off" x-model="server.username" placeholder="avisos@exemplo.com" x-t:placeholder /></column>
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>SENHA</text><input class="field__input" type="password" autocomplete="new-password" x-model="server.password" />
+                    <text class="field-description" x-show="view.password_set" x-t>Há uma senha gravada; deixe em branco para mantê-la.</text></column>
+                </row>
+                <row class="healthcheck__grid">
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>ENDEREÇO DO REMETENTE</text><input class="field__input" type="email" x-model="server.from_address" placeholder="avisos@exemplo.com" x-t:placeholder /></column>
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>NOME DO REMETENTE</text><input class="field__input" type="text" x-model="server.from_name" placeholder="Rustploy" /></column>
+                  <column class="healthcheck__field"><text class="u-label-cap" x-t>IDIOMA DOS E-MAILS</text>
+                    <select class="field__input" x-model="server.language"><option value="pt-BR">Português</option><option value="en">English</option></select>
+                  </column>
+                </row>
+                <label class="check-row"><input type="checkbox" x-model="server.enabled" /><text x-t>Enviar e-mails</text></label>
+                <text class="u-error" x-show="failure" x-text="failure"></text>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="save()" x-t>Salvar</button>
+                  <button class="btn btn--ghost" type="button" @click="tryConnection()" x-t>Testar conexão</button>
+                  <button class="btn btn--danger" type="button" x-show="isConfigured" @click="clear()" x-t>Remover</button>
+                  <text class="u-muted" x-text="progress"></text>
+                </row>
+              </column>
+
+              <column class="form-panel form-panel--grouped">
+                <text class="u-label-cap" x-t>DESTINATÁRIOS</text>
+                <text class="u-muted" x-show="view.recipients.length === 0" x-t>Ninguém ainda.</text>
+                <template x-for="recipient in view.recipients" :key="recipient.id">
+                  <row class="reminder__line">
+                    <text class="env__key" x-text="recipient.name"></text>
+                    <text class="u-muted u-grow" x-text="recipient.address"></text>
+                    <button class="btn btn--ghost btn--xs" type="button" x-show="isConfigured" @click="sendTest(recipient)" x-t>Enviar teste</button>
+                    <button class="btn btn--danger btn--xs" type="button" @click="removeRecipient(recipient)" x-t>Remover</button>
+                  </row>
+                </template>
+                <row class="reminder__line">
+                  <input class="field__input reminder__pair" type="text" x-model="newRecipient.name" placeholder="nome" x-t:placeholder />
+                  <input class="field__input reminder__pair" type="email" x-model="newRecipient.address" placeholder="voce@exemplo.com" x-t:placeholder />
+                  <button class="btn btn--primary btn--sm" type="button" @click="addRecipient()" x-t>Adicionar</button>
+                </row>
+              </column>
+
+              <column class="form-panel form-panel--grouped" x-show="isConfigured">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>TESTE AUTOMÁTICO</text>
+                  <text class="u-muted" x-t>Descobre que o e-mail parou antes de você precisar dele. O aviso sai no app.</text>
+                </column>
+                <row class="reminder__line">
+                  <label class="check-row"><input type="checkbox" x-model="server.check.enabled" /><text x-t>Testar a cada</text></label>
+                  <input class="field__input reminder__number" type="number" min="1" max="30" x-model="server.check.every_days" />
+                  <text class="u-muted" x-t>dia(s), às</text>
+                  <input class="field__input reminder__date" type="time" x-model="server.check.clock" />
+                </row>
+                <column class="field">
+                  <label class="check-row"><input type="checkbox" x-model="server.check.send_message" /><text x-t>Mandar um e-mail de verdade em cada teste</text></label>
+                  <text class="field-description" x-t>Desligado, só conecta e faz login.</text>
+                </column>
+                <text :class="checkFailed ? 'u-error' : 'u-muted'" x-text="checkLabel"></text>
+                <row class="form-panel__actions">
+                  <button class="btn btn--primary" type="button" @click="save()" x-t>Salvar</button>
+                  <button class="btn btn--ghost" type="button" @click="checkNow()" x-t>Testar agora</button>
+                </row>
+              </column>
+
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>MODELOS DE E-MAIL</text>
+                  <text class="u-muted" x-t>Assunto e texto dos avisos. O padrão já funciona.</text>
+                </column>
+                <template x-for="row in templates" :key="row.id">
+                  <row class="reminder__line">
+                    <text class="env__key" x-text="row.name"></text>
+                    <text class="u-muted u-grow" x-text="row.subject"></text>
+                    <button class="btn btn--ghost btn--xs" type="button" x-show="row.id" @click="editTemplate(row)" x-t>Editar</button>
+                    <button class="btn btn--danger btn--xs" type="button" x-show="row.id" @click="removeTemplate(row)" x-t>Remover</button>
+                  </row>
+                </template>
+                <row class="form-panel__actions" x-show="!template">
+                  <button class="btn btn--ghost" type="button" @click="editTemplate(null)" x-t>+ Novo modelo</button>
+                </row>
+                <template x-if="template">
+                  <column class="form-stack">
+                    <column class="field"><text class="u-label-cap" x-t>NOME</text><input class="field__input" type="text" x-model="template.name" /></column>
+                    <column class="field"><text class="u-label-cap" x-t>ASSUNTO</text><input class="field__input" type="text" x-model="template.subject" /></column>
+                    <column class="field"><text class="u-label-cap" x-t>TEXTO</text><textarea class="field__input" rows="6" x-model="template.body"></textarea>
+                      <text class="field-description" x-text="$t('Use {{title}}, {{description}}, {{link}}, {{due_date}}, {{due_time}}, {{days_left}}, {{days_left_text}}, {{server_name}} ou nomes seus, preenchidos em cada lembrete.')"></text>
+                    </column>
+                    <column class="email-preview" x-show="templatePreview">
+                      <text class="kv-list__val kv-list__val--compact" x-text="templatePreview && templatePreview.subject"></text>
+                      <text class="u-muted email-preview__text" x-text="templatePreview && templatePreview.text"></text>
+                    </column>
+                    <row class="form-panel__actions">
+                      <button class="btn btn--primary" type="button" @click="saveTemplate()" x-t>Salvar</button>
+                      <button class="btn btn--ghost" type="button" @click="previewTemplate()" x-t>Ver prévia</button>
+                      <button class="btn btn--ghost" type="button" @click="template = null" x-t>Cancelar</button>
+                    </row>
+                  </column>
+                </template>
               </column>
               </column>
             </column>

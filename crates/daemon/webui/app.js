@@ -20,6 +20,9 @@ import "./screens/ingress.js";
 import "./screens/runtime.js";
 import "./screens/volumes.js";
 import "./screens/infra.js";
+import "./screens/notifications.js";
+import "./screens/reminder_form.js";
+import "./screens/email_settings.js";
 import "./screens/schedules.js";
 import "./screens/settings.js";
 import "./screens/projects.js";
@@ -37,6 +40,7 @@ import { registerDirectives } from "./directives.js";
 import { registerWindows } from "./wm.js";
 import { registerIcons } from "./icons.js";
 import { registerBusy } from "./busy.js";
+import { registerNotifications } from "./notifications.js";
 import { registerRepoPicker } from "./repo_picker.js";
 import { buildZip } from "./zip.js";
 import { base64ToBytes, decodeRecoveryKit } from "./recovery_kit.js";
@@ -70,6 +74,7 @@ registerDirectives(Alpine);
 registerWindows(Alpine);
 registerIcons(Alpine);
 registerBusy(Alpine);
+registerNotifications(Alpine);
 registerRepoPicker(Alpine);
 
 const PREFS_KEY = "rustploy.prefs";
@@ -543,6 +548,7 @@ document.addEventListener("alpine:init", () => {
       this.snap = null;
       this.connected = false;
       this.screen = "login";
+      Alpine.store("notifications").forgetServer();
       this.statusLine = t("desconectado");
       this.view = "deployments";
       this.selectedProjectId = null;
@@ -638,6 +644,10 @@ document.addEventListener("alpine:init", () => {
         const serviceId = deployEvent.service_id;
         if (!serviceId) return;
         const terminal = deployStateTerminal(deployEvent.state);
+        const isInFlight = this.inFlightDeploymentByService[serviceId] === deployEvent.deployment_id;
+        if (!terminal || isInFlight) {
+          Alpine.store("notifications").trackDeploy(deployEvent, this.serviceNameById(serviceId));
+        }
         if (!terminal) {
           this.inFlightDeploymentByService[serviceId] = deployEvent.deployment_id;
         } else if (this.inFlightDeploymentByService[serviceId] === deployEvent.deployment_id) {
@@ -661,9 +671,8 @@ document.addEventListener("alpine:init", () => {
         }
         // Desfecho do deploy que ESTE usuário disparou, mesmo que ele já
         // tenha saído da tela do serviço — quem manda deployar vai fazer
-        // outra coisa enquanto o build roda. A GUI desktop resolve isso com
-        // notificação do SO mais toast; no browser ficamos no toast (uma
-        // Notification exigiria pedir permissão, que ninguém pediu).
+        // outra coisa enquanto o build roda. O sininho e o aviso do navegador
+        // (notifications.js) valem para todo deploy; o toast, só para este.
         if (terminal && serviceId === this.deployTrackId) {
           this.deployTrackId = null;
           const nome = this.serviceNameById(deployEvent.service_id);
@@ -696,6 +705,11 @@ document.addEventListener("alpine:init", () => {
       if (snapshot.update && snapshot.update.checked_at !== this.updateCheckedAt) {
         this.applyUpdateInfo(snapshot.update);
       }
+      const notifications = Alpine.store("notifications");
+      notifications.trackServer(snapshot.notifications);
+      if (snapshot.state_git) notifications.trackGitProblem(this.stateGitAlertMessage);
+      notifications.trackRepoProblems(snapshot.repo_refs || [], (repoRef) => repoRefView(repoRef).reason);
+      if (this.updateIsAvailable) notifications.trackUpdate(this.updateLatestVersion);
       this.dataLoading = false;
     },
 
@@ -2430,8 +2444,8 @@ document.addEventListener("alpine:init", () => {
 
     /** Baixa um texto como arquivo (o navegador grava na pasta de downloads). Só o navegador sabe o
      * caminho final, então avisamos "baixado pelo navegador", sem prometer um caminho. */
-    downloadTextFile(filename, contents) {
-      const url = URL.createObjectURL(new Blob([contents], { type: "text/plain" }));
+    downloadTextFile(filename, contents, type = "text/plain") {
+      const url = URL.createObjectURL(new Blob([contents], { type }));
       const link = document.createElement("a");
       link.href = url;
       link.download = filename;
