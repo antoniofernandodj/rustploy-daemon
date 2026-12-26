@@ -12,6 +12,7 @@ pub mod job_run;
 pub mod log_sink;
 pub mod managed_database;
 pub mod migration;
+pub mod notifications;
 pub mod orphan_volumes;
 pub mod projects;
 pub mod registry;
@@ -503,6 +504,42 @@ async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+
+    // Notificações geradas e a fila de e-mails (`store::notifications`).
+    for sql in [
+        "CREATE TABLE IF NOT EXISTS notification (
+            id         TEXT PRIMARY KEY,
+            dedupe_key TEXT NOT NULL UNIQUE,
+            source     TEXT NOT NULL,
+            source_id  TEXT,
+            severity   TEXT NOT NULL,
+            title      TEXT NOT NULL,
+            body       TEXT NOT NULL,
+            link       TEXT,
+            due_at     TEXT,
+            created_at TEXT NOT NULL,
+            read_at    TEXT
+        )",
+        "CREATE TABLE IF NOT EXISTS notification_delivery (
+            id              TEXT PRIMARY KEY,
+            notification_id TEXT NOT NULL REFERENCES notification(id) ON DELETE CASCADE,
+            recipient       TEXT NOT NULL,
+            subject         TEXT NOT NULL,
+            body_text       TEXT NOT NULL,
+            body_html       TEXT NOT NULL,
+            status          TEXT NOT NULL,
+            attempts        INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at TEXT,
+            last_error      TEXT,
+            sent_at         TEXT,
+            UNIQUE(notification_id, recipient)
+        )",
+        "CREATE INDEX IF NOT EXISTS notification_unread ON notification(id) WHERE read_at IS NULL",
+        "CREATE INDEX IF NOT EXISTS notification_delivery_queue
+            ON notification_delivery(next_attempt_at) WHERE status = 'pending'",
+    ] {
+        sqlx::query(sql).execute(pool).await?;
+    }
 
     // Fase 7: marcas do `pull` do git que esperam uma decisão humana (ver `store::state_git_marks`).
     sqlx::query(

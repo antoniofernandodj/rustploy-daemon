@@ -330,6 +330,11 @@ fn diff_states(old: &InfraState, new: &InfraState) -> StateDiff {
     }
 }
 
+/// Há algo que a pessoa cadastrou aqui? Só um servidor sem nada pode ser coberto pelo repositório.
+fn has_user_data(state: &InfraState) -> bool {
+    !state.projects.is_empty() || !state.notifications.is_empty()
+}
+
 /// Assunto do commit a partir dos arquivos alterados (nomes legíveis, não ids).
 fn subject(paths: &[String], state: &InfraState) -> String {
     let names: BTreeMap<&str, &str> = state
@@ -347,6 +352,7 @@ fn subject(paths: &[String], state: &InfraState) -> String {
                 "settings.yml" => "configurações".into(),
                 "providers.yml" => "providers".into(),
                 "remotes.yml" => "servidores remotos".into(),
+                "notifications.yml" => "notificações".into(),
                 "MANIFEST.json" => "formato".into(),
                 other => other.to_string(),
             }
@@ -691,7 +697,7 @@ impl StateGit {
     /// do servidor antigo). Um servidor que já tem estado próprio nunca é sobrescrito: segue o
     /// caminho normal e, se os históricos divergirem, pausa.
     async fn restore_if_virgin(&self) -> anyhow::Result<()> {
-        if !self.db.infra().snapshot().projects.is_empty() {
+        if has_user_data(&self.db.infra().snapshot()) {
             return Ok(());
         }
         let s = self.settings().await?;
@@ -699,7 +705,7 @@ impl StateGit {
         let (db, branch, remote) = (self.db.clone(), s.branch.clone(), s.remote.clone());
         let sha = tokio::task::spawn_blocking(move || {
             db.infra().exclusive(|root, state| {
-                if !state.projects.is_empty() {
+                if has_user_data(state) {
                     return Ok(None);
                 }
                 git::ensure_repo(root, &branch, remote.as_deref())?;

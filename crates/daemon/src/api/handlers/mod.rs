@@ -7,6 +7,7 @@ pub mod deploys;
 pub mod git;
 pub mod iac;
 pub mod jobs;
+pub mod notifications;
 pub mod observability;
 pub mod projects;
 pub mod registry;

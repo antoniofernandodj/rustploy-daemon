@@ -13,6 +13,7 @@ pub mod infra_resources;
 pub mod ingress;
 pub mod jobs;
 pub mod maintenance;
+pub mod notifications;
 pub mod observability;
 pub mod registry;
 pub mod remote_network;

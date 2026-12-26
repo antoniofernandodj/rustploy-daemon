@@ -33,6 +33,9 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         // pasta "Infra" da Rede, só leitura.
         | Command::InfraList
         | Command::DependencyGraph
+        // O que venceu e o que vai vencer no outro servidor: nenhum endereço de e-mail nem senha.
+        | Command::NotificationList { .. }
+        | Command::ReminderList
         | Command::SecretsPublicKey => Ok(()),
         // O pacote **sem valores** (só os nomes `${CHAVE}`): é o "Exportar para cá".
         Command::ServiceExport {
@@ -62,6 +65,24 @@ pub fn check(command: &Command) -> Result<(), &'static str> {
         }
         | Command::InfraDownload
         | Command::RegistryTokenCreate { .. }
+        | Command::ReminderPreview { .. }
+        | Command::ReminderCalendar { .. }
+        | Command::NotificationTemplateList
+        | Command::EmailSettingsGet
+        | Command::NotificationMarkRead { .. }
+        | Command::NotificationMarkAllRead
+        | Command::NotificationEmailRetry { .. }
+        | Command::ReminderMarkHandled { .. }
+        | Command::ReminderCreate { .. }
+        | Command::ReminderUpdate { .. }
+        | Command::ReminderDelete { .. }
+        | Command::NotificationTemplateSave { .. }
+        | Command::NotificationTemplateDelete { .. }
+        | Command::EmailSettingsSet { .. }
+        | Command::EmailSettingsTest { .. }
+        | Command::EmailSettingsClear
+        | Command::EmailRecipientSave { .. }
+        | Command::EmailRecipientDelete { .. }
         | Command::BackupDestinationGet
         | Command::BackupDestinationSet { .. }
         | Command::BackupDestinationTest { .. }

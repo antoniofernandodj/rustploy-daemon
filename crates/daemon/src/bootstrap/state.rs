@@ -8,6 +8,7 @@ use crate::{
     features::ingress::{IngressController, TlsManager},
     features::jobs::{ActiveJobs, JobsContext},
     features::maintenance::MaintenanceContext,
+    features::notifications::NotificationsContext,
     features::observability::WatchdogContext,
     features::services::ServicesContext,
     platform::event_bus::EventBus,
@@ -135,6 +136,14 @@ impl AppState {
             registry_internal_token: self.registry_internal_token.clone(),
             active_deploys: self.active_deploys.clone(),
             deploy_queue: self.deploy_queue.clone(),
+        }
+    }
+
+    pub fn notifications_ctx(&self) -> NotificationsContext {
+        NotificationsContext {
+            db: self.db.clone(),
+            secrets: self.secrets.clone(),
+            server_name: NotificationsContext::server_name(self.api.domain.as_deref()),
         }
     }
 

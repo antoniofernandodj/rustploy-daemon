@@ -113,7 +113,7 @@ impl Repo {
         check: impl FnOnce(&std::path::Path, &InfraState, &InfraState) -> Result<()>,
         finish: impl FnOnce(&std::path::Path) -> Result<()>,
     ) -> Result<(Arc<InfraState>, Arc<InfraState>)> {
-        use super::model::is_state_file;
+        use super::model::{is_optional_file, is_state_file};
         let _g = self.gate.lock().unwrap();
         let new = InfraState::from_files(files)?
             .ok_or_else(|| anyhow::anyhow!("a árvore recebida não tem MANIFEST.json"))?;
@@ -128,7 +128,7 @@ impl Repo {
             }
         }
         for rel in self.tree.list()? {
-            if (rel.starts_with("projects/") || rel == "remotes.yml")
+            if (rel.starts_with("projects/") || is_optional_file(&rel))
                 && is_state_file(&rel)
                 && !files.contains_key(&rel)
             {

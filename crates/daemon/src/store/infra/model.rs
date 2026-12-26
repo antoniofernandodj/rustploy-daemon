@@ -8,6 +8,7 @@
 //! providers.yml                    git providers, SEM tokens de login (esses ficam no SQL)
 //! projects/<id>/project.yml        projeto + serviços + jobs + secrets + bancos + acessos
 //! remotes.yml                      servidores rustploy remotos (rede de servidores), token cifrado;
+//! notifications.yml                e-mail (senha cifrada), destinatários, modelos e lembretes; só existe com algo dentro;
 //!                                  só existe quando há algum
 //! ```
 //! O diretório do projeto usa o **id** (e não o nome): o nome pode ter espaço/acento, e renomear
@@ -20,7 +21,10 @@
 
 use super::txn::FileTree;
 use super::yaml::{from_yaml, to_yaml};
-use crate::domain::{EnvComment, EnvVar, JobGitSource, Recurrence, RemoteServer, ServiceSpec};
+use crate::domain::{
+    EmailCheck, EmailRecipient, EmailSecurity, EnvComment, EnvVar, JobGitSource,
+    NotificationLanguage, NotificationTemplate, Recurrence, Reminder, RemoteServer, ServiceSpec,
+};
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -40,6 +44,79 @@ pub struct InfraState {
     /// Os outros daemons que este controla (`remotes.yml`). Ausente = nenhum.
     #[serde(default)]
     pub remotes: Vec<RemoteServerInfra>,
+    /// E-mail, destinatários, modelos e lembretes (`notifications.yml`). Ausente = nenhum.
+    #[serde(default)]
+    pub notifications: NotificationsInfra,
+}
+
+/// O cadastro das notificações. Um arquivo próprio, e não o `settings.yml`, porque um daemon antigo
+/// descarta chave desconhecida do `settings.yml` na próxima gravação e deixa um arquivo que não conhece
+/// intocado: voltar de versão não apaga os lembretes.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct NotificationsInfra {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<EmailInfra>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipients: Vec<EmailRecipient>,
+    /// Só os criados pela pessoa; o padrão vem no binário.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<NotificationTemplate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<Reminder>,
+}
+
+impl NotificationsInfra {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn validate(&self) -> Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        let all = (self.recipients.iter().map(|r| &r.id))
+            .chain(self.templates.iter().map(|t| &t.id))
+            .chain(self.reminders.iter().map(|r| &r.id));
+        for id in all {
+            if id.is_empty() || !ids.insert(id.as_str()) {
+                bail!("notifications.yml: id vazio ou repetido: '{id}'");
+            }
+        }
+        for reminder in &self.reminders {
+            let title = &reminder.input.title;
+            for id in &reminder.input.recipient_ids {
+                if !self.recipients.iter().any(|r| r.id == *id) {
+                    bail!("o lembrete '{title}' aponta para o destinatário {id}, que não existe");
+                }
+            }
+            if let Some(id) = &reminder.input.template_id
+                && !self.templates.iter().any(|t| t.id == *id)
+            {
+                bail!("o lembrete '{title}' aponta para o modelo {id}, que não existe");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// O servidor SMTP. A senha vai cifrada e nunca volta a um cliente.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EmailInfra {
+    pub enabled: bool,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub security: EmailSecurity,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub username: String,
+    /// `ENC[age:…]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_enc: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from_name: String,
+    pub from_address: String,
+    #[serde(default)]
+    pub language: NotificationLanguage,
+    #[serde(default)]
+    pub check: EmailCheck,
 }
 
 /// Um servidor remoto da rede de servidores: o que os clientes veem ([`RemoteServer`]) mais o
@@ -275,13 +352,19 @@ pub fn disk_schema(tree: &FileTree) -> Result<Option<u32>> {
 const SETTINGS: &str = "settings.yml";
 const PROVIDERS: &str = "providers.yml";
 const REMOTES: &str = "remotes.yml";
+const NOTIFICATIONS: &str = "notifications.yml";
+
+/// Arquivos que só existem quando há o que guardar: sumiram do estado, somem do disco.
+pub fn is_optional_file(rel: &str) -> bool {
+    rel == REMOTES || rel == NOTIFICATIONS
+}
 
 /// O caminho é um arquivo do estado (e não um `README`, `.gitignore`…)?
 pub fn is_state_file(rel: &str) -> bool {
     rel == MANIFEST
         || rel == SETTINGS
         || rel == PROVIDERS
-        || rel == REMOTES
+        || is_optional_file(rel)
         || (rel.starts_with("projects/") && rel.ends_with("/project.yml"))
 }
 
@@ -347,6 +430,7 @@ impl InfraState {
                 bail!("servidor remoto repetido: {}", r.server.address);
             }
         }
+        self.notifications.validate()?;
         let mut service_ids = std::collections::BTreeSet::new();
         for p in &self.projects {
             for s in &p.services {
@@ -431,6 +515,9 @@ impl InfraState {
                 })?,
             );
         }
+        if !s.notifications.is_empty() {
+            out.insert(NOTIFICATIONS.into(), to_yaml(&s.notifications)?);
+        }
         Ok(out)
     }
 
@@ -476,6 +563,10 @@ impl InfraState {
             Some(b) => from_yaml::<RemotesFile>(b).context(REMOTES)?.remotes,
             None => vec![],
         };
+        let notifications = match files.get(NOTIFICATIONS) {
+            Some(b) => from_yaml(b).context(NOTIFICATIONS)?,
+            None => NotificationsInfra::default(),
+        };
         let mut projects = vec![];
         for (rel, b) in files {
             if rel.starts_with("projects/") && rel.ends_with("/project.yml") {
@@ -492,6 +583,7 @@ impl InfraState {
             providers,
             projects,
             remotes,
+            notifications,
         };
         st.normalize();
         Ok(Some(st))
@@ -509,7 +601,8 @@ impl InfraState {
             }
         }
         for rel in tree.list()? {
-            if (rel.starts_with("projects/") || rel == REMOTES) && !files.contains_key(&rel) {
+            if (rel.starts_with("projects/") || is_optional_file(&rel)) && !files.contains_key(&rel)
+            {
                 tx.delete(rel);
             }
         }
@@ -584,6 +677,7 @@ mod tests {
         let tree = FileTree::open(dir.path().join("infra")).unwrap();
         let st = InfraState {
             remotes: vec![],
+            notifications: Default::default(),
             settings: SettingsInfra {
                 acme_email: Some("a@b.c".into()),
                 registry_domain: None,
@@ -679,6 +773,7 @@ mod schema_v1_tests {
         };
         let st = InfraState {
             remotes: vec![],
+            notifications: Default::default(),
             settings: SettingsInfra::default(),
             providers: vec![],
             projects: vec![ProjectInfra {
@@ -829,5 +924,50 @@ mod schema_v1_tests {
         st.remotes.clear();
         st.write(&tree).unwrap();
         assert!(tree.read(REMOTES).unwrap().is_none());
+    }
+
+    #[test]
+    fn notificacoes_vao_para_arquivo_proprio_so_quando_existem() {
+        let mut st = InfraState::default();
+        assert!(!st.to_files().unwrap().contains_key(NOTIFICATIONS));
+        st.notifications.recipients.push(EmailRecipient {
+            id: "rcp_1".into(),
+            name: "Eu".into(),
+            address: "eu@exemplo.com".into(),
+        });
+        st.notifications.reminders.push(Reminder {
+            id: "rem_1".into(),
+            input: serde_json::from_value(serde_json::json!({
+                "title": "Renovar a VPS",
+                "due_at": "2027-12-26T09:00:00-03:00",
+                "every_months": 12,
+                "advances": [{"amount": 1, "unit": "months"}, {"amount": 0, "unit": "hours"}],
+                "recipient_ids": ["rcp_1"],
+                "variables": {"provedor": "Exemplo"},
+            }))
+            .unwrap(),
+            since: Utc::now(),
+            handled_through: None,
+        });
+        let files = st.to_files().unwrap();
+        let yml = String::from_utf8(files[NOTIFICATIONS].clone()).unwrap();
+        assert!(yml.contains("2027-12-26T09:00:00-03:00"), "{yml}");
+        let back = InfraState::from_files(&files).unwrap().unwrap();
+        assert_eq!(back.notifications, st.notifications);
+        st.validate().unwrap();
+
+        // vem do git e some do git
+        let repo = super::super::repo::Repo::temp();
+        repo.apply_files(&files, |_, _, _| Ok(()), |_| Ok(()))
+            .unwrap();
+        assert_eq!(repo.snapshot().notifications.reminders.len(), 1);
+        let vazio = InfraState::default().to_files().unwrap();
+        repo.apply_files(&vazio, |_, _, _| Ok(()), |_| Ok(()))
+            .unwrap();
+        assert!(repo.tree().read(NOTIFICATIONS).unwrap().is_none());
+
+        // referência quebrada não entra
+        st.notifications.recipients.clear();
+        assert!(st.validate().is_err());
     }
 }

@@ -69,6 +69,13 @@ impl ResolvesServerCert for PortResolver {
     }
 }
 
+/// O que a verificação periódica fez: os domínios renovados e, dos que falharam, o motivo.
+#[derive(Debug, Default)]
+pub struct RenewalReport {
+    pub renewed: Vec<String>,
+    pub failures: HashMap<String, String>,
+}
+
 pub struct TlsManager {
     cert_dir: PathBuf,
     /// Tokens ACME pendentes: token → key_authorization
@@ -362,7 +369,7 @@ impl TlsManager {
     }
 
     /// Renova os certificados que entraram no último terço da validade ([`renewal_due`]).
-    pub async fn renew_expiring(&self) -> Result<Vec<String>> {
+    pub async fn renew_expiring(&self) -> RenewalReport {
         let domains: Vec<String> = self
             .resolver
             .certs
@@ -372,18 +379,46 @@ impl TlsManager {
             .cloned()
             .collect();
 
-        let mut renewed = vec![];
+        let mut report = RenewalReport::default();
         for domain in domains {
             let cert_path = self.cert_dir.join(&domain).join("cert.pem");
             if self.cert_file_expires_soon(&cert_path) {
                 info!(domain = %domain, "TLS: renovando certificado expirante");
                 match self.ensure_cert(&domain).await {
-                    Ok(_) => renewed.push(domain),
-                    Err(e) => warn!(domain = %domain, error = %e, "TLS: falha na renovação"),
+                    // Com o ACME desligado o `ensure_cert` responde `Ok` sem ter feito nada.
+                    Ok(()) if self.cert_file_expires_soon(&cert_path) => {
+                        let reason = "a emissão automática (ACME) está desligada";
+                        report.failures.insert(domain, reason.to_string());
+                    }
+                    Ok(()) => report.renewed.push(domain),
+                    Err(e) => {
+                        warn!(domain = %domain, error = %e, "TLS: falha na renovação");
+                        report.failures.insert(domain, e.to_string());
+                    }
                 }
             }
         }
-        Ok(renewed)
+        report
+    }
+
+    /// A validade de cada certificado em uso: `(domínio, início, fim)`, em segundos.
+    pub fn validities(&self) -> Vec<(String, i64, i64)> {
+        let domains: Vec<String> = self
+            .resolver
+            .certs
+            .read()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        domains
+            .into_iter()
+            .filter_map(|domain| {
+                let pem = std::fs::read(self.cert_dir.join(&domain).join("cert.pem")).ok()?;
+                let (not_before, not_after) = cert_validity(&pem).ok()?;
+                Some((domain, not_before, not_after))
+            })
+            .collect()
     }
 
     // ─── Helpers privados ─────────────────────────────────────────────────────

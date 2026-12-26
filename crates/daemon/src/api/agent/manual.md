@@ -355,6 +355,23 @@ Comandos, por área (campos entre chaves):
   GC apaga as tags mais antigas de cada repositório e deixa as `keep_last` mais recentes;
   nunca apaga a tag que um serviço usa; desligada por padrão; a leitura vem em
   `RegistryStatus.retention`)
+- **Notificações e lembretes** (o sininho das telas e o e-mail de aviso):
+  `NotificationList{unread_only?, before?, limit?}` (com a situação de cada e-mail em `deliveries`) ·
+  `NotificationMarkRead{ids}` · `NotificationMarkAllRead` · `NotificationEmailRetry{id}` (reenvia o que falhou).
+  **Lembrete com vencimento** ("me avise de renovar o domínio em março"): `ReminderList` ·
+  `ReminderCreate{reminder}` · `ReminderUpdate{id, reminder}` (troca o cadastro inteiro) · `ReminderDelete{id}` ·
+  `ReminderMarkHandled{id, due_at}` ("já renovei": encerra aquele vencimento) · `ReminderCalendar{id}` (o `.ics`). `reminder` é
+  `{"title":"Renovar a VPS","description":"…","due_at":"2027-12-26T09:00:00-03:00","every_months":12,
+  "advances":[{"amount":1,"unit":"months"},{"amount":7,"unit":"days"},{"amount":0,"unit":"hours"}],
+  "recipient_ids":["rcp_…"],"template_id":null,"link":"https://…","variables":{}}`: `due_at` leva o fuso da
+  pessoa (pergunte, não suponha UTC), `every_months` ausente = uma vez só, `unit` é `hours|days|weeks|months` e
+  `amount: 0` é "na hora". Antes de gravar, `ReminderPreview{reminder, template?}` devolve as datas dos avisos e o
+  e-mail montado. `recipient_ids` vazio = só no app; os que existem estão em `EmailSettingsGet`.
+  **Modelos de e-mail** (texto com `{{variavel}}`): `NotificationTemplateList` ·
+  `NotificationTemplateSave{template}` · `NotificationTemplateDelete{id}`.
+  **Servidor de e-mail**: só `EmailSettingsGet` é seu (devolve `password_set`, nunca a senha).
+  `EmailSettingsSet`, `EmailSettingsTest`, `EmailSettingsClear`, `EmailRecipientSave` e `EmailRecipientDelete` são
+  **proibidos ao agente**: levam a senha e decidem para onde o servidor escreve (Settings → E-mail).
 - **Backup de dados para S3** (destino único por servidor; plano em `docs/arquivo/plano-backup-de-dados-para-s3.md`):
   `BackupDestinationGet` (o destino **sem** a chave secreta: `configured`, `endpoint`, `bucket`,
   `secret_set`, `recovery_configured`) · `BackupDestinationSet{destination}` · `BackupDestinationClear` ·

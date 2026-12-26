@@ -98,6 +98,9 @@ rcgen = { version = "0.14.8", features = ["aws_lc_rs", "pem"] }
 # Validade dos certificados (quando renovar). Já vinha pelo rcgen.
 x509-parser = "0.18"
 
+# Envio de e-mail (avisos). TLS só por rustls, com as raízes embutidas: nada de OpenSSL.
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
+
 # Crypto / Secrets
 age = { version = "0.10", features = ["async"] }
 hex = "0.4"

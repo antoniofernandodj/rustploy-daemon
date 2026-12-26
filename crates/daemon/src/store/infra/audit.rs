@@ -246,6 +246,16 @@ pub fn plaintext_findings(st: &InfraState) -> Vec<Finding> {
             });
         }
     }
+    if let Some(email) = &st.notifications.email
+        && email.password_enc.as_deref().is_some_and(|v| !is_enc(v))
+    {
+        out.push(Finding {
+            certainty: Certainty::Definite,
+            project: String::new(),
+            scope: "e-mail".into(),
+            what: "senha do servidor de e-mail sem cifra".into(),
+        });
+    }
     for p in &st.projects {
         audit_project(&mut out, p);
     }
@@ -426,5 +436,20 @@ mod tests {
         let achados = plaintext_findings(&st);
         assert_eq!(achados.len(), 1);
         assert_eq!(achados[0].certainty, Certainty::Definite);
+    }
+
+    #[test]
+    fn senha_do_email_em_claro_e_certeza() {
+        let mut st = InfraState::default();
+        st.notifications.email = Some(
+            serde_json::from_value(serde_json::json!({
+                "enabled": true, "host": "smtp.exemplo.com", "port": 587,
+                "from_address": "a@exemplo.com", "password_enc": "em-claro",
+            }))
+            .unwrap(),
+        );
+        assert_eq!(plaintext_findings(&st)[0].certainty, Certainty::Definite);
+        st.notifications.email.as_mut().unwrap().password_enc = Some("ENC[age:abc]".into());
+        assert!(plaintext_findings(&st).is_empty());
     }
 }

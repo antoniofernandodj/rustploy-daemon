@@ -647,6 +647,93 @@ pub enum Command {
         #[serde(default)]
         destination: Option<BackupDestination>,
     },
+    // Notificações, lembretes e e-mail (docs/plano-notificacoes-e-lembretes.md).
+    /// As notificações, da mais nova para a mais antiga, com a situação de cada e-mail. `before`: o id da
+    /// última já recebida (página seguinte). Resposta: `Notifications`.
+    NotificationList {
+        #[serde(default)]
+        unread_only: bool,
+        #[serde(default)]
+        before: Option<String>,
+        #[serde(default = "notification_limit_default")]
+        limit: u32,
+    },
+    /// "Entendi": marca como lidas, para todos os clientes. Resposta: `Ok`.
+    NotificationMarkRead {
+        ids: Vec<String>,
+    },
+    /// Marca todas como lidas. Resposta: `Ok`.
+    NotificationMarkAllRead,
+    /// "Reenviar": devolve à fila os e-mails da notificação que falharam. Resposta: `Ok`.
+    NotificationEmailRetry {
+        id: String,
+    },
+    /// Os lembretes com o próximo vencimento e os próximos avisos já calculados. Resposta: `Reminders`.
+    ReminderList,
+    /// As datas dos avisos e o e-mail montado, sem gravar. `template`: um modelo ainda em edição.
+    /// Resposta: `ReminderPreview`.
+    ReminderPreview {
+        reminder: ReminderInput,
+        #[serde(default)]
+        template: Option<NotificationTemplate>,
+    },
+    /// O lembrete como arquivo de calendário (`.ics`). Resposta: `ReminderCalendar`.
+    ReminderCalendar {
+        id: String,
+    },
+    /// Cria um lembrete. Resposta: `Reminder`.
+    ReminderCreate {
+        reminder: ReminderInput,
+    },
+    /// Troca o cadastro inteiro do lembrete. Mudar a data recomeça os avisos. Resposta: `Reminder`.
+    ReminderUpdate {
+        id: String,
+        reminder: ReminderInput,
+    },
+    /// Apaga o lembrete e cancela os avisos dele. Resposta: `Ok`.
+    ReminderDelete {
+        id: String,
+    },
+    /// "Já renovei": encerra o vencimento `due_at` e cancela os avisos que faltavam dele; se repete, passa
+    /// a valer o próximo. Resposta: `Reminder`.
+    ReminderMarkHandled {
+        id: String,
+        due_at: chrono::DateTime<chrono::FixedOffset>,
+    },
+    /// Os modelos de e-mail; o primeiro é o padrão, com id vazio. Resposta: `NotificationTemplates`.
+    NotificationTemplateList,
+    /// Cria (id vazio) ou altera um modelo. Resposta: `NotificationTemplate`.
+    NotificationTemplateSave {
+        template: NotificationTemplate,
+    },
+    /// Recusa um modelo em uso. Resposta: `Ok`.
+    NotificationTemplateDelete {
+        id: String,
+    },
+    /// O servidor de e-mail (**sem** a senha), os destinatários e o último teste. Resposta: `EmailSettings`.
+    EmailSettingsGet,
+    /// Grava o servidor de e-mail. `password: None` mantém a senha gravada. Resposta: `EmailSettings`.
+    EmailSettingsSet {
+        settings: EmailSettings,
+    },
+    /// Conecta e faz login; com `recipient_id`, manda um e-mail de teste. `settings: None` testa o gravado;
+    /// com valor, o rascunho da tela. Resposta: `Ok`.
+    EmailSettingsTest {
+        #[serde(default)]
+        settings: Option<EmailSettings>,
+        #[serde(default)]
+        recipient_id: Option<String>,
+    },
+    /// Apaga o servidor de e-mail (destinatários e lembretes ficam). Resposta: `EmailSettings`.
+    EmailSettingsClear,
+    /// Cria (id vazio) ou altera um destinatário. Resposta: `EmailRecipient`.
+    EmailRecipientSave {
+        recipient: EmailRecipient,
+    },
+    /// Recusa um destinatário em uso por um lembrete. Resposta: `Ok`.
+    EmailRecipientDelete {
+        id: String,
+    },
     /// Os backups de dados de um serviço no S3 e a última operação. Resposta: `ServiceBackups`.
     ServiceBackupList {
         service_id: String,
@@ -1250,6 +1337,10 @@ pub enum Command {
         remote_server_id: String,
         remote_service_id: String,
     },
+}
+
+fn notification_limit_default() -> u32 {
+    50
 }
 
 fn backup_stop_default() -> bool {

@@ -127,6 +127,12 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::Snapshot
         | Command::RegistryStatus
         | Command::RegistryRepoList
+        | Command::NotificationList { .. }
+        | Command::ReminderList
+        | Command::ReminderPreview { .. }
+        | Command::ReminderCalendar { .. }
+        | Command::NotificationTemplateList
+        | Command::EmailSettingsGet
         | Command::RegistryTagList { .. }
         | Command::RegistryTokenList
         | Command::LogsSubscribe { .. }
@@ -190,6 +196,10 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::JobUpdate { .. }
         | Command::JobDescriptionSet { .. }
         | Command::JobRename { .. }
+        | Command::NotificationMarkRead { .. }
+        | Command::NotificationMarkAllRead
+        | Command::NotificationEmailRetry { .. }
+        | Command::ReminderMarkHandled { .. }
         | Command::ServiceBackupNow { .. }
         | Command::EnvironmentPromote { .. }
         | Command::RemoteServerTest { .. }
@@ -256,6 +266,16 @@ pub fn required_level(cmd: &Command) -> Level {
         | Command::RegistryRetentionSet { .. }
         | Command::RegistryTokenCreate { .. }
         | Command::RegistryTokenRevoke { .. }
+        | Command::ReminderCreate { .. }
+        | Command::ReminderUpdate { .. }
+        | Command::ReminderDelete { .. }
+        | Command::NotificationTemplateSave { .. }
+        | Command::NotificationTemplateDelete { .. }
+        | Command::EmailSettingsSet { .. }
+        | Command::EmailSettingsTest { .. }
+        | Command::EmailSettingsClear
+        | Command::EmailRecipientSave { .. }
+        | Command::EmailRecipientDelete { .. }
         | Command::BackupDestinationGet
         | Command::BackupDestinationSet { .. }
         | Command::BackupDestinationClear

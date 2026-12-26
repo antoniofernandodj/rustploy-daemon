@@ -145,6 +145,27 @@ pub enum Response {
     ServicePortSuggestions(Vec<PortSuggestion>),
     /// Resposta de `BackupDestinationGet` e `BackupDestinationSet`.
     BackupDestination(BackupDestinationView),
+    /// Resposta de `NotificationList`.
+    Notifications(Vec<Notification>),
+    /// Resposta de `ReminderList`.
+    Reminders(Vec<ReminderView>),
+    /// Resposta de `ReminderCreate`, `ReminderUpdate` e `ReminderMarkHandled`.
+    Reminder(Box<ReminderView>),
+    /// Resposta de `ReminderPreview`.
+    ReminderPreview(Box<ReminderPreview>),
+    /// Resposta de `ReminderCalendar`: o arquivo pronto para salvar.
+    ReminderCalendar {
+        filename: String,
+        content: String,
+    },
+    /// Resposta de `NotificationTemplateList`.
+    NotificationTemplates(Vec<NotificationTemplate>),
+    /// Resposta de `NotificationTemplateSave`.
+    NotificationTemplate(NotificationTemplate),
+    /// Resposta de `EmailSettingsGet`, `EmailSettingsSet` e `EmailSettingsClear`.
+    EmailSettings(Box<EmailSettingsView>),
+    /// Resposta de `EmailRecipientSave`.
+    EmailRecipient(EmailRecipient),
     /// Resposta de `ServiceBackupList`.
     ServiceBackups(ServiceBackups),
     /// Resposta dos comandos `ServerRecover*`.

@@ -355,6 +355,7 @@ pub async fn read_sql(db: &Db) -> Result<(InfraState, Vec<String>)> {
         providers,
         projects: projects.into_values().collect(),
         remotes: vec![],
+        notifications: Default::default(),
     };
     state.normalize();
     Ok((state, warnings))

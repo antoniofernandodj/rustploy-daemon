@@ -287,6 +287,10 @@ async fn build_sections(state: &AppState) -> Vec<(&'static str, String)> {
         "update",
         &state.update_checker.cached_info().await,
     );
+    // O sininho: as notificações não lidas e o total.
+    if let Ok(inbox) = crate::store::notifications::inbox(&state.db).await {
+        put(&mut out, "notifications", &inbox);
+    }
     // Painel "Em execução": projetos e serviços rodando, já classificados.
     put(&mut out, "dashboard", &super::dashboard::load(state).await);
     // Selo "aquecido/frio" de cada serviço com build (Git/zip); as telas só exibem.

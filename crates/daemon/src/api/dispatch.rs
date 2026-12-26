@@ -48,6 +48,26 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::ServiceExport { .. } => "ServiceExport",
         Command::ServiceDataPlan { .. } => "ServiceDataPlan",
         Command::ServicePortSuggestions { .. } => "ServicePortSuggestions",
+        Command::NotificationList { .. } => "NotificationList",
+        Command::ReminderList => "ReminderList",
+        Command::ReminderPreview { .. } => "ReminderPreview",
+        Command::ReminderCalendar { .. } => "ReminderCalendar",
+        Command::NotificationTemplateList => "NotificationTemplateList",
+        Command::EmailSettingsGet => "EmailSettingsGet",
+        Command::NotificationMarkRead { .. } => "NotificationMarkRead",
+        Command::NotificationMarkAllRead => "NotificationMarkAllRead",
+        Command::NotificationEmailRetry { .. } => "NotificationEmailRetry",
+        Command::ReminderMarkHandled { .. } => "ReminderMarkHandled",
+        Command::ReminderCreate { .. } => "ReminderCreate",
+        Command::ReminderUpdate { .. } => "ReminderUpdate",
+        Command::ReminderDelete { .. } => "ReminderDelete",
+        Command::NotificationTemplateSave { .. } => "NotificationTemplateSave",
+        Command::NotificationTemplateDelete { .. } => "NotificationTemplateDelete",
+        Command::EmailSettingsSet { .. } => "EmailSettingsSet",
+        Command::EmailSettingsTest { .. } => "EmailSettingsTest",
+        Command::EmailSettingsClear => "EmailSettingsClear",
+        Command::EmailRecipientSave { .. } => "EmailRecipientSave",
+        Command::EmailRecipientDelete { .. } => "EmailRecipientDelete",
         Command::BackupDestinationGet => "BackupDestinationGet",
         Command::BackupDestinationSet { .. } => "BackupDestinationSet",
         Command::BackupDestinationClear => "BackupDestinationClear",
@@ -283,6 +303,28 @@ pub async fn dispatch(state: AppState, cmd: Command) -> RpResponse {
         Command::ServiceExportPlan { .. }
         | Command::ServiceExport { .. }
         | Command::ServiceImport(_) => handlers::iac::dispatch(state, cmd).await,
+        Command::NotificationList { .. }
+        | Command::ReminderList
+        | Command::ReminderPreview { .. }
+        | Command::ReminderCalendar { .. }
+        | Command::NotificationTemplateList
+        | Command::EmailSettingsGet
+        | Command::NotificationMarkRead { .. }
+        | Command::NotificationMarkAllRead
+        | Command::NotificationEmailRetry { .. }
+        | Command::ReminderMarkHandled { .. }
+        | Command::ReminderCreate { .. }
+        | Command::ReminderUpdate { .. }
+        | Command::ReminderDelete { .. }
+        | Command::NotificationTemplateSave { .. }
+        | Command::NotificationTemplateDelete { .. }
+        | Command::EmailSettingsSet { .. }
+        | Command::EmailSettingsTest { .. }
+        | Command::EmailSettingsClear
+        | Command::EmailRecipientSave { .. }
+        | Command::EmailRecipientDelete { .. } => {
+            handlers::notifications::dispatch(state, cmd).await
+        }
         Command::BackupDestinationGet
         | Command::BackupDestinationSet { .. }
         | Command::BackupDestinationClear

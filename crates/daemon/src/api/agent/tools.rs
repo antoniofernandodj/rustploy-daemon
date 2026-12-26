@@ -256,6 +256,15 @@ fn proibido_ao_agente(cmd: &Command) -> Option<&'static str> {
         Command::BackupDestinationSet { .. } | Command::BackupDestinationTest { .. } => Some(
             "configurar o destino S3 leva a chave secreta: é ação de uma pessoa na GUI/webui (Settings → Backups)",
         ),
+        // Leva a senha do e-mail; e quem escolhe para onde o servidor escreve é uma pessoa: um agente
+        // enganado mandaria conteúdo daqui para qualquer endereço.
+        Command::EmailSettingsSet { .. }
+        | Command::EmailSettingsTest { .. }
+        | Command::EmailSettingsClear
+        | Command::EmailRecipientSave { .. }
+        | Command::EmailRecipientDelete { .. } => Some(
+            "o servidor de e-mail e os destinatários são cadastrados por uma pessoa na GUI/webui (Settings → E-mail); nos lembretes, escolha entre os destinatários de `EmailSettingsGet`",
+        ),
         // Leva a chave privada de recuperação e um token de git, e restaura/sobe um servidor inteiro.
         Command::ServerRecoverStart { .. }
         | Command::ServerRecoverStatus

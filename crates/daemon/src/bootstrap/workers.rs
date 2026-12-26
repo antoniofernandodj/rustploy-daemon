@@ -4,7 +4,9 @@ use crate::bootstrap::state::AppState;
 use crate::engine::DockerClient;
 use crate::features::ingress::TlsManager;
 use crate::features::registry::storage::RegistryStorage;
-use crate::features::{data_backup, deploy, jobs, maintenance, observability, registry};
+use crate::features::{
+    data_backup, deploy, jobs, maintenance, notifications, observability, registry,
+};
 use crate::platform::config::RustployConfig;
 use crate::platform::event_bus::EventBus;
 use crate::store::Db;
@@ -135,6 +137,9 @@ pub fn spawn_stateful(
         });
     }
 
+    // Lembretes, fila de e-mails e teste automático do e-mail (docs/plano-notificacoes-e-lembretes.md).
+    tokio::spawn(notifications::scheduler::run(state.notifications_ctx()));
+
     // Agendador dos backups de dados para o S3 (docs/arquivo/plano-backup-de-dados-para-s3.md, Fase 3): a cada
     // minuto dispara os serviços cuja política venceu.
     {
@@ -172,18 +177,36 @@ pub fn spawn_stateful(
     // Loop de renovação de certificados TLS (a cada 12 horas)
     {
         let tls_renew = tls.clone();
+        let notifications = state.notifications_ctx();
+        let ingress = state.ingress.clone();
+        let api_domain = state.api.domain.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(12 * 3600));
             loop {
                 interval.tick().await;
-                match tls_renew.renew_expiring().await {
-                    Ok(renewed) if !renewed.is_empty() => {
-                        info!(domains = ?renewed, "TLS: certificados renovados");
-                    }
-                    Err(e) => {
-                        warn!(error = %e, "TLS: erro na renovação periódica");
-                    }
-                    _ => {}
+                let report = tls_renew.renew_expiring().await;
+                if !report.renewed.is_empty() {
+                    info!(domains = ?report.renewed, "TLS: certificados renovados");
+                }
+                // A pasta guarda também o certificado de domínios que ninguém usa mais: esses não avisam.
+                let mut in_use: std::collections::HashSet<String> = ingress
+                    .snapshot()
+                    .domains
+                    .into_iter()
+                    .map(|route| route.domain)
+                    .collect();
+                in_use.extend(api_domain.clone());
+                let mut certificates = tls_renew.validities();
+                certificates.retain(|(domain, ..)| in_use.contains(domain));
+                if let Err(e) = notifications::certificates::report(
+                    &notifications,
+                    &certificates,
+                    &report.failures,
+                    chrono::Utc::now(),
+                )
+                .await
+                {
+                    warn!(error = %e, "não gravei o aviso de validade dos certificados");
                 }
             }
         });
