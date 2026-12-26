@@ -166,7 +166,8 @@ impl TlsManager {
     }
 
     /// Garante que exista um certificado válido para `domain`.
-    /// No-op se ACME estiver desabilitado ou se o cert existir e não expirar em 30 dias.
+    /// No-op se ACME estiver desabilitado ou se o cert existir e não estiver na hora de renovar
+    /// ([`renewal_due`]).
     pub async fn ensure_cert(&self, domain: &str) -> Result<()> {
         let (enabled, email, directory) = {
             let cfg = self.acme_config.lock().unwrap();
@@ -360,7 +361,7 @@ impl TlsManager {
         Ok(())
     }
 
-    /// Renova certificados que expiram em menos de 30 dias.
+    /// Renova os certificados que entraram no último terço da validade ([`renewal_due`]).
     pub async fn renew_expiring(&self) -> Result<Vec<String>> {
         let domains: Vec<String> = self
             .resolver
@@ -396,18 +397,20 @@ impl TlsManager {
         !self.cert_file_expires_soon(&cert_path)
     }
 
+    /// Sem arquivo ou ilegível conta como vencendo: é melhor pedir outro do que servir um quebrado.
     fn cert_file_expires_soon(&self, path: &Path) -> bool {
-        let Ok(meta) = std::fs::metadata(path) else {
+        let Ok(cert_pem) = std::fs::read(path) else {
             return true;
         };
-        let Ok(modified) = meta.modified() else {
-            return true;
-        };
-        let age = std::time::SystemTime::now()
-            .duration_since(modified)
-            .unwrap_or(Duration::from_secs(u64::MAX));
-        // Let's Encrypt emite por 90 dias; renova aos 60 dias de idade
-        age > Duration::from_secs(60 * 24 * 3600)
+        match cert_validity(&cert_pem) {
+            Ok((not_before, not_after)) => {
+                renewal_due(not_before, not_after, chrono::Utc::now().timestamp())
+            }
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "TLS: não consegui ler a validade do certificado");
+                true
+            }
+        }
     }
 
     async fn load_or_create_account(&self, email: &str, directory: &String) -> Result<Account> {
@@ -532,5 +535,105 @@ impl TlsManager {
         for (_, token) in pending {
             store.remove(token);
         }
+    }
+}
+
+/// Início e fim da validade (segundos Unix) do certificado do servidor, o primeiro do PEM.
+fn cert_validity(cert_pem: &[u8]) -> Result<(i64, i64)> {
+    let der = rustls_pemfile::certs(&mut &*cert_pem)
+        .next()
+        .ok_or_else(|| anyhow!("nenhum certificado encontrado no PEM"))?
+        .map_err(|e| anyhow!("parse cert PEM: {e}"))?;
+    let (_, cert) = x509_parser::parse_x509_certificate(&der)
+        .map_err(|e| anyhow!("parse do certificado: {e}"))?;
+    let validity = cert.validity();
+    Ok((
+        validity.not_before.timestamp(),
+        validity.not_after.timestamp(),
+    ))
+}
+
+/// Está na hora de renovar: falta um terço da validade ou menos (num certificado de 90 dias, 30).
+/// Vale a validade de dentro do certificado, nunca a data do arquivo: uma pasta restaurada ou
+/// copiada tem data de hoje e pode guardar um certificado quase vencido.
+fn renewal_due(not_before: i64, not_after: i64, now: i64) -> bool {
+    not_after - now <= (not_after - not_before) / 3
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: i64 = 24 * 3600;
+
+    /// Uma pasta de certificados com `exemplo.test`, válido de `from` a `to` (dias a partir de hoje).
+    fn dir_with_cert(from: i64, to: i64) -> (tempfile::TempDir, PathBuf) {
+        let day = |offset: i64| {
+            use chrono::Datelike;
+            let date = chrono::Utc::now() + chrono::Duration::days(offset);
+            rcgen::date_time_ymd(date.year(), date.month() as u8, date.day() as u8)
+        };
+        let key = rcgen::KeyPair::generate().unwrap();
+        let mut params = rcgen::CertificateParams::new(vec!["exemplo.test".to_string()]).unwrap();
+        params.not_before = day(from);
+        params.not_after = day(to);
+        let cert = params.self_signed(&key).unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let domain_dir = dir.path().join("exemplo.test");
+        std::fs::create_dir_all(&domain_dir).unwrap();
+        let cert_path = domain_dir.join("cert.pem");
+        std::fs::write(&cert_path, cert.pem()).unwrap();
+        std::fs::write(domain_dir.join("key.pem"), key.serialize_pem()).unwrap();
+        (dir, cert_path)
+    }
+
+    fn manager(dir: &tempfile::TempDir) -> TlsManager {
+        TlsManager::new(
+            dir.path().to_path_buf(),
+            crate::platform::config::RustployConfig::default()
+                .ingress
+                .acme,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn arquivo_com_data_de_hoje_nao_esconde_certificado_quase_vencido() {
+        // Recém-gravado (como depois de restaurar ou copiar a pasta), mas faltam 5 dias.
+        let (dir, _) = dir_with_cert(-85, 5);
+        assert!(!manager(&dir).cert_is_valid("exemplo.test"));
+    }
+
+    #[test]
+    fn arquivo_antigo_nao_condena_certificado_novo() {
+        let (dir, cert_path) = dir_with_cert(-1, 89);
+        let old = std::time::SystemTime::now() - Duration::from_secs(200 * DAY as u64);
+        std::fs::File::options()
+            .write(true)
+            .open(&cert_path)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert!(manager(&dir).cert_is_valid("exemplo.test"));
+    }
+
+    #[test]
+    fn renova_no_ultimo_terco_da_validade() {
+        assert!(!renewal_due(0, 90 * DAY, 59 * DAY));
+        assert!(renewal_due(0, 90 * DAY, 60 * DAY));
+        assert!(renewal_due(0, 90 * DAY, 91 * DAY), "vencido");
+        assert!(!renewal_due(0, 6 * DAY, 3 * DAY), "validade curta");
+        assert!(renewal_due(0, 6 * DAY, 4 * DAY), "validade curta");
+    }
+
+    #[test]
+    fn certificado_ausente_ou_ilegivel_pede_renovacao() {
+        let (dir, cert_path) = dir_with_cert(-1, 89);
+        let mgr = manager(&dir);
+        std::fs::write(&cert_path, "lixo").unwrap();
+        assert!(mgr.cert_file_expires_soon(&cert_path));
+        std::fs::remove_file(&cert_path).unwrap();
+        assert!(mgr.cert_file_expires_soon(&cert_path));
     }
 }

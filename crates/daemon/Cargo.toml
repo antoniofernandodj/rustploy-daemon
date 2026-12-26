@@ -95,6 +95,8 @@ tokio-rustls = "0.26"
 webpki-roots = "1"
 instant-acme = "0.7"
 rcgen = { version = "0.14.8", features = ["aws_lc_rs", "pem"] }
+# Validade dos certificados (quando renovar). Já vinha pelo rcgen.
+x509-parser = "0.18"
 
 # Crypto / Secrets
 age = { version = "0.10", features = ["async"] }
