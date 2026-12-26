@@ -22,9 +22,15 @@ use tracing::{debug, info, warn};
 /// existente. A reconexão **pede o mesmo IPv4** que o container tinha: com IP novo, toda
 /// conexão que o app abriu no staging (RabbitMQ, banco, Redis…) ficava muda — o IP de origem
 /// mudou — e só morria por timeout de heartbeat 2–3 min depois (visto no Chiquitos; reproduzido
-/// com podman + RabbitMQ). Se o engine recusar o IP fixo, reconecta sem ele (o deploy não pode
-/// falhar por isso) e o IP muda como antes — quem guardou o IP (ingress) deve relê-lo de
-/// qualquer forma. Não faz nada se o alias já estiver lá (retomada de deploy pela recovery).
+/// com podman + RabbitMQ). E pede o **mesmo MAC**: o healthcheck acabou de gravar o par IP → MAC
+/// no cache ARP do host; com MAC novo no mesmo IP, os SYNs do ingress iam para um endereço que já
+/// não existe até o cache expirar (~40 s de domínio mudo a cada deploy, medido em produção). O
+/// netavark só avisa a troca (`arp_notify`) a partir da 1.9; o Ubuntu 24.04 traz a 1.4. Para
+/// reproduzir, fixe o MAC da bridge: quando ele muda (rede com poucos containers), o kernel limpa
+/// o cache e esconde o defeito.
+/// Se o engine recusar o MAC ou o IP fixo, reconecta sem ele (o deploy não pode falhar por isso)
+/// — quem guardou o IP (ingress) deve relê-lo de qualquer forma. Não faz nada se o alias já estiver
+/// lá (retomada de deploy pela recovery).
 pub async fn attach_network_alias(
     docker: &Docker,
     container_id: &str,
@@ -46,13 +52,17 @@ pub async fn attach_network_alias(
         debug!(container_id = %container_id, alias = %alias, "alias já presente");
         return Ok(());
     }
-    let ipv4 = info
+    let endpoint = info
         .network_settings
         .as_ref()
         .and_then(|n| n.networks.as_ref())
-        .and_then(|n| n.get(network))
+        .and_then(|n| n.get(network));
+    let ipv4 = endpoint
         .and_then(|e| e.ip_address.clone())
         .filter(|ip| !ip.is_empty());
+    let mac = endpoint
+        .and_then(|e| e.mac_address.clone())
+        .filter(|mac| !mac.is_empty());
     docker
         .disconnect_network(
             network,
@@ -63,38 +73,39 @@ pub async fn attach_network_alias(
         )
         .await
         .map_err(|e| anyhow!("falha ao desconectar {container_id} de {network}: {e}"))?;
-    let connect = |ip: Option<String>| {
-        docker.connect_network(
-            network,
-            ConnectNetworkOptions {
-                container: container_id.to_string(),
-                endpoint_config: endpoint_with_alias(alias, ip),
-            },
-        )
-    };
-    if let Err(e) = connect(ipv4.clone()).await {
-        let Some(ip) = &ipv4 else {
-            return Err(anyhow!(
-                "falha ao reconectar {container_id} a {network} com alias {alias}: {e}"
-            ));
+    let mut attempts = vec![(ipv4.clone(), mac.clone()), (ipv4, None), (None, None)];
+    attempts.dedup();
+    let last = attempts.len() - 1;
+    for (i, (ip, mac)) in attempts.into_iter().enumerate() {
+        let options = ConnectNetworkOptions {
+            container: container_id.to_string(),
+            endpoint_config: endpoint_with_alias(alias, ip.clone(), mac.clone()),
         };
-        warn!(container_id = %container_id, ip = %ip, error = %e, "engine recusou manter o IP; reconectando com IP novo");
-        connect(None).await.map_err(|e| {
-            anyhow!("falha ao reconectar {container_id} a {network} com alias {alias}: {e}")
-        })?;
+        match docker.connect_network(network, options).await {
+            Ok(()) => break,
+            Err(e) if i == last => {
+                return Err(anyhow!(
+                    "falha ao reconectar {container_id} a {network} com alias {alias}: {e}"
+                ));
+            }
+            Err(e) => {
+                warn!(container_id = %container_id, ?ip, ?mac, error = %e, "engine recusou manter o endereço; tentando com menos exigências");
+            }
+        }
     }
     info!(container_id = %container_id, network = %network, alias = %alias, "alias de rede atribuído");
     Ok(())
 }
 
-/// Endpoint de rede com o alias e, se houver, o IPv4 fixo.
-fn endpoint_with_alias(alias: &str, ipv4: Option<String>) -> EndpointSettings {
+/// Endpoint de rede com o alias e, se houver, o IPv4 e o MAC fixos.
+fn endpoint_with_alias(alias: &str, ipv4: Option<String>, mac: Option<String>) -> EndpointSettings {
     EndpointSettings {
         aliases: Some(vec![alias.to_string()]),
         ipam_config: ipv4.map(|ip| bollard::models::EndpointIpamConfig {
             ipv4_address: Some(ip),
             ..Default::default()
         }),
+        mac_address: mac,
         ..Default::default()
     }
 }
@@ -433,23 +444,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn endpoint_leva_o_alias_e_o_ip_fixo_quando_ha() {
-        let e = endpoint_with_alias("rp_api", Some("10.89.2.8".into()));
+    fn endpoint_leva_o_alias_o_ip_e_o_mac_fixos_quando_ha() {
+        let e = endpoint_with_alias(
+            "rp_api",
+            Some("10.89.2.8".into()),
+            Some("02:00:00:00:00:01".into()),
+        );
+        assert_eq!(e.mac_address.as_deref(), Some("02:00:00:00:00:01"));
         assert_eq!(e.aliases, Some(vec!["rp_api".to_string()]));
         assert_eq!(
             e.ipam_config.and_then(|i| i.ipv4_address).as_deref(),
             Some("10.89.2.8")
         );
-        let sem_ip = endpoint_with_alias("rp_api", None);
-        assert!(sem_ip.ipam_config.is_none());
+        let solto = endpoint_with_alias("rp_api", None, None);
+        assert!(solto.ipam_config.is_none());
+        assert!(solto.mac_address.is_none());
     }
 
-    /// Contra um engine de verdade (Docker ou Podman): o alias entra e o **IP não muda**.
-    /// `cargo test -p rustploy alias_mantem_o_ip -- --ignored --nocapture`
+    /// Contra um engine de verdade (Docker ou Podman): o alias entra e o **IP e o MAC não mudam**.
+    /// `cargo test -p rustploy alias_mantem_o_ip_e_o_mac -- --ignored --nocapture`
     /// (imagem local qualquer em `RP_TEST_IMAGE`, padrão `redis:alpine`).
     #[tokio::test]
     #[ignore = "precisa de um engine Docker/Podman rodando"]
-    async fn alias_mantem_o_ip() {
+    async fn alias_mantem_o_ip_e_o_mac() {
         use bollard::network::CreateNetworkOptions;
         let docker = Docker::connect_with_local_defaults().expect("engine");
         let image = std::env::var("RP_TEST_IMAGE").unwrap_or_else(|_| "redis:alpine".into());
@@ -499,20 +516,23 @@ mod tests {
                 .expect("start");
         }
 
-        let ip_de = |docker: Docker, name: String, net: String| async move {
+        let endereco_de = |docker: Docker, name: String, net: String| async move {
             let i = docker
                 .inspect_container(&name, None::<InspectContainerOptions>)
                 .await
                 .unwrap();
             let ep = i.network_settings.unwrap().networks.unwrap()[&net].clone();
             (
-                ep.ip_address.unwrap_or_default(),
+                (
+                    ep.ip_address.unwrap_or_default(),
+                    ep.mac_address.unwrap_or_default(),
+                ),
                 ep.aliases.unwrap_or_default(),
             )
         };
-        let (antes, _) = ip_de(docker.clone(), name.clone(), net.clone()).await;
+        let (antes, _) = endereco_de(docker.clone(), name.clone(), net.clone()).await;
         let r = attach_network_alias(&docker, &name, &net, "rp_teste_alias").await;
-        let (depois, aliases) = ip_de(docker.clone(), name.clone(), net.clone()).await;
+        let (depois, aliases) = endereco_de(docker.clone(), name.clone(), net.clone()).await;
 
         for n in [&name, &companheiro] {
             let _ = docker
@@ -528,8 +548,8 @@ mod tests {
         let _ = docker.remove_network(&net).await;
 
         r.expect("attach_network_alias");
-        assert!(!antes.is_empty());
-        assert_eq!(antes, depois, "o IP mudou na reconexão");
+        assert!(!antes.0.is_empty() && !antes.1.is_empty(), "{antes:?}");
+        assert_eq!(antes, depois, "o IP ou o MAC mudou na reconexão");
         assert!(aliases.iter().any(|a| a == "rp_teste_alias"), "{aliases:?}");
     }
 }

@@ -35,7 +35,8 @@ impl DeployExecutor {
             .ok_or_else(|| anyhow!("staging container not found: {staging}"))?;
             // O alias `rp_<safe>` entra agora — depois do healthcheck e
             // **antes** de o ingress apontar para o staging: reconectar
-            // muda o IP e derrubaria conexões já roteadas para ele.
+            // derruba as conexões abertas e, se o engine recusar o
+            // endereço fixo, muda o IP.
             containers::attach_network_alias(&self.docker.inner, &staging_id, &net, &alias).await?;
             let ip = containers::get_container_ip(&self.docker.inner, &staging_id, &net).await?;
             ips.push(ip);

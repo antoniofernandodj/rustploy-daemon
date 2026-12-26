@@ -104,8 +104,8 @@ impl DeployExecutor {
             self.poll_healthcheck(&ip, &staging_id, svc, dep).await?;
 
             // Saudável: ganha o alias `rp_<safe>` na rede do projeto.
-            // Reconecta o container, então o IP muda — relido abaixo,
-            // antes de ir para o ingress (que ainda não o conhece).
+            // Reconecta o container pedindo o mesmo IP e MAC; o engine pode
+            // recusar, então o IP é relido antes de ir para o ingress.
             containers::attach_network_alias(&self.docker.inner, &staging_id, &network, &alias)
                 .await?;
             let ip =
