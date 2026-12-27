@@ -193,8 +193,7 @@ async fn handle_http(
     }
 
     // ── Proxy normal (sem TLS ativo) ──────────────────────────────────────────
-    let trap = honeypot.map(|honeypot| (honeypot, false));
-    handle(req, routes, false, client_ip, None, trap).await
+    handle(req, routes, false, client_ip, None, honeypot).await
 }
 
 // ─── HTTPS ────────────────────────────────────────────────────────────────────
@@ -254,8 +253,8 @@ async fn serve_https_connection(
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
         let api = api.clone().map(|api| (api, peer));
-        let trap = honeypot.clone().map(|honeypot| (honeypot, true));
-        async move { handle(req, routes, false, peer.ip(), api, trap).await }
+        let honeypot = honeypot.clone();
+        async move { handle(req, routes, true, peer.ip(), api, honeypot).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -266,17 +265,17 @@ async fn serve_https_connection(
 
 // ─── Proxy core (HTTP e HTTPS) ────────────────────────────────────────────────
 
-/// Passa a requisição pela armadilha (se ligada), antes e depois do roteamento. `trap`: a armadilha e se
-/// a conexão é HTTPS, para montar o endereço da isca.
+/// Passa a requisição pela armadilha (se ligada), antes e depois do roteamento. `is_tls`: o visitante
+/// chegou por HTTPS; é o que o site lê em `X-Forwarded-Proto`.
 async fn handle(
     req: Request<Incoming>,
     routes: RouteHandle,
     is_tls: bool,
     client_ip: IpAddr,
     api: Option<(ApiRoute, SocketAddr)>,
-    trap: Option<(Arc<Honeypot>, bool)>,
+    honeypot: Option<Arc<Honeypot>>,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
-    let visit = trap.and_then(|(honeypot, https)| honeypot.visit(&req, client_ip, https));
+    let visit = honeypot.and_then(|honeypot| honeypot.visit(&req, client_ip, is_tls));
     let Some(visit) = visit else {
         return route(req, routes, is_tls, client_ip, api).await;
     };
@@ -290,7 +289,7 @@ async fn handle(
 async fn route(
     req: Request<Incoming>,
     routes: RouteHandle,
-    is_tls: bool, // <--- Adicione este parâmetro
+    is_tls: bool,
     client_ip: IpAddr,
     api: Option<(ApiRoute, SocketAddr)>,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
@@ -562,10 +561,10 @@ mod port_tls_tests {
     use crate::platform::config::AcmeConfig;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    const API_DOMAIN: &str = "api.teste.local";
+    pub const API_DOMAIN: &str = "api.teste.local";
 
     /// Certificado autoassinado gravado como o ACME grava (`<dir>/<domínio>/{cert,key}.pem`).
-    fn tls_with_api_cert(dir: &std::path::Path) -> (Arc<TlsManager>, Vec<u8>) {
+    pub fn tls_with_api_cert(dir: &std::path::Path) -> (Arc<TlsManager>, Vec<u8>) {
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec![API_DOMAIN.to_string()])
             .unwrap()
@@ -919,8 +918,9 @@ mod small_write_latency_tests {
 }
 
 #[cfg(test)]
-mod client_ip_tests {
-    //! O backend recebe o IP de quem conectou, e não o que o cliente disser que é o dele.
+mod forwarded_headers_tests {
+    //! O backend recebe o IP de quem conectou e o protocolo que ele usou, e não o que ele disser.
+    use super::port_tls_tests::{API_DOMAIN, tls_with_api_cert};
     use super::*;
     use crate::features::ingress::IngressController;
     use std::time::Duration;
@@ -1009,6 +1009,46 @@ mod client_ip_tests {
                 .map(str::trim)
                 .collect();
             assert_eq!(values, ["127.0.0.2"], "{name}: {reply}");
+        }
+    }
+
+    /// Site por HTTPS com `http` no cabeçalho: link `http://`, cookie sem `Secure` ou redirecionamento em
+    /// laço no app que exige HTTPS.
+    #[tokio::test]
+    async fn backend_recebe_o_protocolo_do_visitante_e_nao_o_forjado() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tls, _) = tls_with_api_cert(dir.path());
+        let ingress = IngressController::new();
+        ingress.upsert_route(API_DOMAIN, vec![echo_backend().await], "svc");
+        let mut ports = Vec::new();
+        for _ in 0..3 {
+            let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            ports.push(probe.local_addr().unwrap().port());
+        }
+        let (plain, redirect, https) = (ports[0], ports[1], ports[2]);
+        let table = ingress.table_handle();
+        tokio::spawn(start_proxy(table.clone(), plain, 0, None, None, None));
+        tokio::spawn(start_proxy(table, redirect, https, Some(tls), None, None));
+        for port in [plain, https] {
+            connect_from("127.0.0.1", port).await;
+        }
+
+        let client = reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .resolve(API_DOMAIN, ([127, 0, 0, 1], 0).into())
+            .build()
+            .unwrap();
+        for (port, real, forged) in [(plain, "http", "https"), (https, "https", "http")] {
+            let request = client
+                .get(format!("{real}://{API_DOMAIN}:{port}/"))
+                .header("x-forwarded-proto", forged);
+            let reply = request.send().await.unwrap().text().await.unwrap();
+            let values: Vec<_> = reply
+                .lines()
+                .filter_map(|line| line.strip_prefix("x-forwarded-proto:"))
+                .map(str::trim)
+                .collect();
+            assert_eq!(values, [real], "{reply}");
         }
     }
 }
