@@ -102,10 +102,7 @@ pub fn spawn(
         let tls = tls.clone();
         let mcp = api::http::mcp_route(state.clone(), &config.api, auth.clone());
         if let Some(url) = config.api.mcp_https_url(https_port) {
-            info!(
-                url,
-                "MCP publicado também no ingress (desligar: [api] mcp_on_https = false)"
-            );
+            info!(url, "MCP publicado também no ingress ([api] mcp_on_https)");
         }
         tokio::spawn(async move {
             ingress::proxy::start_proxy(routes, http_port, https_port, Some(tls), mcp).await;

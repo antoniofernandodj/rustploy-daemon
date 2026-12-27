@@ -89,8 +89,8 @@ pub enum Response {
         acme_email: Option<String>,
         registry_domain: Option<String>,
         /// `https://<domínio da API>/mcp`: o endereço para os conectores do claude.ai (web e celular),
-        /// que só aceitam a 443. `None` = não publicado (falta domínio, token ou exposição, ou está
-        /// desligado em `[api] mcp_on_https`).
+        /// que só aceitam a 443. `None` = não publicado (falta `[api] mcp_on_https = true`,
+        /// domínio, token ou exposição).
         #[serde(default)]
         mcp_https_url: Option<String>,
     },

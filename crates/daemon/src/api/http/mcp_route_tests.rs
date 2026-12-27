@@ -33,6 +33,7 @@ async fn server(change: impl FnOnce(&mut ApiConfig)) -> Server {
     config.api.bind_address = "0.0.0.0".into();
     config.api.token = Some(TOKEN.into());
     config.api.domain = Some(DOMAIN.into());
+    config.api.mcp_on_https = true;
     change(&mut config.api);
 
     let db = Arc::new(crate::store::connect(&tmp).await.unwrap());
@@ -166,6 +167,7 @@ async fn sem_as_condicoes_o_mcp_nao_e_publicado() {
     let mut api = ApiConfig {
         bind_address: "0.0.0.0".into(),
         token: Some(TOKEN.into()),
+        mcp_on_https: true,
         ..Default::default()
     };
     assert_eq!(api.mcp_https_url(443), None, "sem domínio não há endereço");

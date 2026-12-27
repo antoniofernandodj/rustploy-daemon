@@ -2587,7 +2587,7 @@
                   <text class="u-label-cap" x-t>CLAUDE NO CELULAR E NA WEB</text>
                   <text class="u-muted" x-t>Em claude.ai → Configurações → Conectores, adicione um conector personalizado com a URL abaixo. Método de login: Chave de API. Enviar como: Authorization: Bearer. Ele passa a aparecer no app do Claude no celular, com a mesma conta.</text>
                 </column>
-                <text class="u-muted" x-show="!store.serverMcpHttpsUrl" x-t>Indisponível neste servidor: o conector só aceita a porta 443. Na config do daemon, [api] precisa de domain, token e um bind_address público, e mcp_on_https não pode ser false. Depois, reinicie o daemon.</text>
+                <text class="u-muted" x-show="!store.serverMcpHttpsUrl" x-t>Não publicado neste servidor: o conector só aceita a porta 443. Na config do daemon, em [api], ponha mcp_on_https = true; também são precisos domain, token e um bind_address público. Depois, reinicie o daemon.</text>
                 <column class="field" x-show="store.serverMcpHttpsUrl">
                   <text class="u-label-cap" x-t>URL DO CONECTOR</text>
                   <row class="copy-row">

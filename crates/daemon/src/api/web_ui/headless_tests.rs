@@ -4168,3 +4168,46 @@ async fn opening_an_image_service_is_quiet_when_tags_fail() {
     assert_eq!(toasts, "[[true,0],1,1]");
     assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
 }
+
+/// Settings → Web Server → "Claude no celular e na web": com o MCP publicado mostra a URL e copia o token
+/// **da API**; sem ele (desligado, ou daemon antigo sem o campo), diz o que falta e não mostra os campos.
+#[tokio::test]
+async fn claude_connector_panel_follows_what_the_daemon_publishes() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let seen = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const settle = () => new Promise((done) => setTimeout(done, 300));
+            let url;
+            s.api.rpc = async (c) => c === 'GetDaemonSettings'
+                ? { ok: true, value: { DaemonSettings: { public_base_url: 'https://rp.exemplo.test:9797', mcp_https_url: url } } }
+                : { ok: false, error: 'stub' };
+            s.view = 'settings'; s.settingsTab = 'web';
+            const copied = [];
+            s.copyText = (value) => copied.push(value);
+            const seen = [];
+            for (url of [undefined, 'https://rp.exemplo.test/mcp']) {
+                await s.loadSettings();
+                await settle();
+                const panel = [...document.querySelectorAll('.form-panel')]
+                    .find((p) => p.offsetParent && /CLAUDE (ON YOUR PHONE|NO CELULAR)/.test(p.textContent));
+                const text = panel.innerText;
+                const copies = [...panel.querySelectorAll('button')].filter((b) => b.offsetParent);
+                copies.forEach((b) => b.click());
+                seen.push([text.includes('mcp_on_https = true'), text.includes('https://rp.exemplo.test/mcp'), copies.length]);
+            }
+            return JSON.stringify([seen, copied]);
+        })()"#,
+    )
+    .await;
+    assert_eq!(
+        seen,
+        r#"[[[true,false,0],[false,true,2]],["https://rp.exemplo.test/mcp","t"]]"#
+    );
+    assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
+}

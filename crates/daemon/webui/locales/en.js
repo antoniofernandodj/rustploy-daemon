@@ -143,7 +143,7 @@ export default {
   "CLAUDE NO CELULAR E NA WEB": "CLAUDE ON YOUR PHONE AND ON THE WEB",
   "URL DO CONECTOR": "CONNECTOR URL",
   "Não é o token de conexão. Dá controle do servidor: não cole em lugar público.": "It is not the connection token. It gives control of the server: do not paste it anywhere public.",
-  "Indisponível neste servidor: o conector só aceita a porta 443. Na config do daemon, [api] precisa de domain, token e um bind_address público, e mcp_on_https não pode ser false. Depois, reinicie o daemon.": "Not available on this server: the connector only accepts port 443. In the daemon config, [api] needs domain, token and a public bind_address, and mcp_on_https must not be false. Then restart the daemon.",
+  "Não publicado neste servidor: o conector só aceita a porta 443. Na config do daemon, em [api], ponha mcp_on_https = true; também são precisos domain, token e um bind_address público. Depois, reinicie o daemon.": "Not published on this server: the connector only accepts port 443. In the daemon config, under [api], set mcp_on_https = true; domain, token and a public bind_address are also needed. Then restart the daemon.",
   "CONTA CONECTADA": "CONNECTED ACCOUNT",
   "CONTA GIT": "GIT ACCOUNT",
   "CONTAS CONECTADAS (": "CONNECTED ACCOUNTS (",
