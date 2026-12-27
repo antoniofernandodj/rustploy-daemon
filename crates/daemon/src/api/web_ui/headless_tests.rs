@@ -4089,3 +4089,82 @@ async fn phone_layout_fits_the_screen_and_uses_a_drawer() {
     );
     assert_eq!(errors(&page).await, Vec::<String>::new(), "sem erros de JS");
 }
+
+/// Quem abre um serviço por "Em execução" (ou por um aviso) não passou pelo projeto dele: "‹ projeto"
+/// leva ao projeto DO SERVIÇO, não ao último visitado.
+#[tokio::test]
+async fn service_screen_returns_to_its_own_project() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let went = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const settle = () => new Promise((done) => setTimeout(done, 300));
+            const service = s.snap.services[0].service;
+            s.snap.projects.push({ ...s.snap.projects[0], id: 'prj_2', name: 'outro' });
+            s.api.rpc = async (c) => c.ServiceGet ? { ok: true, value: { Service: service } } : { ok: false, error: 'stub' };
+
+            const went = [];
+            for (const lastProject of ['prj_2', null]) {
+                s.selectedProjectId = lastProject;
+                await s.openService('svc_1');
+                await settle();
+                const back = [...document.querySelectorAll('button')]
+                    .find((b) => b.offsetParent && b.textContent.trim() === '‹ acme');
+                back.click();
+                await settle();
+                went.push([s.view, s.selectedProjectId]);
+            }
+            return JSON.stringify(went);
+        })()"#,
+    )
+    .await;
+    assert_eq!(went, r#"[["project","prj_1"],["project","prj_1"]]"#);
+    assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
+}
+
+/// Sem o registry embutido, abrir um serviço de imagem não avisa "erro ao listar tags" (ninguém pediu
+/// as tags); escolher um repositório avisa. Com o registry no ar, as tags continuam chegando ao abrir.
+#[tokio::test]
+async fn opening_an_image_service_is_quiet_when_tags_fail() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let toasts = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            const settle = () => new Promise((done) => setTimeout(done, 300));
+            const service = structuredClone(Alpine.raw(s.snap.services[0].service));
+            service.spec.source = { Registry: { image: 'nginx:1.27' } };
+            let tagsAnswer = { ok: false, error: 'registry desligado' };
+            let asked = 0;
+            s.api.rpc = async (c) => {
+                if (c.ServiceGet) return { ok: true, value: { Service: service } };
+                if (c.RegistryTagList) { asked += 1; return tagsAnswer; }
+                return { ok: false, error: 'stub' };
+            };
+            s.toasts = [];
+            await s.openService('svc_1');
+            await settle();
+            const onOpen = [asked > 0, s.toasts.length];
+
+            const detail = Alpine.$data(document.querySelector('[x-data="serviceDetail"]'));
+            await detail.registryPickerRepoPick('acme/api');
+            const onPick = s.toasts.length;
+
+            tagsAnswer = { ok: true, value: { RegistryTags: [{ tag: '1.27' }] } };
+            await detail.registryPickerLoad('127.0.0.1:5100/nginx:1.27');
+            return JSON.stringify([onOpen, onPick, detail.registryPickerTags.length]);
+        })()"#,
+    )
+    .await;
+    assert_eq!(toasts, "[[true,0],1,1]");
+    assert!(errors(&page).await.is_empty(), "{:?}", errors(&page).await);
+}
