@@ -4858,7 +4858,7 @@
         <row class="service__head">
           <column class="page-head__titles">
             <row class="service__title-row">
-              <button class="btn btn--ghost" type="button" x-show="!svc?.spec.shared?.infra" @click="store.nav('project')" x-text="'‹ ' + projectName"></button>
+              <button class="btn btn--ghost" type="button" x-show="!svc?.spec.shared?.infra" @click="store.openProject(svc?.spec.project_id || store.selectedProjectId)" x-text="'‹ ' + projectName"></button>
               <button class="btn btn--ghost" type="button" x-show="svc?.spec.shared?.infra" @click="store.nav('infra')">‹ Infra</button>
               <!-- Título = input sem borda: edita o nome no lugar, sem botão (grava
                    0,5 s depois da última tecla — serviceDetail.titleInput), como na GUI. -->

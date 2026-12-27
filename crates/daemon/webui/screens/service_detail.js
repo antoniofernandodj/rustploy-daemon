@@ -870,7 +870,9 @@ document.addEventListener("alpine:init", () => {
       const match = rest.match(/^(.+):([^:/]+)$/);
       this.registryPickerRepo = match ? match[1] : rest;
       this.registryPickerTag = match ? match[2] : "";
-      await this.registryPickerFetchTags();
+      // Ao abrir a tela ninguém pediu as tags: com o registry desligado, ou uma imagem de fora dele,
+      // um aviso de erro a cada serviço aberto só atrapalha. Escolher um repositório avisa.
+      await this.registryPickerFetchTags({ quiet: true });
     },
 
     async registryPickerRepoPick(repo) {
@@ -879,7 +881,7 @@ document.addEventListener("alpine:init", () => {
       await this.registryPickerFetchTags();
     },
 
-    async registryPickerFetchTags() {
+    async registryPickerFetchTags({ quiet = false } = {}) {
       this.registryPickerTags = [];
       this.registryPickerMessage = "";
       if (!this.registryPickerRepo) return;
@@ -888,7 +890,7 @@ document.addEventListener("alpine:init", () => {
       this.registryPickerMessage = "";
       if (registryTagListResponse.ok && registryTagListResponse.value?.RegistryTags) {
         this.registryPickerTags = registryTagListResponse.value.RegistryTags;
-      } else {
+      } else if (!quiet) {
         this.store.toastError(t("erro ao listar tags"));
       }
     },
