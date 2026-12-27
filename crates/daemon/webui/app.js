@@ -127,6 +127,8 @@ document.addEventListener("alpine:init", () => {
     serverMcpCommand: "",
     serverMcpCommandCodex: "",
     serverMcpCommandGemini: "",
+    // `https://<domínio>/mcp`, para o conector do claude.ai (só aceita a 443). Vazio = não publicado.
+    serverMcpHttpsUrl: "",
 
     // ── Sessão ativa ─────────────────────────────────────────────────
     api: null,
@@ -2100,6 +2102,7 @@ document.addEventListener("alpine:init", () => {
       if (getDaemonSettingsResponse.ok && getDaemonSettingsResponse.value?.DaemonSettings) {
         const settings = getDaemonSettingsResponse.value.DaemonSettings;
         this.serverSettingsPublicBase = settings.public_base_url || "";
+        this.serverMcpHttpsUrl = settings.mcp_https_url || "";
         this.serverSettingsEmail = settings.acme_email || "";
         this.serverSettingsRegistryDomain = settings.registry_domain || "";
         this.savedDaemonSettings = {

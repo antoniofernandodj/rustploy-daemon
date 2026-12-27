@@ -5,12 +5,16 @@ Requires=rustployd-fw.socket
 [Service]
 Type=simple
 # Root de propósito: é o único processo privilegiado do rustploy, com
-# superfície mínima (só allow/deny de portas TCP dentro da faixa
-# [external_ports] da config — ver crates/fw-helper/src/main.rs).
+# superfície mínima (allow/deny de portas TCP dentro da faixa [external_ports]
+# da config, e as regras fixas dos containers do Podman — ver
+# crates/daemon/src/bin/rustployd-fw.rs).
 ExecStart=/usr/libexec/rustployd-fw
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=rustployd-fw
+# RUSTPLOY_PODMAN_UFW=0 (quem gere o ufw à mão) tem de valer aqui também: o
+# daemon pede as regras dos containers de tempos em tempos.
+EnvironmentFile=-/etc/rustploy/environment
 
 # Hardening: nada de home, /tmp privado, sistema de arquivos só-leitura
 # (o ufw escreve em /etc/ufw e /run — liberados explicitamente).

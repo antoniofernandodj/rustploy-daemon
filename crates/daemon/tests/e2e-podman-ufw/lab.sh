@@ -51,6 +51,9 @@ regras() { ufw status numbered | grep -c "rustploy:"; }
 
 confere "P0 sem firewall (o laboratório funciona)"                       OK   OK   OK OK
 ufw --force reset >/dev/null 2>&1
+# A origem do bug: na instalação o ufw estava inativo e o auxiliar não fez nada; o ufw foi ativado depois.
+inativo=$(sh /helper apply)
+case "$inativo" in *inativo*) echo "PASS  P0b apply com o ufw inativo não faz nada" ;; *) echo "FAIL  P0b: $inativo"; FALHAS=$((FALHAS + 1)) ;; esac
 ufw default deny incoming >/dev/null; ufw default deny routed >/dev/null; ufw default allow outgoing >/dev/null
 ufw --force enable >/dev/null 2>&1 || { echo "FALHA: ufw enable"; exit 2; }
 confere "P1 ufw padrão, sem regras (o sintoma do servidor real)"          BLOQ BLOQ OK BLOQ
@@ -68,6 +71,15 @@ sh /helper apply >/dev/null
 confere "P5b apply conserta a ordem"                                       OK   OK   OK BLOQ
 a1=$(ufw status numbered | grep "rustploy:"); sh /helper apply >/dev/null; sh /helper apply >/dev/null; a2=$(ufw status numbered | grep "rustploy:")
 if [ "$a1" = "$a2" ]; then echo "PASS  P6 dois applies seguidos não mudam nenhuma regra ($(regras) regras)"; else echo "FAIL  P6 regras mudaram"; FALHAS=$((FALHAS + 1)); fi
+ultima=$(sh /helper apply)
+case "$ultima" in *"nada mudou"*) echo "PASS  P6b apply sem mudança diz 'nada mudou'" ;; *) echo "FAIL  P6b: $ultima"; FALHAS=$((FALHAS + 1)) ;; esac
+mkdir -p /tmp/redes && echo '{"name":"rp_net_x","subnets":[{"subnet": "10.77.3.0/24","gateway":"10.77.3.1"}]}' > /tmp/redes/rp_net_x.json
+RUSTPLOY_NETWORKS_DIR=/tmp/redes sh /helper apply >/dev/null
+if ufw status | grep "rustploy:" | grep -q "10.77.3.0/24"; then echo "PASS  P6c rede fora da faixa padrão, lida do arquivo do netavark"; else echo "FAIL  P6c rede 10.77.3.0/24 sem regra"; FALHAS=$((FALHAS + 1)); fi
+sh /helper remove >/dev/null
+RUSTPLOY_PODMAN_UFW=0 sh /helper apply >/dev/null
+if [ "$(regras)" = "0" ]; then echo "PASS  P6d RUSTPLOY_PODMAN_UFW=0 não cria regra"; else echo "FAIL  P6d criou regra desligado"; FALHAS=$((FALHAS + 1)); fi
+sh /helper apply >/dev/null
 sh /helper remove >/dev/null
 if [ "$(regras)" = "0" ]; then echo "PASS  P7 remove apaga todas as regras do rustploy"; else echo "FAIL  P7 sobraram $(regras) regras"; FALHAS=$((FALHAS + 1)); fi
 confere "P8 depois do remove: de volta ao sintoma"                        BLOQ BLOQ OK BLOQ

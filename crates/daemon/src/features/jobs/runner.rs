@@ -175,6 +175,7 @@ impl JobRunner {
         let project_net = crate::store::projects::network_name(&self.db, &job.project_id).await?;
         let network_name =
             networks::ensure_project_network(&self.docker.inner, &project_net).await?;
+        crate::features::ingress::firewall::sync_containers().await;
 
         // Base (projeto [+ serviço gatilho]) + overrides do próprio job, maior
         // precedência — ver deploy::env_resolve::resolve_job.

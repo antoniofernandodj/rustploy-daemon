@@ -1,6 +1,7 @@
 //! `Command::GetDaemonSettings`: e-mail ACME, domínio do registry e a URL
 //! pública derivada de `[api]`.
 
+use crate::platform::config::RustployConfig;
 use crate::protocol::Response as RpResponse;
 use crate::{bootstrap::state::AppState, store::daemon_settings};
 
@@ -22,5 +23,8 @@ pub async fn handle(state: AppState) -> RpResponse {
         public_base_url: state.public_base_url(),
         acme_email,
         registry_domain,
+        mcp_https_url: state
+            .api
+            .mcp_https_url(RustployConfig::global().ingress.https_port),
     }
 }

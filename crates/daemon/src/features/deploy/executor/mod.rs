@@ -171,6 +171,24 @@ impl DeployExecutor {
         self.log_step(deployment_id, service_id, &line).await;
     }
 
+    /// Podman com ufw: garante DNS e saída para os containers, com a rede do projeto já criada. Só
+    /// aparece no log do deploy quando algo mudou ou falhou. Falha nunca aborta o deploy.
+    pub(super) async fn ensure_container_rules(&self, deployment_id: &str, service_id: &str) {
+        use crate::features::ingress::firewall::{ContainerRules, sync_containers};
+        let line = match sync_containers().await {
+            ContainerRules::NotNeeded | ContainerRules::Unchanged => return,
+            ContainerRules::Applied => {
+                "--> Firewall: DNS e saída dos containers liberados (ufw)".to_string()
+            }
+            ContainerRules::Failed(e) => format!(
+                "--> Aviso: não conferi as regras do firewall para os containers: {e}. Se o serviço \
+                 não resolver nomes ou não alcançar a internet, rode no servidor: \
+                 sudo /usr/libexec/rustploy-podman-ufw apply"
+            ),
+        };
+        self.log_step(deployment_id, service_id, &line).await;
+    }
+
     /// Persiste uma linha de log de build no banco e a publica no event bus.
     pub(super) async fn log_step(&self, deployment_id: &str, service_id: &str, line: &str) {
         let ts = chrono::Utc::now();

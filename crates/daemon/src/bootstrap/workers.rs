@@ -46,6 +46,10 @@ pub fn spawn_standalone(
         });
     }
 
+    // Podman com ufw: DNS e saída dos containers, agora e de tempos em tempos (o ufw pode ser ativado
+    // depois de instalar o rustploy). No Docker não faz nada.
+    tokio::spawn(crate::features::ingress::firewall::sync_containers_loop());
+
     // Container log streaming task
     {
         let docker_inner = Arc::new(docker.inner.clone());

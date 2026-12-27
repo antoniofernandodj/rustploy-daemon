@@ -1,5 +1,6 @@
 //! Ingress: proxy reverso HTTP/HTTPS embutido, tabela de rotas e TLS/ACME.
 
+pub mod api_route;
 pub mod external_ports;
 pub mod firewall;
 pub mod port_suggestions;

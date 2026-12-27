@@ -42,7 +42,8 @@ async fn daemon(token: &str) -> (AppState, u16) {
         None,
         None,
     );
-    tokio::spawn(crate::api::http::run(state.clone(), config.api, None));
+    let auth = crate::api::http::build_auth(&config.api);
+    tokio::spawn(crate::api::http::run(state.clone(), config.api, auth, None));
     for _ in 0..50 {
         if tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await

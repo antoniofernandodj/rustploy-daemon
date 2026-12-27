@@ -67,6 +67,19 @@ pub async fn publish_registry_route(
     }
 }
 
+/// A API configurada numa porta do ingress: as duas disputam a porta e a que perde fica desligada, só
+/// com `Address already in use` no log. Diz o que mudar.
+fn api_port_conflict(config: &RustployConfig) -> Option<String> {
+    let port = config.api.port;
+    let taken = port == config.ingress.http_port || port == config.ingress.https_port;
+    (config.api.enabled && taken).then(|| {
+        format!(
+            "[api] port = {port} é uma porta do ingress: a API ou os sites vão ficar fora do ar. \
+             Use `port = 9797` em [api]"
+        )
+    })
+}
+
 /// Sobe o proxy de ingress, a API HTTP/JSON + SSE e o listener do registry.
 pub fn spawn(
     config: &'static RustployConfig,
@@ -75,6 +88,11 @@ pub fn spawn(
     tls: &Arc<TlsManager>,
     registry_storage: Option<Arc<RegistryStorage>>,
 ) {
+    let auth = api::http::build_auth(&config.api);
+    if let Some(problem) = api_port_conflict(config) {
+        tracing::error!("{problem}");
+    }
+
     // Ingress Proxy: roteamento de domínios e portas.
     // O listener HTTPS sobe sempre — certs chegam via ACME dinamicamente.
     {
@@ -82,8 +100,15 @@ pub fn spawn(
         let http_port = config.ingress.http_port;
         let https_port = config.ingress.https_port;
         let tls = tls.clone();
+        let mcp = api::http::mcp_route(state.clone(), &config.api, auth.clone());
+        if let Some(url) = config.api.mcp_https_url(https_port) {
+            info!(
+                url,
+                "MCP publicado também no ingress (desligar: [api] mcp_on_https = false)"
+            );
+        }
         tokio::spawn(async move {
-            ingress::proxy::start_proxy(routes, http_port, https_port, Some(tls)).await;
+            ingress::proxy::start_proxy(routes, http_port, https_port, Some(tls), mcp).await;
         });
     }
 
@@ -98,7 +123,7 @@ pub fn spawn(
         let api_cfg = config.api.clone();
         let tls2 = tls.clone();
         tokio::spawn(async move {
-            api::http::run(state2, api_cfg, Some(tls2)).await;
+            api::http::run(state2, api_cfg, auth, Some(tls2)).await;
         });
         // O token de conexão não vai para o log: ele contém o token, e o journal é lido por mais
         // gente do que o config.toml. Vai para o próprio config.toml, abaixo do `token` de `[api]`.
@@ -129,4 +154,19 @@ pub fn spawn(
     }
 
     // Todo listener roda em `tokio::spawn`, então `run` mantém o processo vivo com um pending.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_numa_porta_do_ingress_e_avisada_com_a_solucao() {
+        let mut config = RustployConfig::default();
+        assert_eq!(api_port_conflict(&config), None);
+        config.api.port = config.ingress.https_port;
+        assert!(api_port_conflict(&config).unwrap().contains("port = 9797"));
+        config.api.enabled = false;
+        assert_eq!(api_port_conflict(&config), None);
+    }
 }

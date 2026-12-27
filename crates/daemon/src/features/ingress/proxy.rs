@@ -6,6 +6,7 @@
 //! HTTP:  redireciona para HTTPS, exceto o path /.well-known/acme-challenge/* (ACME HTTP-01).
 
 use crate::features::ingress::{
+    api_route::ApiRoute,
     router::{CustomDecision, PortBackend, RouteHandle},
     tls::{ChallengeStore, TlsManager},
 };
@@ -37,11 +38,13 @@ fn disable_nagle(stream: &TcpStream) {
 /// - Sempre sobe listener HTTP em `http_port`.
 /// - Se `tls` for Some, sobe também listener HTTPS em `https_port` e
 ///   redireciona HTTP → HTTPS (preservando o path ACME para desafios).
+/// - `api`: o `/mcp` do domínio da API, atendido **só** no HTTPS (o token não pode passar em claro).
 pub async fn start_proxy(
     routes: RouteHandle,
     http_port: u16,
     https_port: u16,
     tls: Option<Arc<TlsManager>>,
+    api: Option<ApiRoute>,
 ) {
     // ── Listener HTTPS ────────────────────────────────────────────────────────
     if let Some(ref tls_mgr) = tls {
@@ -49,7 +52,7 @@ pub async fn start_proxy(
         let acceptor = tls_mgr.tls_acceptor();
         let https_addr: SocketAddr = format!("0.0.0.0:{https_port}").parse().unwrap();
         tokio::spawn(async move {
-            start_https_listener(routes_https, acceptor, https_addr).await;
+            start_https_listener(routes_https, acceptor, https_addr, api).await;
         });
     }
 
@@ -173,7 +176,7 @@ async fn handle_http(
     }
 
     // ── Proxy normal (sem TLS ativo) ──────────────────────────────────────────
-    handle(req, routes, false, client_ip).await
+    handle(req, routes, false, client_ip, None).await
 }
 
 // ─── HTTPS ────────────────────────────────────────────────────────────────────
@@ -182,6 +185,7 @@ async fn start_https_listener(
     routes: RouteHandle,
     acceptor: tokio_rustls::TlsAcceptor,
     addr: SocketAddr,
+    api: Option<ApiRoute>,
 ) {
     let listener = match TcpListener::bind(addr).await {
         Ok(l) => l,
@@ -206,9 +210,10 @@ async fn start_https_listener(
         disable_nagle(&stream);
         let routes = routes.clone();
         let acceptor = acceptor.clone();
+        let api = api.clone();
         tokio::spawn(async move {
             match acceptor.accept(stream).await {
-                Ok(tls) => serve_https_connection(tls, routes, peer.ip()).await,
+                Ok(tls) => serve_https_connection(tls, routes, api, peer).await,
                 Err(e) => debug!(error = %e, "TLS handshake failed"),
             }
         });
@@ -218,7 +223,8 @@ async fn start_https_listener(
 async fn serve_https_connection(
     stream: tokio_rustls::server::TlsStream<TcpStream>,
     routes: RouteHandle,
-    client_ip: IpAddr,
+    api: Option<ApiRoute>,
+    peer: SocketAddr,
 ) {
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -226,7 +232,8 @@ async fn serve_https_connection(
     let io = TokioIo::new(stream);
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
-        async move { handle(req, routes, false, client_ip).await }
+        let api = api.clone();
+        async move { handle(req, routes, false, peer.ip(), api.map(|api| (api, peer))).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -242,6 +249,7 @@ async fn handle(
     routes: RouteHandle,
     is_tls: bool, // <--- Adicione este parâmetro
     client_ip: IpAddr,
+    api: Option<(ApiRoute, SocketAddr)>,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
     let host = req
         .headers()
@@ -312,6 +320,14 @@ async fn handle(
     };
 
     let Some(backend_addr) = backend else {
+        // Por último, de propósito: quem tem um serviço no domínio da API continua com ele.
+        if let Some((api, peer)) = api
+            && !routes.load().routes.contains_key(&host)
+            && api.matches(&host, req.uri().path())
+        {
+            let resp = api.respond(req, peer).await;
+            return Ok(resp.map(|body| body.map_err(|never| match never {}).boxed()));
+        }
         warn!(host, "no route");
         return Ok(status_response(StatusCode::NOT_FOUND));
     };
@@ -706,7 +722,7 @@ mod concurrency_tests {
             .local_addr()
             .unwrap()
             .port();
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
         get(port).await; // espera o listener subir
 
         let start = Instant::now();
@@ -836,7 +852,7 @@ mod small_write_latency_tests {
         let port = free_port().await;
         let ingress = IngressController::new();
         ingress.upsert_route("app.teste.local", vec![backend], "svc");
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
         let slow = slow_rounds(port).await;
         assert!(
             slow < ROUNDS / 4,
@@ -906,7 +922,7 @@ mod client_ip_tests {
             .local_addr()
             .unwrap()
             .port();
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None));
+        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
 
         let mut stream = connect_from("127.0.0.2", port).await;
         stream

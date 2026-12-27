@@ -239,8 +239,17 @@ pub struct ApiConfig {
     /// para uso local ou atrás de um proxy externo.
     #[serde(default)]
     pub domain: Option<String>,
+    /// Publica o `/mcp` também em `https://<domain>/mcp`, na porta HTTPS do ingress: os conectores do
+    /// claude.ai (web e celular) só aceitam a 443. Padrão `true`, mas só vale com `domain`, `token` e
+    /// `bind_address` público ([`ApiConfig::mcp_https_domain`]). `false` = só na porta da API.
+    #[serde(default = "default_mcp_on_https")]
+    pub mcp_on_https: bool,
     #[serde(default = "default_api_max_connections")]
     pub max_connections: usize,
+}
+
+fn default_mcp_on_https() -> bool {
+    true
 }
 
 fn default_api_enabled() -> bool {
@@ -266,6 +275,7 @@ impl Default for ApiConfig {
             master_token: None,
             visitor_level: None,
             domain: None,
+            mcp_on_https: default_mcp_on_https(),
             max_connections: default_api_max_connections(),
         }
     }
@@ -278,6 +288,28 @@ impl ApiConfig {
             Ok(ip) => !ip.is_loopback(),
             Err(_) => self.bind_address != "localhost",
         }
+    }
+
+    /// O domínio em que o ingress publica o `/mcp`, ou `None` se alguma condição falta: API ligada,
+    /// exposta (não só loopback), com token e com domínio, e a opção não desligada.
+    pub fn mcp_https_domain(&self) -> Option<&str> {
+        let has_token = self.token.as_deref().is_some_and(|t| !t.trim().is_empty());
+        if !(self.enabled && self.mcp_on_https && self.is_public_bind() && has_token) {
+            return None;
+        }
+        self.domain
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+    }
+
+    /// O endereço do MCP pelo ingress, para mostrar nas telas.
+    pub fn mcp_https_url(&self, https_port: u16) -> Option<String> {
+        let domain = self.mcp_https_domain()?;
+        Some(match https_port {
+            443 => format!("https://{domain}/mcp"),
+            port => format!("https://{domain}:{port}/mcp"),
+        })
     }
 
     /// URL pública desta API, sem barra final — a base das URLs de webhook

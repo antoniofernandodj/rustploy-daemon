@@ -21,6 +21,7 @@ impl DeployExecutor {
             network = %net,
             "step[Pending]: rede pronta"
         );
+        self.ensure_container_rules(&dep.id, &svc.id).await;
         Ok(DeployState::PreDeployCheck)
     }
 

@@ -439,6 +439,8 @@ pub fn spawn_boot(ctx: DeployContext) {
         if candidates.is_empty() {
             return;
         }
+        // Antes de subir qualquer um: sem DNS, um serviço que procura o banco cai na partida.
+        crate::features::ingress::firewall::sync_containers().await;
         let all = crate::store::services::list_all(&ctx.db)
             .await
             .unwrap_or_default();

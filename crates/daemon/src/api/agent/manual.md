@@ -47,6 +47,10 @@ um agente (Claude Code)" → Copiar já dá esse comando com o token resolvido.
 As ferramentas aparecem com descrição e esquema. Este manual é também as
 `instructions` do handshake e o recurso `rustploy://manual`.
 
+Claude no celular ou na web (conector do claude.ai, que só aceita a 443): use `https://DOMINIO_DA_API/mcp`, sem a
+porta, com login por chave de API enviada como `Authorization: Bearer`. O `GetDaemonSettings` devolve o endereço em
+`mcp_https_url`; `null` = não publicado (falta `domain`, `token` ou bind público em `[api]`, ou `mcp_on_https = false`).
+
 ### 2b. JSON-RPC à mão (se você só tem `curl`)
 
 O MCP é só JSON-RPC 2.0 num POST — dá para chamar sem cliente MCP nenhum:

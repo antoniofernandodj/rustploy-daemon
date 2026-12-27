@@ -88,6 +88,11 @@ pub enum Response {
         public_base_url: String,
         acme_email: Option<String>,
         registry_domain: Option<String>,
+        /// `https://<domínio da API>/mcp`: o endereço para os conectores do claude.ai (web e celular),
+        /// que só aceitam a 443. `None` = não publicado (falta domínio, token ou exposição, ou está
+        /// desligado em `[api] mcp_on_https`).
+        #[serde(default)]
+        mcp_https_url: Option<String>,
     },
     SecretNames(Vec<String>),
     /// Resposta de `Command::SecretGenerate`: **nunca** o valor. `created: false` = já existia e foi

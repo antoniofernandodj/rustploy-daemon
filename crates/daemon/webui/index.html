@@ -2581,6 +2581,29 @@
                   </row>
                 </column>
               </column>
+
+              <column class="form-panel form-panel--grouped">
+                <column class="form-panel__head">
+                  <text class="u-label-cap" x-t>CLAUDE NO CELULAR E NA WEB</text>
+                  <text class="u-muted" x-t>Em claude.ai → Configurações → Conectores, adicione um conector personalizado com a URL abaixo. Método de login: Chave de API. Enviar como: Authorization: Bearer. Ele passa a aparecer no app do Claude no celular, com a mesma conta.</text>
+                </column>
+                <text class="u-muted" x-show="!store.serverMcpHttpsUrl" x-t>Indisponível neste servidor: o conector só aceita a porta 443. Na config do daemon, [api] precisa de domain, token e um bind_address público, e mcp_on_https não pode ser false. Depois, reinicie o daemon.</text>
+                <column class="field" x-show="store.serverMcpHttpsUrl">
+                  <text class="u-label-cap" x-t>URL DO CONECTOR</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value" x-text="store.serverMcpHttpsUrl"></text>
+                    <button class="btn btn--copy" type="button" @click="store.copyText(store.serverMcpHttpsUrl, 'URL')" x-t>Copiar</button>
+                  </row>
+                </column>
+                <column class="field" x-show="store.serverMcpHttpsUrl">
+                  <text class="u-label-cap" x-t>TOKEN DA API</text>
+                  <row class="copy-row">
+                    <text class="copy-row__value">••••••••</text>
+                    <button class="btn btn--copy" type="button" @click="store.copyText(store.api.token, 'token')" x-t>Copiar</button>
+                  </row>
+                  <text class="u-muted" x-t>Não é o token de conexão. Dá controle do servidor: não cole em lugar público.</text>
+                </column>
+              </column>
               </column>
             </column>
 

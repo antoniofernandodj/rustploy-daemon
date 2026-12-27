@@ -24,6 +24,8 @@
 //! - `GET /api/health` — liveness probe (`ok`).
 
 pub mod dashboard;
+#[cfg(test)]
+mod mcp_route_tests;
 pub mod public_routes;
 pub mod snapshot;
 
@@ -46,20 +48,16 @@ use super::web_ui;
 use crate::api::dispatch::dispatch;
 use crate::bootstrap::state::AppState;
 use crate::features::ingress::TlsManager;
+use crate::features::ingress::api_route::ApiRoute;
 
 /// Unified response body: both the buffered (`Full`) replies and the streaming
 /// (`StreamBody`) SSE body box to this, so a single `service_fn` can return
 /// either. Error is `Infallible` since neither body ever fails to produce data.
 type ApiBody = BoxBody<Bytes, Infallible>;
 
-/// Starts the API listener. Returns on bind failure; otherwise loops forever.
-/// Intended to be `tokio::spawn`ed from `main`.
-///
-/// When `cfg.domain` is set (non-empty), the listener terminates TLS **on this
-/// same port** using a Let's Encrypt certificate provisioned through `tls`
-/// (auto-renewed by the ingress' ACME loop). Otherwise it serves plain HTTP,
-/// as before. The port is always taken from `cfg.port` (config.toml `[api].port`).
-pub async fn run(state: AppState, cfg: ApiConfig, tls: Option<Arc<TlsManager>>) {
+/// Quem pode chamar a API, a partir de `[api]`. Uma instância só, usada pela porta da API e pelo
+/// `/mcp` do ingress ([`mcp_route`]).
+pub fn build_auth(cfg: &ApiConfig) -> Arc<Auth> {
     // Trim: um token vindo de `EnvironmentFile` ou de um TOML copiado à mão
     // chega com frequência com espaço/`\n` em volta. O header HTTP já perde
     // esses bytes na borda (OWS), então SEM o trim aqui o cliente manda o token
@@ -81,8 +79,55 @@ pub async fn run(state: AppState, cfg: ApiConfig, tls: Option<Arc<TlsManager>>) 
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
 
+    let master = cfg
+        .master_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    if master.is_some() && token.is_none() {
+        warn!("API: master_token sem token configurado — ignorado (sem token a API está aberta)");
+    }
+    let visitor_level = match cfg.visitor_level.as_deref().map(str::trim) {
+        None | Some("") => Level::Operator,
+        Some(v) => Level::parse(v).unwrap_or_else(|| {
+            warn!(valor = v, "API: [api].visitor_level inválido (use observer, operator ou admin) — usando operator");
+            Level::Operator
+        }),
+    };
+    Arc::new(Auth {
+        master: master.filter(|_| token.is_some()),
+        token,
+        visitor_level,
+    })
+}
+
+/// O `/mcp` para o ingress publicar na porta HTTPS (`None` = não publicar; ver
+/// [`ApiConfig::mcp_https_domain`]). Passa pelo mesmo [`handle`] da porta da API: mesmo token, mesmos
+/// limites da chave de visitante, mesmos avisos no log.
+pub fn mcp_route(state: AppState, cfg: &ApiConfig, auth: Arc<Auth>) -> Option<ApiRoute> {
+    let domain = cfg.mcp_https_domain()?;
+    Some(ApiRoute::new(domain, move |req, peer| {
+        let (state, auth) = (state.clone(), auth.clone());
+        async move {
+            match handle(req, state, auth, peer).await {
+                Ok(resp) => resp,
+                Err(never) => match never {},
+            }
+        }
+    }))
+}
+
+/// Starts the API listener. Returns on bind failure; otherwise loops forever.
+/// Intended to be `tokio::spawn`ed from `main`.
+///
+/// When `cfg.domain` is set (non-empty), the listener terminates TLS **on this
+/// same port** using a Let's Encrypt certificate provisioned through `tls`
+/// (auto-renewed by the ingress' ACME loop). Otherwise it serves plain HTTP,
+/// as before. The port is always taken from `cfg.port` (config.toml `[api].port`).
+pub async fn run(state: AppState, cfg: ApiConfig, auth: Arc<Auth>, tls: Option<Arc<TlsManager>>) {
     // Safety guard: refuse a non-loopback bind without a token.
-    if cfg.is_public_bind() && token.is_none() {
+    if cfg.is_public_bind() && auth.token.is_none() {
         warn!(
             bind = %cfg.bind_address,
             "API: bind não-loopback sem token configurado — listener NÃO iniciado. \
@@ -131,27 +176,6 @@ pub async fn run(state: AppState, cfg: ApiConfig, tls: Option<Arc<TlsManager>>) 
             None => None,
         };
 
-    let master = cfg
-        .master_token
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-    if master.is_some() && token.is_none() {
-        warn!("API: master_token sem token configurado — ignorado (sem token a API está aberta)");
-    }
-    let visitor_level = match cfg.visitor_level.as_deref().map(str::trim) {
-        None | Some("") => Level::Operator,
-        Some(v) => Level::parse(v).unwrap_or_else(|| {
-            warn!(valor = v, "API: [api].visitor_level inválido (use observer, operator ou admin) — usando operator");
-            Level::Operator
-        }),
-    };
-    let auth = Arc::new(Auth {
-        master: master.filter(|_| token.is_some()),
-        token,
-        visitor_level,
-    });
     info!(
         addr = %addr,
         auth = auth.token.is_some(),
