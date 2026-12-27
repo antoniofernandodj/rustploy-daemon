@@ -7,6 +7,7 @@
 
 use crate::features::ingress::{
     api_route::ApiRoute,
+    honeypot::Honeypot,
     router::{CustomDecision, PortBackend, RouteHandle},
     tls::{ChallengeStore, TlsManager},
 };
@@ -39,20 +40,23 @@ fn disable_nagle(stream: &TcpStream) {
 /// - Se `tls` for Some, sobe também listener HTTPS em `https_port` e
 ///   redireciona HTTP → HTTPS (preservando o path ACME para desafios).
 /// - `api`: o `/mcp` do domínio da API, atendido **só** no HTTPS (o token não pode passar em claro).
+/// - `honeypot`: a armadilha para quem varre os sites, se ligada.
 pub async fn start_proxy(
     routes: RouteHandle,
     http_port: u16,
     https_port: u16,
     tls: Option<Arc<TlsManager>>,
     api: Option<ApiRoute>,
+    honeypot: Option<Arc<Honeypot>>,
 ) {
     // ── Listener HTTPS ────────────────────────────────────────────────────────
     if let Some(ref tls_mgr) = tls {
         let routes_https = routes.clone();
         let acceptor = tls_mgr.tls_acceptor();
+        let honeypot = honeypot.clone();
         let https_addr: SocketAddr = format!("0.0.0.0:{https_port}").parse().unwrap();
         tokio::spawn(async move {
-            start_https_listener(routes_https, acceptor, https_addr, api).await;
+            start_https_listener(routes_https, acceptor, https_addr, api, honeypot).await;
         });
     }
 
@@ -90,6 +94,7 @@ pub async fn start_proxy(
             challenges,
             redirect_https,
             peer.ip(),
+            honeypot.clone(),
         ));
     }
 }
@@ -102,6 +107,7 @@ async fn serve_http_connection(
     challenges: Option<ChallengeStore>,
     redirect_https: bool,
     client_ip: IpAddr,
+    honeypot: Option<Arc<Honeypot>>,
 ) {
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -110,7 +116,8 @@ async fn serve_http_connection(
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
         let challenges = challenges.clone();
-        async move { handle_http(req, routes, challenges, redirect_https, client_ip).await }
+        let honeypot = honeypot.clone();
+        async move { handle_http(req, routes, challenges, redirect_https, client_ip, honeypot).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -125,6 +132,7 @@ async fn handle_http(
     challenges: Option<ChallengeStore>,
     redirect_https: bool,
     client_ip: IpAddr,
+    honeypot: Option<Arc<Honeypot>>,
 ) -> Result<Response<ProxyBody>, std::convert::Infallible> {
     let path = req.uri().path().to_string();
 
@@ -156,7 +164,16 @@ async fn handle_http(
         .custom
         .get(&host)
         .is_some_and(|route| !route.tls);
-    if redirect_https && !plain_http_route {
+    // Varredura pelo IP ou por um nome sem site: não há certificado para onde mandar o robô.
+    let trapped_scan = honeypot.as_ref().is_some_and(|honeypot| {
+        let table = routes.load();
+        !table.custom.contains_key(&host)
+            && !table.routes.contains_key(&host)
+            && honeypot
+                .visit(&req, client_ip, false)
+                .is_some_and(|visit| visit.is_target())
+    });
+    if redirect_https && !plain_http_route && !trapped_scan {
         let host = req
             .headers()
             .get("host")
@@ -176,7 +193,8 @@ async fn handle_http(
     }
 
     // ── Proxy normal (sem TLS ativo) ──────────────────────────────────────────
-    handle(req, routes, false, client_ip, None).await
+    let trap = honeypot.map(|honeypot| (honeypot, false));
+    handle(req, routes, false, client_ip, None, trap).await
 }
 
 // ─── HTTPS ────────────────────────────────────────────────────────────────────
@@ -186,6 +204,7 @@ async fn start_https_listener(
     acceptor: tokio_rustls::TlsAcceptor,
     addr: SocketAddr,
     api: Option<ApiRoute>,
+    honeypot: Option<Arc<Honeypot>>,
 ) {
     let listener = match TcpListener::bind(addr).await {
         Ok(l) => l,
@@ -211,9 +230,10 @@ async fn start_https_listener(
         let routes = routes.clone();
         let acceptor = acceptor.clone();
         let api = api.clone();
+        let honeypot = honeypot.clone();
         tokio::spawn(async move {
             match acceptor.accept(stream).await {
-                Ok(tls) => serve_https_connection(tls, routes, api, peer).await,
+                Ok(tls) => serve_https_connection(tls, routes, api, peer, honeypot).await,
                 Err(e) => debug!(error = %e, "TLS handshake failed"),
             }
         });
@@ -225,6 +245,7 @@ async fn serve_https_connection(
     routes: RouteHandle,
     api: Option<ApiRoute>,
     peer: SocketAddr,
+    honeypot: Option<Arc<Honeypot>>,
 ) {
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
@@ -232,8 +253,9 @@ async fn serve_https_connection(
     let io = TokioIo::new(stream);
     let svc = service_fn(move |req: Request<Incoming>| {
         let routes = routes.clone();
-        let api = api.clone();
-        async move { handle(req, routes, false, peer.ip(), api.map(|api| (api, peer))).await }
+        let api = api.clone().map(|api| (api, peer));
+        let trap = honeypot.clone().map(|honeypot| (honeypot, true));
+        async move { handle(req, routes, false, peer.ip(), api, trap).await }
     });
 
     let connection = http1::Builder::new().serve_connection(io, svc);
@@ -244,7 +266,28 @@ async fn serve_https_connection(
 
 // ─── Proxy core (HTTP e HTTPS) ────────────────────────────────────────────────
 
+/// Passa a requisição pela armadilha (se ligada), antes e depois do roteamento. `trap`: a armadilha e se
+/// a conexão é HTTPS, para montar o endereço da isca.
 async fn handle(
+    req: Request<Incoming>,
+    routes: RouteHandle,
+    is_tls: bool,
+    client_ip: IpAddr,
+    api: Option<(ApiRoute, SocketAddr)>,
+    trap: Option<(Arc<Honeypot>, bool)>,
+) -> Result<Response<ProxyBody>, std::convert::Infallible> {
+    let visit = trap.and_then(|(honeypot, https)| honeypot.visit(&req, client_ip, https));
+    let Some(visit) = visit else {
+        return route(req, routes, is_tls, client_ip, api).await;
+    };
+    if let Some(resp) = visit.answer() {
+        return Ok(resp.map(|body| body.map_err(|never| match never {}).boxed()));
+    }
+    let resp = route(req, routes, is_tls, client_ip, api).await?;
+    Ok(visit.review(resp).await)
+}
+
+async fn route(
     req: Request<Incoming>,
     routes: RouteHandle,
     is_tls: bool, // <--- Adicione este parâmetro
@@ -722,7 +765,14 @@ mod concurrency_tests {
             .local_addr()
             .unwrap()
             .port();
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
+        tokio::spawn(start_proxy(
+            ingress.table_handle(),
+            port,
+            0,
+            None,
+            None,
+            None,
+        ));
         get(port).await; // espera o listener subir
 
         let start = Instant::now();
@@ -852,7 +902,14 @@ mod small_write_latency_tests {
         let port = free_port().await;
         let ingress = IngressController::new();
         ingress.upsert_route("app.teste.local", vec![backend], "svc");
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
+        tokio::spawn(start_proxy(
+            ingress.table_handle(),
+            port,
+            0,
+            None,
+            None,
+            None,
+        ));
         let slow = slow_rounds(port).await;
         assert!(
             slow < ROUNDS / 4,
@@ -922,7 +979,14 @@ mod client_ip_tests {
             .local_addr()
             .unwrap()
             .port();
-        tokio::spawn(start_proxy(ingress.table_handle(), port, 0, None, None));
+        tokio::spawn(start_proxy(
+            ingress.table_handle(),
+            port,
+            0,
+            None,
+            None,
+            None,
+        ));
 
         let mut stream = connect_from("127.0.0.2", port).await;
         stream

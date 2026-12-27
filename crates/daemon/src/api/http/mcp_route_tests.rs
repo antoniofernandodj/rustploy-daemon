@@ -63,6 +63,7 @@ async fn server(change: impl FnOnce(&mut ApiConfig)) -> Server {
         https_port,
         Some(tls),
         route,
+        None,
     ));
     for port in [http_port, https_port] {
         for _ in 0..100 {
@@ -256,6 +257,7 @@ async fn a_api_recebe_o_endereco_do_cliente() {
         port,
         Some(tls),
         Some(route),
+        None,
     ));
     let client = reqwest::Client::builder()
         .danger_accept_invalid_certs(true)

@@ -104,8 +104,13 @@ pub fn spawn(
         if let Some(url) = config.api.mcp_https_url(https_port) {
             info!(url, "MCP publicado também no ingress ([api] mcp_on_https)");
         }
+        let honeypot = ingress::honeypot::Honeypot::from_config(&config.honeypot);
+        if honeypot.is_some() {
+            info!("honeypot ligado no ingress ([honeypot] enabled)");
+        }
         tokio::spawn(async move {
-            ingress::proxy::start_proxy(routes, http_port, https_port, Some(tls), mcp).await;
+            ingress::proxy::start_proxy(routes, http_port, https_port, Some(tls), mcp, honeypot)
+                .await;
         });
     }
 

@@ -3,6 +3,7 @@
 pub mod api_route;
 pub mod external_ports;
 pub mod firewall;
+pub mod honeypot;
 pub mod port_suggestions;
 pub mod proxy;
 pub mod router;

@@ -62,6 +62,20 @@ pub struct RustployConfig {
     pub state_git: StateGitConfig,
     #[serde(default)]
     pub logs: LogsConfig,
+    #[serde(default)]
+    pub honeypot: HoneypotConfig,
+}
+
+/// `[honeypot]`: armadilha no ingress para robôs e agentes de IA que varrem os sites atrás de credenciais
+/// (`features::ingress::honeypot`). Sem a seção fica **desligada**: atualizar um servidor não pode mudar o
+/// que os sites dele respondem.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HoneypotConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Domínios em que a armadilha não atua.
+    #[serde(default)]
+    pub exclude_domains: Vec<String>,
 }
 
 /// `[logs]`: persistência do log de runtime dos containers (`platform::log_store`). Plano:
@@ -483,6 +497,7 @@ impl Default for RustployConfig {
             update: UpdateConfig::default(),
             state_git: StateGitConfig::default(),
             logs: LogsConfig::default(),
+            honeypot: HoneypotConfig::default(),
         }
     }
 }
