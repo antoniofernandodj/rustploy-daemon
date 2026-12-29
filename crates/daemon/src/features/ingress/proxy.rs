@@ -18,6 +18,7 @@ use hyper_util::rt::TokioIo;
 use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
+    time::Duration,
 };
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, info, warn};
@@ -31,6 +32,35 @@ type ProxyBody = BoxBody<Bytes, hyper::Error>;
 fn disable_nagle(stream: &TcpStream) {
     if let Err(e) = stream.set_nodelay(true) {
         debug!(error = %e, "TCP_NODELAY não ligou");
+    }
+}
+
+/// De quanto em quanto tempo tentar de novo uma porta ocupada.
+const BIND_RETRY: Duration = Duration::from_secs(2);
+
+/// Abre a porta do ingress e, se ela estiver ocupada, tenta de novo até conseguir: desistir deixaria
+/// todos os sites fora do ar até alguém reiniciar o serviço. `None` = o daemon está encerrando.
+async fn bind_when_free(addr: SocketAddr, protocol: &str) -> Option<TcpListener> {
+    let mut failed = false;
+    loop {
+        match TcpListener::bind(addr).await {
+            Ok(listener) => {
+                if failed {
+                    info!(%addr, protocol, "ingress port is free again");
+                }
+                return Some(listener);
+            }
+            // Só na primeira vez: repetir a cada tentativa encheria o log.
+            Err(e) if !failed => {
+                warn!(error = %e, %addr, protocol, "failed to bind ingress port, retrying until it is free");
+                failed = true;
+            }
+            Err(_) => {}
+        }
+        tokio::select! {
+            () = tokio::time::sleep(BIND_RETRY) => {}
+            () = crate::platform::shutdown::global().requested() => return None,
+        }
     }
 }
 
@@ -62,12 +92,8 @@ pub async fn start_proxy(
 
     // ── Listener HTTP ─────────────────────────────────────────────────────────
     let addr: SocketAddr = format!("0.0.0.0:{http_port}").parse().unwrap();
-    let listener = match TcpListener::bind(addr).await {
-        Ok(l) => l,
-        Err(e) => {
-            warn!(error = %e, port = http_port, "failed to bind HTTP ingress port");
-            return;
-        }
+    let Some(listener) = bind_when_free(addr, "HTTP").await else {
+        return;
     };
     info!(port = http_port, "HTTP ingress proxy listening");
 
@@ -205,12 +231,8 @@ async fn start_https_listener(
     api: Option<ApiRoute>,
     honeypot: Option<Arc<Honeypot>>,
 ) {
-    let listener = match TcpListener::bind(addr).await {
-        Ok(l) => l,
-        Err(e) => {
-            warn!(error = %e, %addr, "failed to bind HTTPS ingress port");
-            return;
-        }
+    let Some(listener) = bind_when_free(addr, "HTTPS").await else {
+        return;
     };
     info!(%addr, "HTTPS ingress proxy listening");
 
@@ -698,6 +720,51 @@ mod port_tls_tests {
             tls_roundtrip(port, &root, API_DOMAIN).await.unwrap(),
             "eco:ping"
         );
+    }
+}
+
+#[cfg(test)]
+mod busy_port_tests {
+    //! As portas 80 e 443 podem estar ocupadas quando o daemon sobe (outro servidor web, um processo que
+    //! ainda está saindo). O ingress tem de assumi-las assim que ficarem livres.
+    use super::*;
+    use crate::features::ingress::IngressController;
+
+    /// O status de `GET /` numa porta, ou `None` se ninguém atende nela.
+    async fn status(port: u16) -> Option<String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let request = b"GET / HTTP/1.1\r\nHost: x.teste.local\r\nConnection: close\r\n\r\n";
+        stream.write_all(request).await.ok()?;
+        let mut text = String::new();
+        stream.read_to_string(&mut text).await.ok()?;
+        text.split(' ').nth(1).map(str::to_string)
+    }
+
+    #[tokio::test]
+    async fn ingress_takes_a_busy_port_once_it_is_free() {
+        let busy = TcpListener::bind("0.0.0.0:0").await.unwrap();
+        let port = busy.local_addr().unwrap().port();
+        let routes = IngressController::new().table_handle();
+        let proxy = tokio::spawn(start_proxy(routes, port, 0, None, None, None));
+
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!proxy.is_finished(), "desistiu da porta ocupada");
+
+        drop(busy);
+        let answer = tokio::time::timeout(BIND_RETRY * 5, async {
+            loop {
+                if let Some(status) = status(port).await {
+                    return status;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+        assert!(
+            answer.await.is_ok(),
+            "a porta ficou livre e ninguém a assumiu"
+        );
+        proxy.abort();
     }
 }
 
