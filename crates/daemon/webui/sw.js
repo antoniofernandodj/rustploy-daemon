@@ -13,6 +13,7 @@ const APP_SHELL = [
   "/app.css",
   "/app.js",
   "/format.js",
+  "/command_line.js",
   "/env_rows.js",
   "/directives.js",
   "/i18n.js",

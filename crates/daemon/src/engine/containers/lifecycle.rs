@@ -110,6 +110,17 @@ fn endpoint_with_alias(alias: &str, ipv4: Option<String>, mac: Option<String>) -
     }
 }
 
+/// O `CMD` do container: o programa e os argumentos do spec, cada um como uma parte. `None` = o da imagem.
+fn container_command(run_command: Option<&str>, run_args: &[String]) -> Option<Vec<String>> {
+    let parts: Vec<String> = run_command
+        .filter(|command| !command.trim().is_empty())
+        .map(str::to_string)
+        .into_iter()
+        .chain(run_args.iter().cloned())
+        .collect();
+    (!parts.is_empty()).then_some(parts)
+}
+
 /// Cria o container de staging de uma réplica já na rede do projeto
 /// (`network_mode` e `NetworkingConfig`, como o `docker run --network`), com
 /// labels, env, volumes e limites do spec.
@@ -248,17 +259,7 @@ pub async fn create_staging(
         ..Default::default()
     };
 
-    let cmd = if spec.run_command.is_some() || !spec.run_args.is_empty() {
-        let mut parts: Vec<String> = spec
-            .run_command
-            .as_deref()
-            .map(|c| vec![c.to_string()])
-            .unwrap_or_default();
-        parts.extend(spec.run_args.iter().cloned());
-        Some(parts)
-    } else {
-        None
-    };
+    let cmd = container_command(spec.run_command.as_deref(), &spec.run_args);
 
     // Replica o comportamento de `docker run --network <rede>`:
     // a CLI envia TANTO network_mode no HostConfig COMO o endpoint em NetworkingConfig.
@@ -442,6 +443,18 @@ pub async fn remove(docker: &Docker, container_id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comando_leva_os_argumentos_separados_e_vazio_e_o_da_imagem() {
+        let args = ["--log=debug".to_string()];
+        assert_eq!(
+            container_command(Some("/app/worker"), &args),
+            Some(vec!["/app/worker".to_string(), "--log=debug".to_string()])
+        );
+        assert_eq!(container_command(None, &args), Some(args.to_vec()));
+        assert_eq!(container_command(None, &[]), None);
+        assert_eq!(container_command(Some(""), &[]), None);
+    }
 
     #[test]
     fn endpoint_leva_o_alias_o_ip_e_o_mac_fixos_quando_ha() {

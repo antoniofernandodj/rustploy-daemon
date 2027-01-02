@@ -10,6 +10,14 @@ pub async fn handle(state: ServicesContext, id: String, mut spec: ServiceSpec) -
     if let Some(reason) = crate::platform::env_validation::validate(&spec.env_vars) {
         return RpResponse::err("InvalidInput", reason);
     }
+    // `""` é como o app desktop apaga o comando (o JSON dele não tem `null`): vale o da imagem.
+    if spec
+        .run_command
+        .as_deref()
+        .is_some_and(|command| command.trim().is_empty())
+    {
+        spec.run_command = None;
+    }
     if let Err(resp) =
         crate::features::services::check_depends_on(&state.db, &spec, Some(&id)).await
     {

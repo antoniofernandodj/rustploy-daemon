@@ -35,6 +35,7 @@ import {
 } from "../format.js";
 import { t } from "../i18n.js";
 import { envRowEditor } from "../env_rows.js";
+import { specCommandLine, splitCommandLine } from "../command_line.js";
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("serviceDetail", () => ({
@@ -1661,7 +1662,7 @@ document.addEventListener("alpine:init", () => {
       const spec = this.svc?.spec;
       if (!spec) return;
       this.advancedReplicas = String(spec.replicas || 1);
-      this.advancedRunCommand = spec.run_command || "";
+      this.advancedRunCommand = specCommandLine(spec);
       this.advancedAutostart = spec.autostart !== false;
       this.advancedRegistryAutoDeploy = spec.registry_auto_deploy === true;
       this.advancedDependencyAddId = "";
@@ -1671,18 +1672,23 @@ document.addEventListener("alpine:init", () => {
       this.store.warmTargetsLoad();
     },
 
-    get runArgsText() {
-      const args = this.svc?.spec?.run_args || [];
-      return args.length ? args.join(" ") : "(nenhum)";
-    },
-
     async saveAdvanced() {
       const spec = JSON.parse(JSON.stringify(this.svc.spec));
       let replicas = Number(this.advancedReplicas) || 1;
       if (replicas < 1) replicas = 1;
       spec.replicas = Math.floor(replicas);
       const runCommand = this.advancedRunCommand.trim();
-      spec.run_command = runCommand || null;
+      // A linha intocada não regrava nada.
+      if (runCommand !== specCommandLine(spec)) {
+        const parts = splitCommandLine(runCommand);
+        if (!parts) {
+          this.store.toastError(t("aspas abertas e não fechadas no comando"));
+          return;
+        }
+        const [program, ...args] = parts;
+        spec.run_command = program || null;
+        spec.run_args = args;
+      }
       spec.autostart = this.advancedAutostart;
       spec.registry_auto_deploy = this.advancedRegistryAutoDeploy;
       await this.store.saveServiceSpec(spec, t("advanced salvo"));

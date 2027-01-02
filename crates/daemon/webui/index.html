@@ -6005,7 +6005,7 @@
                 <input class="field__input field__spin" type="number" min="1" max="20" x-model="advancedReplicas" placeholder="1" />
                 <text class="u-label-cap">RUN COMMAND</text>
                 <input class="field__input" type="text" x-model="advancedRunCommand" placeholder="(padrão da imagem)" x-t:placeholder />
-                <text class="u-muted" x-text="$t('Run args atuais: ') + runArgsText"></text>
+                <text class="u-muted" x-t>Uma linha, como no terminal: o programa e os argumentos (/app/worker --log=debug). Use aspas num argumento com espaços. Não passa por um shell: $VAR, &amp;&amp; e | são texto comum. Vale no próximo deploy.</text>
 
                 <label class="toggle"><input type="checkbox" x-model="advancedAutostart" /><span class="toggle__track"></span><span x-t>Religar quando o daemon subir</span></label>
                 <text class="u-muted" x-t>Ligado, o daemon traz este serviço de volta depois de um reinício (só se ele estava rodando). Serviço parado à mão continua parado.</text>

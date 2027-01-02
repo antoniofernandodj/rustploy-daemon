@@ -3771,6 +3771,71 @@ async fn links_section_lists_options_saves_and_confirms() {
     assert_eq!(consumers, r#"["svc_worker"]"#);
 }
 
+/// O campo RUN COMMAND é uma linha com argumentos: mostra `run_command` + `run_args`, separa ao salvar e
+/// recusa aspas sem fechar. Os casos de separação são os de `tests/lib/command_line.test.luau` da GUI.
+#[tokio::test(flavor = "multi_thread")]
+async fn run_command_accepts_arguments() {
+    let addr = spawn_static_server().await;
+    let (browser, _handler) = launch().await;
+    let page = open_page(&browser, addr).await;
+    seed_connected(&page).await;
+
+    let split = eval_str(
+        &page,
+        r#"(async () => {
+            const { splitCommandLine, joinCommandLine } = await import('./command_line.js');
+            const parts = ["/app/worker", "--log=debug", "a b", "", "d'água", `x\\y "z" 'w'`];
+            return JSON.stringify({
+                plain: splitCommandLine("  /app/worker \t --log=info "),
+                shell: splitCommandLine(`sh -c 'echo "oi" && ls'`),
+                open: splitCommandLine("a 'b"),
+                roundtrip: JSON.stringify(splitCommandLine(joinCommandLine(parts))) === JSON.stringify(parts),
+            });
+        })()"#,
+    )
+    .await;
+    assert_eq!(
+        split,
+        r#"{"plain":["/app/worker","--log=info"],"shell":["sh","-c","echo \"oi\" && ls"],"open":null,"roundtrip":true}"#
+    );
+
+    let saved = eval_str(
+        &page,
+        r#"(async () => {
+            const s = Alpine.store('app');
+            s.view = 'service';
+            s.selectedServiceId = 'svc_api';
+            s.serviceTab = 'advanced';
+            s.serviceLoading = false;
+            s.serviceDeployments = [];
+            s.serviceDetail = { id: 'svc_api', status: 'Running', live_container_id: null,
+                spec: { name: 'api', port: 3000, replicas: 1, project_id: 'prj_1', env_vars: [], domains: [],
+                    links: [], depends_on: [], run_command: '/app/worker', run_args: ['--log=info'],
+                    source: { Registry: { image: 'nginx' } },
+                    healthcheck: { kind: 'None', interval_secs: 5, timeout_secs: 3, retries: 10, start_period_secs: 5 } } };
+            const sent = [];
+            s.saveServiceSpec = async (spec) => { sent.push([spec.run_command, spec.run_args]); return { ok: true }; };
+            await Alpine.nextTick();
+            const d = Alpine.$data(document.querySelector('[x-data="serviceDetail"]'));
+            d.initAdvancedForm();
+            const shown = d.advancedRunCommand;
+            await d.saveAdvanced();
+            d.advancedRunCommand = '/app/worker --log=debug "a b"';
+            await d.saveAdvanced();
+            d.advancedRunCommand = ' ';
+            await d.saveAdvanced();
+            d.advancedRunCommand = "/app/worker 'a";
+            await d.saveAdvanced();
+            return JSON.stringify({ shown, sent });
+        })()"#,
+    )
+    .await;
+    assert_eq!(
+        saved,
+        r#"{"shown":"/app/worker --log=info","sent":[["/app/worker",["--log=info"]],["/app/worker",["--log=debug","a b"]],[null,[]]]}"#
+    );
+}
+
 /// Seção Infra: cards só nas categorias com item, prévia antes de adotar, aba Acessos do item
 /// (excluir travado com serviço no ar, `deliver: true` ao dar acesso) e o wizard em modo infra.
 #[tokio::test]
